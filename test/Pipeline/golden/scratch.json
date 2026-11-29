@@ -1,0 +1,27 @@
+{
+    "summary": {
+        "obligations": 1,
+        "discharged": 0,
+        "checked": 1
+    },
+    "modules": [
+        {
+            "module": "test",
+            "file": "test",
+            "obligations": [
+                {
+                    "start": {
+                        "line": 2,
+                        "column": 9
+                    },
+                    "end": {
+                        "line": 2,
+                        "column": 15
+                    },
+                    "property": "index-in-bounds",
+                    "status": "checked"
+                }
+            ]
+        }
+    ]
+}
