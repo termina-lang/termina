@@ -1,9 +1,9 @@
 module ControlFlow.SideEffects where
 
 import ControlFlow.SideEffects.Monad
-  (SideEffectsMonad, SideEffectsEnv, insertMutableReference, resetMutableReferences,
-   runSideEffects, isMutableSelfMethod, getMutableSelfMethods, getEffectful,
-   startClass, startCallable, noteEffect, endFunction, endMember, effectfulFunctions)
+  (SideEffectsMonad, SideEffectsEnv, runSideEffects, getMutableSelfMethods, getEffectful,
+   startClass, startCallable, noteEffect, endFunction, endMember, effectfulFunctions,
+   getSelfAccess)
 import ControlFlow.SideEffects.Errors (SideEffectsError, Error(..), Effect(..))
 import Elaboration.AST
 import Elaboration.Obligations (CheckKind(..))
@@ -11,7 +11,7 @@ import Elaboration.Traversal
   (Child'(..), childExpressions, expressionChildren, indexExpressions, objectPath)
 import ControlFlow.Dataflow (Transfer'(..), walkForward)
 import Semantic.Types
-import Semantic.Utils (mayAlias, AccessPath)
+import Semantic.Utils (mayAlias, stepBy, AccessPath, AccessStep(..))
 import Utils.Annotations (Location, getLocation, getAnnotation, annotateError)
 import Configuration.Platform (Platform)
 import Control.Applicative ((<|>))
@@ -36,10 +36,10 @@ callMutations e = case e of
 
     mutated :: SemanticAnn -> [Expression SemanticAnn] -> [AccessPath]
     mutated (SemanticAnn (ETy (AppType ps _)) _) args =
-      [ objectPath obj
+      [ path
       | (p, arg) <- zip ps args
       , isMutableRef (paramType p)
-      , Just obj <- [referencedObject arg]
+      , Just (Mutable, path, _) <- [passedReference arg]
       ]
     mutated _ _ = []
 
@@ -47,11 +47,24 @@ callMutations e = case e of
     isMutableRef (TReference Mutable _) = True
     isMutableRef _                      = False
 
-    referencedObject :: Expression SemanticAnn -> Maybe (Object SemanticAnn)
-    referencedObject (ReferenceExpression Mutable obj _)     = Just obj
-    referencedObject (CheckedArraySlice Mutable obj _ _ _)   = Just obj
-    referencedObject (UncheckedArraySlice Mutable obj _ _ _) = Just obj
-    referencedObject _                                       = Nothing
+-- | A reference that a call receives: how it lets the callee access the
+-- object, the object it reaches and where it is written.
+type PassedReference = (AccessKind, AccessPath, Location)
+
+-- | The reference an argument hands to the call. It is either taken in place,
+-- with @&@ or @&mut@, from an object or from a slice of one, or it is a
+-- parameter of reference type passed on as it is, which reaches the object the
+-- parameter points to.
+passedReference :: Expression SemanticAnn -> Maybe PassedReference
+passedReference e = case e of
+  ReferenceExpression ak obj ann     -> Just (ak, objectPath obj, getLocation ann)
+  CheckedArraySlice ak obj _ _ ann   -> Just (ak, objectPath obj, getLocation ann)
+  UncheckedArraySlice ak obj _ _ ann -> Just (ak, objectPath obj, getLocation ann)
+  AccessObject obj -> case getObjectSAnns (getAnnotation obj) of
+    Just (_, TReference ak _) ->
+      Just (ak, objectPath obj `stepBy` DerefStep, getLocation (getAnnotation obj))
+    _ -> Nothing
+  _ -> Nothing
 
 -- | Whether an expression subtree mutates state anywhere inside it, which is
 -- what decides whether the order in which two subexpressions are evaluated can
@@ -204,24 +217,56 @@ subtreeReads e = here ++ concatMap subtreeReads (childExpressions e)
       ReferenceExpression Immutable obj ann -> [(objectPath obj, getLocation ann)]
       _ -> []
 
--- | If a member call invokes a method that borrows @self@ mutably, register
--- the receiver as a mutable reference: it borrows the whole receiver for the
--- duration of the call, which aliases any @&mut@ argument reaching into it
--- (e.g. @self->update(&mut self->counter)@).
-registerMutableSelfReceiver :: Identifier -> Object SemanticAnn -> SideEffectsMonad ()
-registerMutableSelfReceiver method obj = do
-  mutable <- isMutableSelfMethod method
-  when mutable $
-    insertMutableReference (objectPath obj) (getLocation (getAnnotation obj))
+-- | The reference to the receiver that a call to a method or to a viewer of
+-- the class being checked carries: the callee holds the whole receiver for
+-- the duration of the call, which aliases any argument reaching into it (e.g.
+-- @self->update(&mut self->counter)@). A @&priv self@ method writes the state
+-- of the class as a @&mut self@ one does.
+receiverReference :: Identifier -> Object SemanticAnn -> SideEffectsMonad (Maybe PassedReference)
+receiverReference method obj = do
+  access <- getSelfAccess method
+  return $ case access of
+    Just Immutable -> Just (Immutable, path, loc)
+    Just _         -> Just (Mutable, path, loc)
+    Nothing        -> Nothing
+
+  where
+
+    path = objectPath obj
+    loc = getLocation (getAnnotation obj)
+
+-- | Among the references that one call receives, a mutable one may not reach
+-- an object that another one reaches: the callee would write the object
+-- through the first while it holds the second.
+checkCallAliasing :: [PassedReference] -> SideEffectsMonad ()
+checkCallAliasing refs = case refs of
+  [] -> return ()
+  (first : rest) -> do
+    forM_ rest (checkPair first)
+    checkCallAliasing rest
+
+  where
+
+    checkPair :: PassedReference -> PassedReference -> SideEffectsMonad ()
+    checkPair (ak1, path1, loc1) (ak2, path2, loc2) =
+      when ((ak1 == Mutable || ak2 == Mutable) && mayAlias path1 path2) $
+        throwError $ annotateError loc2 $
+          if ak1 == Mutable && ak2 == Mutable
+            then EPreviousMutableBorrow loc1
+            else EMutableAndImmutableBorrow loc1
+
+-- | The check of 'checkCallAliasing' for a call to a member, whose receiver
+-- counts as one more reference.
+checkMemberCallAliasing :: Identifier -> Object SemanticAnn -> [Expression SemanticAnn] -> SideEffectsMonad ()
+checkMemberCallAliasing method obj args = do
+  receiver <- receiverReference method obj
+  checkCallAliasing (maybe [] (: []) receiver ++ mapMaybe passedReference args)
 
 checkExpression :: Expression SemanticAnn -> SideEffectsMonad ()
 checkExpression expr = case expr of
-  ReferenceExpression Mutable obj ann -> do
-    insertMutableReference (objectPath obj) (getLocation ann)
-    mapM_ checkExpression (indexExpressions obj)
   ReferenceExpression _ obj _ -> mapM_ checkExpression (indexExpressions obj)
-  CheckedArraySlice ak obj lower upper ann -> checkSlice ak obj lower upper ann
-  UncheckedArraySlice ak obj lower upper ann -> checkSlice ak obj lower upper ann
+  CheckedArraySlice _ obj lower upper _ -> mapM_ checkExpression (lower : upper : indexExpressions obj)
+  UncheckedArraySlice _ obj lower upper _ -> mapM_ checkExpression (lower : upper : indexExpressions obj)
   CheckedIndex size index _ -> do
     checkExpression size
     checkExpression index
@@ -232,12 +277,14 @@ checkExpression expr = case expr of
     checkExpression left
     checkExpression right
   Casting e _ _ -> checkExpression e
-  FunctionCall _ args _ -> mapM_ checkExpression args
+  FunctionCall _ args _ -> do
+    checkCallAliasing (mapMaybe passedReference args)
+    mapM_ checkExpression args
   MemberFunctionCall obj method args _ -> do
-    registerMutableSelfReceiver method obj
+    checkMemberCallAliasing method obj args
     mapM_ checkExpression (args ++ indexExpressions obj)
   DerefMemberFunctionCall obj method args _ -> do
-    registerMutableSelfReceiver method obj
+    checkMemberCallAliasing method obj args
     mapM_ checkExpression (args ++ indexExpressions obj)
   ArrayInitializer e size _ -> do
     checkExpression e
@@ -253,11 +300,6 @@ checkExpression expr = case expr of
   IsMonadicVariantExpression value _ _ -> checkExpression value
 
   where
-
-    checkSlice :: AccessKind -> Object SemanticAnn -> Expression SemanticAnn -> Expression SemanticAnn -> SemanticAnn -> SideEffectsMonad ()
-    checkSlice ak obj lower upper ann = do
-      when (ak == Mutable) $ insertMutableReference (objectPath obj) (getLocation ann)
-      mapM_ checkExpression (lower : upper : indexExpressions obj)
 
     checkFieldAssignment :: FieldAssignment' Expression SemanticAnn -> SideEffectsMonad ()
     checkFieldAssignment (FieldValueAssignment _ e _) = checkExpression e
@@ -372,11 +414,10 @@ checkEffectOrdering e = case e of
     checkVariantOrdering None            = return ()
     checkVariantOrdering Success         = return ()
 
--- | Check a single full expression: the per-expression aliasing walk (with its
--- reset) plus the evaluation-order check.
+-- | Check a single full expression: the aliasing check of each call in it plus
+-- the evaluation-order check.
 checkFullExpression :: Expression SemanticAnn -> SideEffectsMonad ()
 checkFullExpression e = do
-  resetMutableReferences
   checkExpression e
   checkEffectOrdering e
   noteEffectOf e
@@ -401,11 +442,11 @@ noteEffectOf e = do
   forM_ (persistentEffect known e) noteEffect
 
 -- | Several expressions that together make up one full expression (e.g. the
--- argument list of a call): they share one aliasing map, and form one sibling
--- group for the evaluation-order check.
+-- argument list of a call): they are checked for aliasing as the arguments of
+-- one call, and form one sibling group for the evaluation-order check.
 checkFullExpressions :: [Expression SemanticAnn] -> SideEffectsMonad ()
 checkFullExpressions es = do
-  resetMutableReferences
+  checkCallAliasing (mapMaybe passedReference es)
   mapM_ checkExpression es
   atMostOneEffect es
   checkInterference es
@@ -489,17 +530,22 @@ checkClassMember member = case member of
 
 checkTypeDef :: TypeDef SemanticAnn -> SideEffectsMonad ()
 checkTypeDef (Class _kind _ident members _provides _mods) = do
-    startClass (mutableSelfMethodNames members)
+    startClass (selfAccessOf members)
     mapM_ checkClassMember members
 checkTypeDef _ = return ()
 
--- | The names of the methods that take a @&mut self@ receiver, i.e. a mutable
--- reference to the whole state. A @&priv self@ method is not a mutable
--- reference (it cannot even produce one to its fields), and a viewer is always
--- @&self@, so neither qualifies.
-mutableSelfMethodNames :: [ClassMember SemanticAnn] -> S.Set Identifier
-mutableSelfMethodNames members = S.fromList
-    [ ident | ClassMethod Mutable ident _ _ _ _ <- members ]
+-- | How each method and each viewer of a class takes its @self@ receiver. A
+-- viewer is always @&self@.
+selfAccessOf :: [ClassMember SemanticAnn] -> M.Map Identifier AccessKind
+selfAccessOf members = M.fromList (mapMaybe access members)
+
+  where
+
+    access :: ClassMember SemanticAnn -> Maybe (Identifier, AccessKind)
+    access member = case member of
+      ClassMethod ak ident _ _ _ _ -> Just (ident, ak)
+      ClassViewer ident _ _ _ _    -> Just (ident, Immutable)
+      _                            -> Nothing
 
 checkElement :: AnnASTElement SemanticAnn -> SideEffectsMonad ()
 checkElement (Function ident _ps _ty body _mods _ann) =

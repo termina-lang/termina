@@ -30,6 +30,7 @@ data Error =
   | ESideEffectInRHSLogicalAnd Effect -- ^ Side effect in the right operand of && (SEF-005)
   | ESideEffectInRHSLogicalOr Effect -- ^ Side effect in the right operand of || (SEF-006)
   | ESideEffectInLoopGuard Effect -- ^ Side effect in the guard of a for loop (SEF-007)
+  | EMutableAndImmutableBorrow Location -- ^ Mutable and immutable reference to the same object in one call (SEF-008)
   deriving Show
 
 type SideEffectsError = AnnotatedError Error Location
@@ -133,6 +134,11 @@ instance Diagnosable Error where
             diagnostic "SEF-007" "side effect in the guard of a loop"
                 (saysEffect effect <>
                     "The generated loop tests the range of the iterator first and this guard after it, joined by an &&, so the guard is evaluated only while the iterator stays within its range and the effect happens or not depending on it.")
+    describe (EMutableAndImmutableBorrow prevPos) =
+        relatedTo prevPos "the other reference" $
+            diagnostic "SEF-008" "mutable and immutable reference to the same object"
+                ("This call receives a mutable reference to an object and another reference that reaches the same object.\n" <>
+                    "An object passed to a call by mutable reference may not reach it through any other argument, nor through its receiver.\n")
 
 instance ErrorMessage SideEffectsError where
 

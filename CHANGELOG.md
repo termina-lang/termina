@@ -13,6 +13,26 @@ Patch versions on either side are interchangeable.
 
 ## [Unreleased]
 
+### Changed
+
+- A call that receives a mutable reference to an object together with an
+  immutable reference to it, or to a part of it, is rejected (SEF-008):
+  `f(&mut x, &x)`, `f(&mut s.a, &s)`. The receiver of a method counts as one
+  more reference, mutable when the method takes `&mut self` or `&priv self`,
+  so `self->m(&self->field)` is rejected unless `m` takes `&self`, and a
+  `&self` method cannot receive `&mut self->field`. Until now only two
+  mutable references were compared. Two immutable references to the same
+  object are still accepted.
+
+### Fixed
+
+- A parameter of type `&mut T` passed on twice to the same call, as in
+  `f(p, p)` or `f(p, &mut (*p))`, was accepted; it is now rejected as two
+  mutable references to the same object (SEF-001). The references of a call
+  are compared with one another, and no longer with those of the other calls
+  of the same expression, which the rule on the order of side effects
+  (SEF-002) already covers.
+
 ## [0.8.0] - 2026-11-27
 
 ### Added

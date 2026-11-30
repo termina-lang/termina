@@ -1,0 +1,9 @@
+[31merror [SEF-008][0m: mutable and immutable reference to the same object.
+[34m→[0m test:7:18
+  [34m│[0m
+7 [34m│[0m     copy([31m&mut x[0m, [31m&x[0m);
+  [34m│[0m          [31m^[0m[31m^[0m[31m^[0m[31m^[0m[31m^[0m[31m^[0m[31m─[0m[31m─[0m[31m^[0m[31m^[0m
+  [34m│[0m          [31m│[0m
+  [34m│[0m          [31m└[0m  [31mthe other reference[0m
+This call receives a mutable reference to an object and another reference that reaches the same object.
+An object passed to a call by mutable reference may not reach it through any other argument, nor through its receiver.

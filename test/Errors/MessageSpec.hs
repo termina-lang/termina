@@ -38,6 +38,19 @@ twoMutableReferences =
   "    return;\n" ++
   "}\n"
 
+-- | A mutable and an immutable reference to the same object in one call.
+mutableAndImmutableReference :: String
+mutableAndImmutableReference =
+  "function copy(a : &mut u32, b : &u32) {\n" ++
+  "    *a = *b;\n" ++
+  "    return;\n" ++
+  "}\n" ++
+  "function trigger(x0 : u32) -> u32 {\n" ++
+  "    var x : u32 = x0;\n" ++
+  "    copy(&mut x, &x);\n" ++
+  "    return x;\n" ++
+  "}\n"
+
 -- | A type error, which is the shape of the family the language server reports.
 typeMismatch :: String
 typeMismatch =
@@ -79,6 +92,9 @@ spec = describe "Errors: the message a user reads" $ do
 
   it "two mutable references to the same object" $
     goldenMessage "two_mutable_references" (message twoMutableReferences)
+
+  it "a mutable and an immutable reference to the same object" $
+    goldenMessage "mutable_and_immutable_reference" (message mutableAndImmutableReference)
 
   it "a value assigned to a variable of another type" $
     goldenMessage "type_mismatch" (message typeMismatch)
