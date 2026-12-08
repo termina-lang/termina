@@ -1,11 +1,11 @@
 -- | The project of the language server, read and checked as the build reads
 -- and checks it, with the text of the files open in the editor.
 module LSP.Check (
-    openProject, checkProject, reloadFile
+    openProject, checkProject, reloadFile, filesChanged
 ) where
 
-import Command.Common (libraryPlatforms, loadExportedModules, loadMainModule, orderedModules, sourceTexts, typeLibrary)
-import Command.Pipeline (checkModules)
+import Command.Common (libraryPlatforms, loadExportedModules, loadMainModule, loadModulesFrom, orderedModules, sourceTexts, typeLibrary)
+import Command.Pipeline (checkModules, typeProject)
 import Command.Sources (LoadedProject(..), buildSources, dependencyModulesOf, readProject, withTexts)
 import Command.Types (ParsedProject, TypedProject, SemanticData(typedAST))
 import Command.Utils (CheckFailure(..), findProjectRoot, loadManifest)
@@ -16,7 +16,9 @@ import LSP.Modules (TerminaStoredModule(..))
 import LSP.Monad
 import LSP.Utils (emitDiagnostics)
 import qualified Modules.Modules as Mod
-import Utils.Annotations (Location(Position))
+import Generator.Environment (getPlatformInitialGlobalEnv)
+import Semantic.Environment (makeInitialGlobalEnv)
+import Utils.Annotations (Location(Internal, Position))
 
 import Control.Exception (IOException, try)
 import Control.Lens ((^.))
@@ -60,9 +62,27 @@ loadProjectAt root = do
                 Left errs -> errorM (T.pack (concat (take 1 errs)))
                 Right project -> modify (\s -> s { loaded = Just project })
 
+-- | Read the project from disk again, or for the first time when it could not
+-- be read when the server started.
+reopenProject :: HandlerM ()
+reopenProject = gets loaded >>= maybe openProject (loadProjectAt . loadedRoot)
+
+-- | Take the files that the client reports as created, changed or deleted on
+-- disk, and check the project again. A file created or deleted changes the
+-- modules of the project, so the project is read again; a file changed is read
+-- again unless the editor holds it, since then its text comes from the editor.
+filesChanged :: [(FilePath, LSP.FileChangeType)] -> HandlerM ()
+filesChanged changes = do
+    open <- M.keysSet <$> editorTexts
+    let changed = [ file | (file, LSP.FileChangeType_Changed) <- changes, not (S.member file open) ]
+    if any ((/= LSP.FileChangeType_Changed) . snd) changes
+        then reopenProject >> checkProject
+        else unless (null changed) (mapM_ reloadFile changed >> checkProject)
+
 -- | Check the project with the text of the files open in the editor: the
--- application, or the exported modules of a library, and each test with a file
--- open in the editor. The modules of the checks replace those of the state, and
+-- application, or the exported modules of a library, each test with a file
+-- open in the editor, and each module of the application open in the editor
+-- that no import reaches. The modules of the checks replace those of the state, and
 -- their errors, if there are any, are published in the files where they are. A
 -- check whose modules cannot be loaded leaves the modules of the state that it
 -- does not give.
@@ -75,7 +95,12 @@ checkProject = do
         base <- liftIO (maybe (checkLibrary project) (checkApplication project Nothing) (appDeployment manifest))
         tests <- liftIO (mapM (\(name, deployment) -> checkApplication project (Just name) deployment)
                              (openTests project (M.keys texts)))
-        let results = base : tests
+        let reached = M.keysSet (M.unions [ modules | Checked modules _ <- base : tests ])
+        unreached <- liftIO (case appDeployment manifest of
+            Nothing -> return []
+            Just deployment -> mapM (checkUnreached project deployment)
+                                    (unreachedFiles project reached (M.keys texts)))
+        let results = base : tests ++ unreached
             checked = M.unions [ modules | Checked modules _ <- results ]
             failed = or [ True | Unloaded _ <- results ]
         unless (null [ () | Checked _ _ <- results ]) $
@@ -130,6 +155,40 @@ checkApplication project mTest deployment = do
     mainFile = mainFolder </> deploymentMainModule deployment <.> "fin"
     sources = buildSources project mTest mainFolder
     files = sourceTexts sources
+
+-- | The files open in the editor that are modules of the source folder of the
+-- project and that no check has reached.
+unreachedFiles :: LoadedProject -> S.Set FilePath -> [FilePath] -> [FilePath]
+unreachedFiles project reached files =
+    [ file | file <- files, src `isPrefixOf` file, takeExtension file == ".fin", not (S.member file reached) ]
+
+  where
+
+    src = addTrailingPathSeparator (normalise (loadedRoot project </> "src"))
+
+-- | Type check a module of the application that no import reaches, with the
+-- modules it imports, on the platform and with the configuration of the
+-- application. Only the types are checked, as in a library; the build checks
+-- the rest of the module once the application imports it.
+checkUnreached :: LoadedProject -> Deployment -> FilePath -> IO CheckResult
+checkUnreached project deployment file = do
+    loadedModules <- loadModulesFrom sources [(Mod.ModuleDependency qname Internal, src)]
+    return $ case loadedModules >>= \parsedProject -> (,) parsedProject <$> orderedModules parsedProject of
+        Left failure -> Unloaded (failureDiagnosticsIn file files failure)
+        Right (parsedProject, order) ->
+            let (typedProject, failure) = typeProject (dependencyModulesOf sources) initialEnv parsedProject order
+            in Checked (storedModules parsedProject typedProject) (maybe M.empty (failureDiagnosticsIn file files) failure)
+
+  where
+
+    root = loadedRoot project
+    src = normalise (root </> "src")
+    qname = dropExtension (makeRelative src file)
+    sources = buildSources project Nothing (normalise (root </> deploymentMainFolder deployment))
+    files = sourceTexts sources
+    config = deploymentConfig deployment
+    plt = deploymentPlatform deployment
+    initialEnv = makeInitialGlobalEnv (Just config) plt (getPlatformInitialGlobalEnv config plt)
 
 -- | Type check the exported modules of a library on the first platform on
 -- which the build checks them.

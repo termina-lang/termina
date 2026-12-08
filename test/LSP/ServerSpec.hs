@@ -17,7 +17,7 @@ import Control.Monad.IO.Class (liftIO)
 import Data.Row ((.==))
 import qualified Data.Text as T
 import qualified Language.LSP.Protocol.Lens as L
-import Language.LSP.Protocol.Message (SMethod(SMethod_TextDocumentPublishDiagnostics, SMethod_WindowShowMessage))
+import Language.LSP.Protocol.Message (SMethod(SMethod_TextDocumentPublishDiagnostics, SMethod_WindowShowMessage, SMethod_WorkspaceDidChangeWatchedFiles))
 import Language.LSP.Protocol.Types
 import Language.LSP.Test
 import System.Directory
@@ -57,6 +57,7 @@ project =
       , "app:", "  platform: posix-gcc", "  profile: release"
       , "dependencies:", "  - path: ../lib" ])
   , ("app/src/util/twice.fin", "function twice(x : u32) -> u32 {\n    return x + x;\n}\n")
+  , ("app/src/util/alone.fin", "function alone(x : u32) -> u32 {\n    return true;\n}\n")
   , ("app/app/app.fin", appModule)
   , ("lib/termina.yaml", T.unlines
       [ "project:", "  name: lib", "  version: 0.1.0", "  manifest-version: 1"
@@ -247,3 +248,20 @@ spec = describe "language server" $ do
       changeDoc cases [replaceAll "import lib.half;\n\ntest class CHalfTests {\n    chk : access TestChecks;\n\n    case half_of_four(&mut self) {\n        self->chk.check(half(true) == 2);\n        return;\n    }\n};\n"]
       codes <- errorCodesOf cases
       liftIO (codes `shouldBe` ["SE-037"])
+
+  it "marks a type error in an open module of the application that no import reaches" $
+    withServer $ \_ -> do
+      alone <- openDoc "src/util/alone.fin" "termina"
+      codes <- errorCodesOf alone
+      liftIO (codes `shouldBe` ["SE-238"])
+
+  it "sees a module created on disk after it started, once the editor reports it" $
+    withServer $ \base -> do
+      let file = base </> "app" </> "src" </> "util" </> "thrice.fin"
+      liftIO (writeFile file "function thrice(x : u32) -> u32 {\n    return true;\n}\n")
+      sendNotification SMethod_WorkspaceDidChangeWatchedFiles
+        (DidChangeWatchedFilesParams [FileEvent (filePathToUri file) FileChangeType_Created])
+      app <- openDoc "app/app.fin" "termina"
+      changeDoc app [replaceAll ("import util.thrice;\n" <> appModule)]
+      codes <- errorCodesOf (TextDocumentIdentifier (filePathToUri file))
+      liftIO (codes `shouldBe` ["SE-238"])

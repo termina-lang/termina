@@ -6,10 +6,11 @@ module LSP.Handlers where
 import Control.Lens ((^.))
 import Language.LSP.Server
 import Language.LSP.Protocol.Message
-import LSP.Check (openProject, checkProject, reloadFile)
+import LSP.Check (openProject, checkProject, reloadFile, filesChanged)
 import LSP.Monad
 import Language.LSP.Protocol.Types
-import Control.Monad (forM_)
+import Control.Monad (forM_, void)
+import System.FilePath (normalise)
 import Control.Monad.State
 
 import qualified Language.LSP.Protocol.Lens as J
@@ -190,7 +191,15 @@ requestHover = requestHandler SMethod_TextDocumentHover $ \req responder -> do
             Nothing)))
 
 initialized :: Handlers HandlerM
-initialized = notificationHandler SMethod_Initialized $ \_msg -> checkProject
+initialized = notificationHandler SMethod_Initialized $ \_msg -> watchFiles >> checkProject
+
+-- | Ask the client to report the Termina files created, changed or deleted on
+-- disk, which the editor does not report as open documents.
+watchFiles :: HandlerM ()
+watchFiles = void $ registerCapability SMethod_WorkspaceDidChangeWatchedFiles
+  (DidChangeWatchedFilesRegistrationOptions [FileSystemWatcher (GlobPattern (InL (Pattern "**/*.fin"))) Nothing])
+  (\msg -> let DidChangeWatchedFilesParams events = msg ^. J.params
+           in filesChanged [ (normalise path, kind) | FileEvent uri kind <- events, Just path <- [uriToFilePath uri] ])
 
 didOpen :: Handlers HandlerM
 didOpen = notificationHandler SMethod_TextDocumentDidOpen $ \_msg -> checkProject
