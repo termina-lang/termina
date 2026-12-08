@@ -219,7 +219,7 @@ noDocComment :: TerminaParser ()
 noDocComment = do
   input <- getInput
   case docOpener input of
-    Just (placement, _, _) -> fail (misplacedDocComment placement)
+    Just (placement, _, _) -> fail (misplacedDocCommentAt input placement)
     Nothing -> return ()
 
 -- | The documentation comment before an element, if any, and the element. A
@@ -227,19 +227,21 @@ noDocComment = do
 docBefore :: TerminaParser a -> TerminaParser (Maybe DocComment, a)
 docBefore p = do
   pos <- getPosition
+  input <- getInput
   doc <- optionMaybe (docComment DocBefore)
   case doc of
     Nothing -> (Nothing,) <$> p
     Just _ -> do
       start <- getPosition
-      (doc,) <$> afterDocComment pos start p
+      (doc,) <$> afterDocComment (misplacedDocCommentAt input DocBefore) pos start p
 
--- | The element after a documentation comment, given where the comment and the
--- element start. If the element fails right where it starts, nothing follows
--- the comment and the error is reported at the comment; otherwise the error
--- is that of the element.
-afterDocComment :: SourcePos -> SourcePos -> TerminaParser a -> TerminaParser a
-afterDocComment comment start p = P.mkPT $ \state -> do
+-- | The element after a documentation comment, given the message of the
+-- comment when it is misplaced, and where the comment and the element start.
+-- If the element fails right where it starts, nothing follows the comment and
+-- the error is reported at the comment; otherwise the error is that of the
+-- element.
+afterDocComment :: String -> SourcePos -> SourcePos -> TerminaParser a -> TerminaParser a
+afterDocComment message comment start p = P.mkPT $ \state -> do
   outcome <- P.runParsecT p state
   case outcome of
     P.Empty reply -> do
@@ -252,7 +254,7 @@ afterDocComment comment start p = P.mkPT $ \state -> do
     failsAtStart (P.Error err) = PE.errorPos err <= start
     failsAtStart _ = False
 
-    misplaced = P.Consumed (return (P.Error (PE.newErrorMessage (PE.Message (misplacedDocComment DocBefore)) comment)))
+    misplaced = P.Consumed (return (P.Error (PE.newErrorMessage (PE.Message message) comment)))
 
 -- | An element with its documentation comment before it in its annotation.
 documented :: Annotated f => TerminaParser (f ParserAnn) -> TerminaParser (f ParserAnn)
@@ -294,6 +296,20 @@ misplacedDocComment :: DocPlacement -> String
 misplacedDocComment DocBefore = "Misplaced documentation comment before an element."
 misplacedDocComment DocAfter = "Misplaced documentation comment after an element."
 misplacedDocComment DocModule = "Misplaced documentation comment of the module."
+
+-- | The message of a misplaced comment before an element whose text starts
+-- with "<" after white space, as a comment after an element written with a
+-- space after "///" or "/**".
+spacedDocComment :: String
+spacedDocComment = "Misplaced documentation comment before an element, with a space before its <."
+
+-- | The message of a documentation comment where the grammar takes none,
+-- given the input where the comment starts.
+misplacedDocCommentAt :: String -> DocPlacement -> String
+misplacedDocCommentAt input DocBefore
+  | Just (DocBefore, _, len) <- docOpener input
+  , '<' : _ <- dropWhile (`elem` " \t") (drop len input) = spacedDocComment
+misplacedDocCommentAt _ placement = misplacedDocComment placement
 
 -- | The message of an error in the tags of a documentation comment. The error
 -- itself is in the message, from which 'docTagError' takes it back.
@@ -1197,6 +1213,7 @@ parseCases :: [MatchCase ParserAnn] -> TerminaParser ([MatchCase ParserAnn], May
 parseCases acc = do
   -- A case may have a documentation comment before it
   docPos <- getPosition
+  docInput <- getInput
   doc <- optionMaybe (docComment DocBefore)
   -- Check for default case first
   mDefault <- optionMaybe $ try $ lookAhead isDefaultCase >> defaultCaseParser
@@ -1212,7 +1229,7 @@ parseCases acc = do
           c <- matchCaseParser >>= withDoc doc -- If this fails, it should propagate!
           parseCases (c : acc)
         (Nothing, Nothing) -> return (reverse acc, Nothing)
-        (Nothing, Just _) -> failAt docPos (misplacedDocComment DocBefore)
+        (Nothing, Just _) -> failAt docPos (misplacedDocCommentAt docInput DocBefore)
 
 matchStmtParser :: TerminaParser (Statement ParserAnn)
 matchStmtParser = do

@@ -5,7 +5,8 @@ module Parser.Negative.DetailSpec (spec) where
 
 import Parser.Common (parserStageError, moduleStageError)
 import Modules.Modules (ModuleDependency(..))
-import Parser.Errors (Error(..), parseError)
+import Parser.Errors (Error(..), parseError, parseErrorEnd)
+import qualified Data.Text as T
 import Parser.Parsing (parseTerminaModule)
 import Core.AST (DocPlacement(..))
 import Utils.Annotations (AnnotatedError(..))
@@ -58,9 +59,52 @@ doubleUnderscore =
 misplacedAt :: [String] -> Maybe (DocPlacement, Int, Int)
 misplacedAt src =
   case parseTerminaModule "test" "test" (unlines src) of
-    Left err | EMisplacedDocComment placement <- parseError err ->
+    Left err | EMisplacedDocComment placement _ <- parseError err ->
       Just (placement, sourceLine (errorPos err), sourceColumn (errorPos err))
     _ -> Nothing
+
+-- | Whether a misplaced documentation comment in a module is one before an
+-- element with a space before a <, or Nothing if the module parses or fails
+-- for another reason.
+spacedAt :: [String] -> Maybe Bool
+spacedAt src =
+  case parseTerminaModule "test" "test" (unlines src) of
+    Left err | EMisplacedDocComment _ hasSpace <- parseError err -> Just hasSpace
+    _ -> Nothing
+
+-- | The line and column where a parse error starts and ends in a module, or
+-- Nothing if the module parses.
+spanAt :: [String] -> Maybe (Int, Int, Int, Int)
+spanAt src =
+  case parseTerminaModule "test" "test" (unlines src) of
+    Left err -> let end = parseErrorEnd (T.pack (unlines src)) err
+                in Just (sourceLine (errorPos err), sourceColumn (errorPos err), sourceLine end, sourceColumn end)
+    Right _ -> Nothing
+
+-- | Modules with an error in a documentation comment, each with the start and
+-- the end of what the error points at.
+spans :: [(String, [String], (Int, Int, Int, Int))]
+spans =
+  [ ("a misplaced block comment", ["enum E {", "    A, /**< a */", "    B /** < b */", "};"], (3, 7, 3, 17))
+  , ("a misplaced line comment", ["struct S {", "    x : u32; ///  < x", "};"], (2, 14, 2, 22))
+  , ("a misplaced comment of two lines", ["function f() {", "    return;", "    /** One.", "        Two. */", "}"], (3, 5, 4, 16))
+  , ("a second comment", ["struct S {", "    /// Before.", "    x : u32; ///< After.", "};"], (3, 14, 3, 25))
+  , ("an unknown tag", ["/**", " * @foo bar", " */", "function f() { return; }"], (2, 4, 2, 8))
+  , ("an error that is not in a comment", ["function f( { return; }"], (1, 13, 1, 13))
+  ]
+
+-- | Modules with a misplaced comment before an element, each with whether the
+-- comment has a space between its opener and a <.
+spaced :: [(String, [String], Bool)]
+spaced =
+  [ ("a block comment after the last variant", ["enum E {", "    A, /**< a */", "    B /** < b */", "};"], True)
+  , ("a line comment after a field", ["struct S {", "    x : u32; ///  < x", "};"], True)
+  , ("a comment that no case follows", [ "function f(o : Option<u32>) -> u32 {", "    var r : u32 = 0;"
+                                       , "    match o {", "        case Some(x) => { r = x; }"
+                                       , "        case None => { r = 1; } /// < none", "    }"
+                                       , "    return r;", "}" ], True)
+  , ("a comment inside an expression", ["function f() -> u32 {", "    let x : u32 = /** mid */ 3;", "    return x;", "}"], False)
+  ]
 
 -- | One module per kind of misplaced documentation comment, with the placement
 -- and the position of the comment.
@@ -189,6 +233,10 @@ spec = describe "Parser stage: error detail" $ do
       fmap (\(e, p) -> (show e, p)) (docTagErrorAt src) `shouldBe` Just (expected, pos)) docTagErrors
   describe "PE-009 points at the comment" $
     mapM_ (\(what, src, expected) -> it ("for " ++ what) $ misplacedAt src `shouldBe` Just expected) misplaced
+  describe "an error in a documentation comment spans the comment or the tag" $
+    mapM_ (\(what, src, expected) -> it ("for " ++ what) $ spanAt src `shouldBe` Just expected) spans
+  describe "PE-009 tells a space between the opener and a <" $
+    mapM_ (\(what, src, expected) -> it ("for " ++ what) $ spacedAt src `shouldBe` Just expected) spaced
   describe "PE-010 points at the comment after the element" $
     mapM_ (\(what, src, expected) -> it ("for " ++ what) $ secondCommentAt src `shouldBe` Just expected) twoComments
   it "PE-001 wraps the underlying parse error" $

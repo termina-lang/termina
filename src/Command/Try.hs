@@ -59,7 +59,7 @@ loadSingleModule console filePath = do
     -- parse it
     case parseTerminaModule noExtension filePath (T.unpack src_code) of
         Left err -> 
-            let pErr = annotateError (Position filePath (errorPos err) (errorPos err)) (parseError err)
+            let pErr = annotateError (Position filePath (errorPos err) (parseErrorEnd src_code err)) (parseError err)
                 fileMap = M.singleton filePath src_code
             in
             dieWithReport (toText (outputColor console) pErr fileMap)

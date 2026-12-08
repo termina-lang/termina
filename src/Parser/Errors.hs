@@ -3,7 +3,7 @@
 module Parser.Errors where
 
 import Modules.Modules
-import Parser.Parsing (misplacedDocComment, twoDocComments, docTagError)
+import Parser.Parsing (misplacedDocComment, spacedDocComment, twoDocComments, docTagError)
 import Core.AST (DocPlacement(..))
 import Doc.Model (DocError(..))
 import Utils.Annotations
@@ -12,8 +12,10 @@ import Utils.Errors
 import qualified Data.Text as T
 import qualified Data.Map.Strict as M
 import Text.Parsec.Error
+import Data.Char (isAlpha, isAlphaNum)
 import Data.List (intercalate)
 import System.FilePath (addTrailingPathSeparator)
+import Text.Parsec.Pos (updatePosChar, updatePosString)
 import Prettyprinter (pretty)
 
 ----------------------------------------
@@ -30,7 +32,7 @@ data Error
     | EImportedModuleNotExported T.Text -- ^ Imported module outside the exports of a library (PE-006)
     | EModuleNameCollision T.Text -- ^ Two modules of a build with one name (PE-007)
     | EInvalidUtf8 -- ^ Module file that is not valid UTF-8 (PE-008)
-    | EMisplacedDocComment DocPlacement -- ^ Documentation comment where the grammar takes none (PE-009)
+    | EMisplacedDocComment DocPlacement Bool -- ^ Documentation comment where the grammar takes none, and whether it is one before an element with a space before a < (PE-009)
     | ETwoDocComments -- ^ Element with a documentation comment before it and another one after it (PE-010)
     | EUnknownDocTag String -- ^ Documentation tag that does not exist (PE-011)
     | EMalformedDocTag DocError -- ^ Documentation tag without its argument, or text after the tags (PE-012)
@@ -43,10 +45,11 @@ parseError err
   | UnknownTag name : _ <- docErrors = EUnknownDocTag name
   | docError : _ <- docErrors = EMalformedDocTag docError
   | twoDocComments `elem` messages = ETwoDocComments
+  | spacedDocComment `elem` messages = EMisplacedDocComment DocBefore True
   | otherwise =
       case [ placement | placement <- [minBound .. maxBound]
                        , misplacedDocComment placement `elem` messages ] of
-        placement : _ -> EMisplacedDocComment placement
+        placement : _ -> EMisplacedDocComment placement False
         [] -> EParseError err
 
   where
@@ -55,6 +58,45 @@ parseError err
     -- texts are compared instead.
     messages = [ messageString m | m@(Message _) <- errorMessages err ]
     docErrors = [ e | Just e <- map docTagError messages ]
+
+-- | Where the source that a parse error points at ends, given the source of
+-- the module: the end of the comment of a misplaced documentation comment or
+-- of a second one, the end of the tag of an error in a tag, and the position
+-- of the error for any other error.
+parseErrorEnd :: T.Text -> ParseError -> SourcePos
+parseErrorEnd source err = updatePosString start (pointed (parseError err))
+
+  where
+
+    start = errorPos err
+
+    -- The source from the position of the error. Positions are walked as the
+    -- parser walks them, so that a tab counts as it does there.
+    rest = from (setSourceColumn (setSourceLine start 1) 1) (T.unpack source)
+
+    from pos s@(c : cs)
+      | (sourceLine pos, sourceColumn pos) >= (sourceLine start, sourceColumn start) = s
+      | otherwise = from (updatePosChar pos c) cs
+    from _ [] = []
+
+    pointed (EMisplacedDocComment _ _) = comment
+    pointed ETwoDocComments = comment
+    pointed (EUnknownDocTag _) = tag
+    pointed (EMalformedDocTag _) = tag
+    pointed _ = ""
+
+    comment = case rest of
+      '/' : '*' : body -> "/*" ++ blockEnd body
+      '/' : '/' : _ -> takeWhile (/= '\n') rest
+      _ -> ""
+
+    blockEnd ('*' : '/' : _) = "*/"
+    blockEnd (c : cs) = c : blockEnd cs
+    blockEnd [] = []
+
+    tag = case rest of
+      '@' : cs -> '@' : takeWhile isAlpha cs
+      _ -> takeWhile isAlphaNum rest
 
 type ParsingErrors = AnnotatedError Error Location
 
@@ -91,13 +133,18 @@ instance Diagnosable Error where
         diagnostic "PE-007" "two modules with the same name" (pretty detail)
     describe EInvalidUtf8 =
         diagnostic "PE-008" "invalid file encoding" "The file is not valid UTF-8."
-    describe (EMisplacedDocComment placement) =
+    describe (EMisplacedDocComment placement spaced) =
         diagnostic "PE-009" "misplaced documentation comment"
-            (wherePlaced placement <> "\n"
-                <> "A note that documents nothing is written with " <> emph "//"
-                <> " or " <> emph "/* */" <> ".")
+            ((if spaced then spacedHint else wherePlaced placement) <> "\n"
+                <> "A comment that does not document any element is written with "
+                <> emph "//" <> " or " <> emph "/* */" <> ".")
 
         where
+
+            spacedHint =
+                "There is a space before the " <> emph "<" <> ". A documentation comment"
+                    <> " after the element it documents starts with " <> emph "///<"
+                    <> " or " <> emph "/**<" <> ", without spaces."
 
             wherePlaced DocBefore =
                 "A documentation comment that starts with " <> emph "///" <> " or "
