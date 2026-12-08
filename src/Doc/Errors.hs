@@ -35,7 +35,7 @@ instance Diagnosable Error where
                 [] -> "It has no parameters."
                 [one] -> "Its parameter is " <> emph (T.pack one) <> "."
                 several -> "Its parameters are "
-                    <> T.intercalate ", " (map (emph . T.pack) (init several))
+                    <> commaSeparated (map (emph . T.pack) (init several))
                     <> " and " <> emph (T.pack (last several)) <> "."
 
     describe (EDocParamDirection param kind) =

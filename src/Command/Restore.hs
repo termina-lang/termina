@@ -14,7 +14,7 @@ import Options.Applicative
 import System.Directory (removePathForcibly)
 
 import Command.Dependencies (FetchingCommand(..), PackageError(..), describeObtainErrors)
-import Command.Utils (Place, currentPlace, dieWithFirstError, infoMessage, loadLock, projectRoot)
+import Command.Utils (Output, Place, currentPlace, dieWithFirstError, infoMessage, loadLock, projectRoot)
 import Configuration.Fetch
 import Configuration.Lock
 import Configuration.Package
@@ -27,14 +27,14 @@ data RestoreCmdArgs = RestoreCmdArgs
 restoreCmdArgsParser :: Parser RestoreCmdArgs
 restoreCmdArgsParser = pure RestoreCmdArgs
 
-restoreCommand :: RestoreCmdArgs -> IO ()
-restoreCommand _ = do
+restoreCommand :: Output -> RestoreCmdArgs -> IO ()
+restoreCommand console _ = do
     place <- currentPlace
     result <- restoreVendor place projectRoot
     case result of
-        Left errs -> dieWithFirstError errs
-        Right [] -> putStrLn (infoMessage "vendor/ matches termina.lock")
-        Right restored -> mapM_ (putStrLn . infoMessage) restored
+        Left errs -> dieWithFirstError console errs
+        Right [] -> putStrLn (infoMessage console "vendor/ matches termina.lock")
+        Right restored -> mapM_ (putStrLn . infoMessage console) restored
 
 -- | Bring back every package of the lock whose copy in vendor/ is missing or
 -- was changed, and give what was restored. Nothing is written unless every

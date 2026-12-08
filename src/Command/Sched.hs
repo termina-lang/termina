@@ -112,14 +112,14 @@ schedCmdArgsParser = SchedCmdArgs
          <> O.showDefaultWith (const "none")
          <> O.help "Specify the type of reduction to apply (none, group, merge)")
 
-loadRTModule :: FilePath -> IO ParsedRTModule
-loadRTModule rtModelFile = do
+loadRTModule :: Output -> FilePath -> IO ParsedRTModule
+loadRTModule console rtModelFile = do
   -- | Check RT model file extension
   when (takeExtension rtModelFile /= ".rt") $
-      dieWithError $ "RT model file must have .rt extension"
+      dieWithError console $ "RT model file must have .rt extension"
   -- | Check that RT model file exists
   sourceFileExists <- doesFileExist rtModelFile
-  unless sourceFileExists (dieWithError $ "RT model file \"" ++ rtModelFile ++ "\" does not exist")
+  unless sourceFileExists (dieWithError console $ "RT model file \"" ++ rtModelFile ++ "\" does not exist")
   src_code <- TE.decodeUtf8 <$> BS.readFile rtModelFile
   -- parse it
   case runParser terminaRTParser rtModelFile rtModelFile (T.unpack src_code) of
@@ -127,15 +127,16 @@ loadRTModule rtModelFile = do
       let pErr = annotateError (Position rtModelFile (errorPos err) (errorPos err)) (EParseError err)
           fileMap = M.singleton rtModelFile src_code
       in
-      dieWithReport (toText pErr fileMap)
+      dieWithReport (toText (outputColor console) pErr fileMap)
     Right term -> return $ TerminaModuleData rtModelFile rtModelFile [] [] src_code Nothing (ParsingRTData term)
 
-typeRTModule :: TerminaProgArch SemanticAnn
+typeRTModule :: Output
+  -> TerminaProgArch SemanticAnn
   -> WCEPathMap WCEPSemAnn
   -> LoweredProject
   -> WCEPProject
   -> ParsedRTModule -> IO TypedRTModule
-typeRTModule arch trPathMap loweredProject pathProject rtModule = do
+typeRTModule console arch trPathMap loweredProject pathProject rtModule = do
   let result = runRTTypeChecking arch trPathMap (parsedRTAST . metadata $ rtModule)
   case result of
     (Left err) ->
@@ -149,7 +150,7 @@ typeRTModule arch trPathMap loweredProject pathProject rtModule = do
           pathFilesMap =
             M.foldrWithKey (\_ item prevmap -> M.insert (fullPath item) (sourcecode item) prevmap)
                 sourceFilesMap pathProject in
-      dieWithReport (toText err pathFilesMap)
+      dieWithReport (toText (outputColor console) err pathFilesMap)
     (Right tyElems) -> return $ TerminaModuleData
         (qualifiedName rtModule)
         (fullPath rtModule)
@@ -159,10 +160,11 @@ typeRTModule arch trPathMap loweredProject pathProject rtModule = do
         Nothing
         (SemanticRTData tyElems)
 
-flattenRTModule :: TerminaProgArch SemanticAnn
+flattenRTModule :: Output
+  -> TerminaProgArch SemanticAnn
   -> WCEPathMap WCEPSemAnn
   -> TypedRTModule -> IO (RTTransactionMap RTSemAnn, RTSituationMap RTSemAnn)
-flattenRTModule arch wcepMap rtModule = do
+flattenRTModule console arch wcepMap rtModule = do
     let flattenResult = runFlattenModule arch wcepMap (typedRTAST . metadata $ rtModule)
     case flattenResult of
         Left err ->
@@ -170,17 +172,18 @@ flattenRTModule arch wcepMap rtModule = do
             -- will be feed to the error pretty printer. The source files map must use as key the
             -- path of the source file and as element the text of the source file.
             let fileMap = M.singleton (fullPath rtModule) (sourcecode rtModule) in
-            dieWithReport (toText err fileMap)
+            dieWithReport (toText (outputColor console) err fileMap)
         Right result -> return result
 
-genTransPath :: TypedRTModule
+genTransPath :: Output
+  -> TypedRTModule
   -> WCEPProject
   -> TerminaProgArch SemanticAnn
   -> TerminaConfig
   -> WCEPathMap WCEPSemAnn
   -> WCETimesMap WCETSemAnn
   -> RTElement RTSemAnn -> IO (TransactionPath TRPSemAnn)
-genTransPath rtModule pathProject arch config wcepMap wcetMap transaction = do
+genTransPath console rtModule pathProject arch config wcepMap wcetMap transaction = do
     let transPathResult = runTransPathGenerator arch config wcepMap wcetMap transaction
     case transPathResult of
         Left err ->
@@ -191,15 +194,16 @@ genTransPath rtModule pathProject arch config wcepMap wcetMap transaction = do
                 pathFilesMap =
                   M.foldrWithKey (\_ item prevmap -> M.insert (fullPath item) (sourcecode item) prevmap)
                       fileMap pathProject in
-            dieWithReport (toText err pathFilesMap)
+            dieWithReport (toText (outputColor console) err pathFilesMap)
         Right trPaths -> return trPaths
 
 -- | Load the files containing the transactional worst-case execution paths
 loadWCETModules
-  :: LoweredProject
+  :: Output
+  -> LoweredProject
     -> FilePath
   -> IO WCETProject
-loadWCETModules loweredProject efpPath = do
+loadWCETModules console loweredProject efpPath = do
   foldM loadWCETModules' M.empty (M.elems loweredProject)
 
   where
@@ -234,16 +238,17 @@ loadWCETModules loweredProject efpPath = do
         let pErr = annotateError (Position filePath (errorPos err) (errorPos err)) (EParseError err)
             fileMap = M.singleton fullP src_code
         in
-        dieWithReport (toText pErr fileMap)
+        dieWithReport (toText (outputColor console) pErr fileMap)
       Right term -> return $ TerminaModuleData filePath fullP [] [] src_code Nothing (WCETData term)
 
 -- | Type check the transactional worst-case execution paths of the project modules
-typeWCETModules :: TerminaProgArch SemanticAnn
+typeWCETModules :: Output
+  -> TerminaProgArch SemanticAnn
   -> WCEPathMap WCEPSemAnn
   -> LoweredProject
   -> WCETProject
   -> IO (WCETimesMap WCETSemAnn)
-typeWCETModules arch wcepMap loweredProject wcetProject =
+typeWCETModules console arch wcepMap loweredProject wcetProject =
   foldM typeWCETModules' M.empty (M.elems wcetProject)
 
   where
@@ -262,15 +267,16 @@ typeWCETModules arch wcepMap loweredProject wcetProject =
               pathFilesMap =
                 M.foldrWithKey (\_ item prevmap -> M.insert (fullPath item) (sourcecode item) prevmap)
                     sourceFilesMap wcetProject in
-          dieWithReport (toText err pathFilesMap)
+          dieWithReport (toText (outputColor console) err pathFilesMap)
         (Right newMap) -> return newMap
 
 -- | Load the files containing the transactional worst-case execution paths
 loadWCEPathModules
-  :: LoweredProject
+  :: Output
+  -> LoweredProject
     -> FilePath
   -> IO WCEPProject
-loadWCEPathModules loweredProject efpPath = do
+loadWCEPathModules console loweredProject efpPath = do
   foldM loadWCEPathModules' M.empty (M.elems loweredProject)
 
   where
@@ -305,15 +311,16 @@ loadWCEPathModules loweredProject efpPath = do
         let pErr = annotateError (Position filePath (errorPos err) (errorPos err)) (EParseError err)
             fileMap = M.singleton fullP src_code
         in
-        dieWithReport (toText pErr fileMap)
+        dieWithReport (toText (outputColor console) pErr fileMap)
       Right term -> return $ TerminaModuleData filePath fullP [] [] src_code Nothing (TransPathData term)
 
 -- | Type check the transactional worst-case execution paths of the project modules
-typeWCEPathModules :: TerminaProgArch SemanticAnn
+typeWCEPathModules :: Output
+  -> TerminaProgArch SemanticAnn
   -> LoweredProject
   -> WCEPProject
   -> IO (WCEPathMap WCEPSemAnn)
-typeWCEPathModules arch loweredProject pathProject =
+typeWCEPathModules console arch loweredProject pathProject =
   foldM typeWCEPathModules' M.empty (M.elems pathProject)
 
   where
@@ -332,18 +339,18 @@ typeWCEPathModules arch loweredProject pathProject =
               pathFilesMap =
                 M.foldrWithKey (\_ item prevmap -> M.insert (fullPath item) (sourcecode item) prevmap)
                     sourceFilesMap pathProject in
-          dieWithReport (toText err pathFilesMap)
+          dieWithReport (toText (outputColor console) err pathFilesMap)
         (Right newMap) -> return newMap
 
-genPlantUMLModels :: MASTModelReduction -> TerminaConfig -> RTSituationMap RTSemAnn -> TransPathMap TRPSemAnn -> IO ()
-genPlantUMLModels reduction config sitMap trPathMap = do
+genPlantUMLModels :: Output -> MASTModelReduction -> TerminaConfig -> RTSituationMap RTSemAnn -> TransPathMap TRPSemAnn -> IO ()
+genPlantUMLModels console reduction config sitMap trPathMap = do
   let destinationPath = outputFolder config </> efpFolder config
   forM_ (M.elems sitMap) $ \case
     RTSituation situationName evMap (RTSitTy _) -> do
       let base = destinationPath </> situationName 
-      pickedEvents <- concat <$> mapM (genPickedEvents reduction trPathMap) (M.elems evMap) 
+      pickedEvents <- concat <$> mapM (genPickedEvents console reduction trPathMap) (M.elems evMap) 
       mapM_ (genPlantUMLModelForTransaction base) pickedEvents
-    _ -> dieWithError "Unexpected RT element when generating PlantUML diagrams for transactional paths"
+    _ -> dieWithError console "Unexpected RT element when generating PlantUML diagrams for transactional paths"
 
 genPlantUMLModelForTransaction :: FilePath -> SelectedEvent TRPSemAnn -> IO ()
 genPlantUMLModelForTransaction base (SelectedEventBursty _ _ transactionId initialStep stMap _ _ _) = do
@@ -376,11 +383,12 @@ writeIntermediateRTModel rtModelFile config flatTrMap sitMap = do
     createDirectoryIfMissing True (takeDirectory targetFile)
     TIO.writeFile targetFile (runRTPrinter (M.elems flatTrMap ++ M.elems sitMap))
 
-genPickedEvents :: MASTModelReduction
+genPickedEvents :: Output
+  -> MASTModelReduction
   -> TransPathMap TRPSemAnn
   -> RTEvent RTSemAnn
   -> IO [SelectedEvent TRPSemAnn]
-genPickedEvents reduction trPathMap (RTEventBursty eventId emitterId transactionId interval (TInteger arrivals _) deadlines _) =
+genPickedEvents console reduction trPathMap (RTEventBursty eventId emitterId transactionId interval (TInteger arrivals _) deadlines _) =
   case M.lookup transactionId trPathMap of
     Just (SimpleTransactionPath initialStep opMap _) -> do
         let totalEvents = product (map length (M.elems opMap))
@@ -398,10 +406,10 @@ genPickedEvents reduction trPathMap (RTEventBursty eventId emitterId transaction
               return $ SelectedEventBursty eventId emitterId (transactionId ++ "__" ++ printf "%0*d" width_pickedEvents idx) initialStep stMap interval arrivals deadlines
             ) (sequenceA finalOpMap) [0 :: Integer ..]
     Just _ -> 
-      dieWithError $ "Invalid transactional path for transaction " ++ transactionId ++ " when generating picked events"
+      dieWithError console $ "Invalid transactional path for transaction " ++ transactionId ++ " when generating picked events"
     Nothing -> 
-      dieWithError $ "No transactional path found for transaction " ++ transactionId ++ " when generating picked events"
-genPickedEvents reduction trPathMap (RTEventPeriodic eventId emitterId transactionId deadlines _) =
+      dieWithError console $ "No transactional path found for transaction " ++ transactionId ++ " when generating picked events"
+genPickedEvents console reduction trPathMap (RTEventPeriodic eventId emitterId transactionId deadlines _) =
   case M.lookup transactionId trPathMap of
     Just (SimpleTransactionPath initialStep opMap _) -> do
       let totalEvents = product (map length (M.elems opMap))
@@ -419,31 +427,31 @@ genPickedEvents reduction trPathMap (RTEventPeriodic eventId emitterId transacti
             return $ SelectedEventPeriodic eventId emitterId (transactionId ++ "__" ++ printf "%0*d" width_pickedEvents idx) initialStep stMap deadlines
           ) (sequenceA finalOpMap) [0 :: Integer ..]
     Just _ -> 
-      dieWithError $ "Invalid transactional path for transaction " ++ transactionId ++ " when generating picked events"
+      dieWithError console $ "Invalid transactional path for transaction " ++ transactionId ++ " when generating picked events"
     Nothing -> 
-      dieWithError $ "No transactional path found for transaction " ++ transactionId ++ " when generating picked events"
+      dieWithError console $ "No transactional path found for transaction " ++ transactionId ++ " when generating picked events"
 
-writeMASTModels :: MASTModelReduction -> TerminaConfig -> TerminaProgArch SemanticAnn -> RTSituationMap RTSemAnn -> TransPathMap TRPSemAnn -> IO ()
-writeMASTModels reduction config arch sitMap trPathMap = do
+writeMASTModels :: Output -> MASTModelReduction -> TerminaConfig -> TerminaProgArch SemanticAnn -> RTSituationMap RTSemAnn -> TransPathMap TRPSemAnn -> IO ()
+writeMASTModels console reduction config arch sitMap trPathMap = do
   let destinationPath = outputFolder config </> efpFolder config
   forM_ (M.elems sitMap) $ \case
     RTSituation situationName evMap (RTSitTy _) -> do
       let base = destinationPath </> situationName
-      pickedEvents <- mapM (genPickedEvents reduction trPathMap) (M.elems evMap)
+      pickedEvents <- mapM (genPickedEvents console reduction trPathMap) (M.elems evMap)
       let numPickedEvents = numCombos pickedEvents
           width_pickedEvents = length (show (max 0 (numPickedEvents - 1)))
-      putStrLn . infoMessage $ "Generating scheduling models for situation " ++ situationName
+      putStrLn . infoMessage console $ "Generating scheduling models for situation " ++ situationName
         ++ " -> event combinations: " ++ show numPickedEvents
       zipWithM_ (\peList modelName ->
         let result = runMASTModelGenerator config arch modelName peList in
         case result of
-          Left err -> dieWithReport (toText err M.empty)
+          Left err -> dieWithReport (toText (outputColor console) err M.empty)
           Right model -> do
             let targetFile = base </> modelName <.> "mast"
             createDirectoryIfMissing True (takeDirectory targetFile)
             TIO.writeFile targetFile (runMASTPrinter model))
         (sequenceA pickedEvents) [situationName ++ "__" ++ printf "%0*d" width_pickedEvents idx | idx <- [(0 :: Integer) ..]]
-    _ -> dieWithError "Unexpected RT element when generating MAST models for transactional paths"
+    _ -> dieWithError console "Unexpected RT element when generating MAST models for transactional paths"
 
 fmtSec :: Double -> String
 fmtSec s =
@@ -474,8 +482,8 @@ numCombos = product . map length
 -- A job is either "work" or "stop".
 data Job a = Job !Int !a | Stop
 
-runMASTAnalyzer :: FilePath -> String -> MASTModel -> IO ()
-runMASTAnalyzer base modelName model = do
+runMASTAnalyzer :: Output -> FilePath -> String -> MASTModel -> IO ()
+runMASTAnalyzer console base modelName model = do
   let mastText = runMASTPrinter model
 
   -- temp file + mast-analysis
@@ -490,7 +498,7 @@ runMASTAnalyzer base modelName model = do
 
     case eRes of
       Left ioex -> do
-        dieWithError $ if isDoesNotExistError ioex
+        dieWithError console $ if isDoesNotExistError ioex
           then "Cannot run " ++ cmd ++ " (command not found). Is it in your PATH?"
           else "Failed to start " ++ cmd ++ ": " ++ show ioex
 
@@ -507,7 +515,7 @@ runMASTAnalyzer base modelName model = do
               createDirectoryIfMissing True (takeDirectory targetFile)
               TIO.writeFile targetFile mastText
 
-              dieWithError $ "System NOT schedulable for " ++ modelName
+              dieWithError console $ "System NOT schedulable for " ++ modelName
                 ++ " (mast-analysis completed but did not end with DONE).\n" ++ out
           ExitFailure code -> do
             -- Optional: keep failing model for debugging
@@ -515,7 +523,7 @@ runMASTAnalyzer base modelName model = do
             createDirectoryIfMissing True (takeDirectory targetFile)
             TIO.writeFile targetFile mastText
 
-            dieWithError $ "Error when running MAST for " ++ modelName ++ " (exit " ++ show code ++ ")."
+            dieWithError console $ "Error when running MAST for " ++ modelName ++ " (exit " ++ show code ++ ")."
               ++ concat ["\n" ++ text | text <- [err, out], not (null text)]
   
   where
@@ -527,28 +535,29 @@ runMASTAnalyzer base modelName model = do
         xs   -> last xs == "Final analysis status: DONE"
 
 genMASTModels
-  :: 
-  MASTModelReduction
+  ::
+  Output
+  -> MASTModelReduction
   -> TerminaConfig
   -> TerminaProgArch SemanticAnn
   -> RTSituationMap RTSemAnn
   -> TransPathMap TRPSemAnn
   -> IO ()
-genMASTModels reduction config arch sitMap trPathMap = do
+genMASTModels console reduction config arch sitMap trPathMap = do
   let destinationPath = outputFolder config </> efpFolder config
 
   forM_ (M.elems sitMap) $ \case
     RTSituation situationName evMap (RTSitTy _) -> do
       let base = destinationPath </> situationName
 
-      pickedEvents <- mapM (genPickedEvents reduction trPathMap) (M.elems evMap)
+      pickedEvents <- mapM (genPickedEvents console reduction trPathMap) (M.elems evMap)
       let total = numCombos pickedEvents
           width = length (show (max 0 (total - 1)))
           parN   = min 4 total
           qBound = 16 * parN
 
       TIO.putStrLn $
-        "\x1b[34m[info]\x1b[0m: Analyzing scheduling models for situation "
+        T.pack (tagged console Reference "[info]") <> ": Analyzing scheduling models for situation "
         <> T.pack situationName
         <> " -> event combinations: " <> T.pack (show total)
         <> ", number of workers: " <> T.pack (show parN)
@@ -569,7 +578,7 @@ genMASTModels reduction config arch sitMap trPathMap = do
                 etaSec    = if rate <= 0 then 1 / 0 else fromIntegral remaining / rate
 
                 msg =
-                  "\x1b[34m[info]\x1b[0m: "
+                  T.pack (tagged console Reference "[info]") <> ": "
                   <> T.pack situationName
                   <> " progress "
                   <> T.pack (show done)
@@ -610,8 +619,8 @@ genMASTModels reduction config arch sitMap trPathMap = do
 
             case runMASTModelGenerator config arch modelName peList of
               Left err ->
-                dieWithReport (toText err M.empty)
-              Right model -> runMASTAnalyzer base modelName model
+                dieWithReport (toText (outputColor console) err M.empty)
+              Right model -> runMASTAnalyzer console base modelName model
 
             -- progress
             atomically $ modifyTVar' doneVar (+1)
@@ -641,51 +650,52 @@ genMASTModels reduction config arch sitMap trPathMap = do
           when isTTY $
               TIO.putStrLn ""
 
-    _ -> dieWithError "Unexpected RT element when generating MAST models for transactional paths"
+    _ -> dieWithError console "Unexpected RT element when generating MAST models for transactional paths"
 
 -- | Command handler for the "sched" command
-schedCommand :: SchedCmdArgs -> IO ()
-schedCommand (SchedCmdArgs rtModelFile chatty plantUML writeIntermediateRT writeMAST reduction) = do
-    when chatty (putStrLn . debugMessage $ "Reading project configuration from \"termina.yaml\"")
-    project <- loadProject (Update (Reuse SchedCommand))
-    deployment <- maybe (dieWithError "the project is a library and has no application") return
+schedCommand :: Output -> SchedCmdArgs -> IO ()
+schedCommand base (SchedCmdArgs rtModelFile chatty plantUML writeIntermediateRT writeMAST reduction) = do
+    let console = chattyWhen chatty base
+    logDebug console $ "Reading project configuration from \"termina.yaml\""
+    project <- loadProject console (Update (Reuse SchedCommand))
+    deployment <- maybe (dieWithError console "the project is a library and has no application") return
         (appDeployment (loadedManifest project))
     let config = deploymentConfig deployment
     -- | Create output header and source folder if it does not exist
     let outputSrcFolder = outputFolder config </> "src"
     let outputIncludeFolder = outputFolder config </> "include"
-    when chatty (putStrLn . debugMessage $ "Creating output source folder (if missing): \"" ++ outputSrcFolder ++ "\"")
+    logDebug console $ "Creating output source folder (if missing): \"" ++ outputSrcFolder ++ "\""
     createDirectoryIfMissing True outputSrcFolder
-    when chatty (putStrLn . debugMessage $ "Creating output include folder (if missing): \"" ++ outputIncludeFolder ++ "\"")
+    logDebug console $ "Creating output include folder (if missing): \"" ++ outputIncludeFolder ++ "\""
     createDirectoryIfMissing True outputIncludeFolder
-    checked <- checkDeployment chatty project deployment
+    checked <- checkDeployment console project deployment
     let loweredProject = checkedLowered (checkedResult checked)
         programArchitecture = checkedArchitecture (checkedResult checked)
     -- | Load the transactional worst-case execution paths
-    when chatty (putStrLn . debugMessage $ "Loading transactional worst-case execution paths")
-    pathProject <- loadWCEPathModules loweredProject (efpFolder config)
-    wcepMap <- typeWCEPathModules programArchitecture loweredProject pathProject
-    when chatty (putStrLn . debugMessage $ "Transactional worst-case execution paths type checked successfully")
+    logDebug console $ "Loading transactional worst-case execution paths"
+    pathProject <- loadWCEPathModules console loweredProject (efpFolder config)
+    wcepMap <- typeWCEPathModules console programArchitecture loweredProject pathProject
+    logDebug console $ "Transactional worst-case execution paths type checked successfully"
     -- | Load the transactional worst-case execution times
-    when chatty (putStrLn . debugMessage $ "Loading transactional worst-case execution times")
-    wcetProject <- loadWCETModules loweredProject (efpFolder config)
-    wcetMap <- typeWCETModules programArchitecture wcepMap loweredProject wcetProject
-    when chatty (putStrLn . debugMessage $ "Transactional worst-case execution times type checked successfully")
-    when chatty (putStrLn . debugMessage $ "Loading RT model")
-    rtModule <- loadRTModule rtModelFile
-    typedRTModule <- typeRTModule programArchitecture wcepMap loweredProject pathProject rtModule
-    when chatty (putStrLn . debugMessage $ "RT model type checked successfully")
-    when chatty (putStrLn . debugMessage $ "Flattening RT model transactions")
-    (flatTrMap, sitMap) <- flattenRTModule programArchitecture wcepMap typedRTModule
-    when chatty (putStrLn . debugMessage $ "RT model flattened successfully")
+    logDebug console $ "Loading transactional worst-case execution times"
+    wcetProject <- loadWCETModules console loweredProject (efpFolder config)
+    wcetMap <- typeWCETModules console programArchitecture wcepMap loweredProject wcetProject
+    logDebug console $ "Transactional worst-case execution times type checked successfully"
+    logDebug console $ "Loading RT model"
+    rtModule <- loadRTModule console rtModelFile
+    typedRTModule <- typeRTModule console programArchitecture wcepMap loweredProject pathProject rtModule
+    logDebug console $ "RT model type checked successfully"
+    logDebug console $ "Flattening RT model transactions"
+    (flatTrMap, sitMap) <- flattenRTModule console programArchitecture wcepMap typedRTModule
+    logDebug console $ "RT model flattened successfully"
     when writeIntermediateRT $ writeIntermediateRTModel rtModelFile config flatTrMap sitMap
-    when chatty (putStrLn . debugMessage $ "Generating transactional paths")
-    trPathMap <- mapM (genTransPath typedRTModule pathProject programArchitecture config wcepMap wcetMap) flatTrMap
-    when plantUML (genPlantUMLModels reduction config sitMap trPathMap)
+    logDebug console $ "Generating transactional paths"
+    trPathMap <- mapM (genTransPath console typedRTModule pathProject programArchitecture config wcepMap wcetMap) flatTrMap
+    when plantUML (genPlantUMLModels console reduction config sitMap trPathMap)
     if writeMAST then (do
-      when chatty (putStrLn . debugMessage $ "Writing MAST models")
-      writeMASTModels reduction config programArchitecture sitMap trPathMap)
+      logDebug console $ "Writing MAST models"
+      writeMASTModels console reduction config programArchitecture sitMap trPathMap)
     else (do
-      when chatty (putStrLn . debugMessage $ "Performing schedulability analysis")
-      genMASTModels reduction config programArchitecture sitMap trPathMap 
-      when chatty (putStrLn . debugMessage $ "Schedulability analysis completed"))
+      logDebug console $ "Performing schedulability analysis"
+      genMASTModels console reduction config programArchitecture sitMap trPathMap
+      logDebug console "Schedulability analysis completed")

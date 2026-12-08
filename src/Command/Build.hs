@@ -210,18 +210,19 @@ genTWCEPFiles params loweredProject = do
         TIO.writeFile twcepFile $ runWCEPathPrinter wceps)
 
 genComponentDiagramFile ::
-  TerminaConfig
+  Output
+  -> TerminaConfig
   -> TerminaProgArch a
   -> CmpDiagramParam
   -> IO ()
-genComponentDiagramFile params progArch param = do
+genComponentDiagramFile console params progArch param = do
     let destinationPath = outputFolder params
         cmpFile = destinationPath </> T.unpack (name params) <.> "plantuml"
         result = runPlantUMLCmpGenerator progArch $ case param of
             CmpDiagramParamFlag -> Nothing
             CmpDiagramParamRange range -> Just range
     case result of
-        Left err -> dieWithError $ T.unpack err
+        Left err -> dieWithError console $ T.unpack err
         Right diagram -> do
             createDirectoryIfMissing True (takeDirectory cmpFile)
             TIO.writeFile cmpFile $ runPlantUMLPrinter diagram
@@ -237,7 +238,9 @@ genChecksReportFile params loweredProject reports = do
     BL.writeFile reportFile $ checksReport reports (fullPath <$> loweredProject)
 
 genModules ::
-  TerminaConfig
+  -- | Whether the messages are coloured
+  Output
+  -> TerminaConfig
   -> Platform
   -- | The modules that carry the flags of the coverage
   -> (QualifiedName -> Bool)
@@ -249,7 +252,7 @@ genModules ::
   -> ElaboratedProject
   -- | The modules that have a source file
   -> IO [QualifiedName]
-genModules params plt instrumented initialMonadicTypes facts loweredProject =
+genModules console params plt instrumented initialMonadicTypes facts loweredProject =
   snd <$> foldM printModule (initialMonadicTypes, []) (M.elems loweredProject)
 
   where
@@ -275,11 +278,11 @@ genModules params plt instrumented initialMonadicTypes facts loweredProject =
           tAST = elaboratedAST . metadata $ bbModule
           covered = instrumented (qualifiedName bbModule)
       case runGenSourceFile params { coverage = covered } plt (qualifiedName bbModule) tAST of
-        Left err -> dieWithError $ show err
+        Left err -> dieWithError console $ show err
         Right (cSourceFile, points)
           | definesNothing cSourceFile -> return False
           | otherwise -> do
-              checkCNames files plt cSourceFile
+              checkCNames console files plt cSourceFile
               writeIfChanged sourceFile $ runCPrinterWith (moduleConfig params) cSourceFile
               -- | The map of the flags of an instrumented module
               when covered $ do
@@ -294,26 +297,26 @@ genModules params plt instrumented initialMonadicTypes facts loweredProject =
           tAST = elaboratedAST . metadata $ bbModule
           moduleDeps = (\(ModuleDependency qname _) -> qname) <$> importedModules bbModule
       case runGenHeaderFile params plt (qualifiedName bbModule) moduleDeps (moduleComment bbModule) tAST currentMonadicTypes facts of
-        Left err -> dieWithError $ show err
+        Left err -> dieWithError console $ show err
         Right (cHeaderFile, newMonadicTypes) -> do
           let headerFile = destinationPath </> "include" </> qualifiedName bbModule <.> "h"
-          checkCNames files plt cHeaderFile
+          checkCNames console files plt cHeaderFile
           writeIfChanged headerFile $ runCPrinterWith (moduleConfig params) cHeaderFile
           return newMonadicTypes
 
-genInitFile :: TerminaConfig -> Platform -> ElaboratedProject -> IO ()
-genInitFile params plt loweredProject = do
+genInitFile :: Output -> TerminaConfig -> Platform -> ElaboratedProject -> IO ()
+genInitFile console params plt loweredProject = do
   let initFile = outputFolder params </> "init" <.> "c"
       projectModules = M.toList $ elaboratedAST . metadata <$> loweredProject
   case runGenInitFile params plt initFile projectModules of
-    Left err -> dieWithError $ show err
-    Right cInitFile -> checkCNames M.empty plt cInitFile >> writeIfChanged initFile (runCPrinter False cInitFile)
+    Left err -> dieWithError console $ show err
+    Right cInitFile -> checkCNames console M.empty plt cInitFile >> writeIfChanged initFile (runCPrinter False cInitFile)
 
 -- | The headers of the option, status and result types, each when the project
 -- uses one of them. A header that is not generated is not expected in the
 -- output folder.
-genMonadicHeaderFiles :: TerminaConfig -> Platform -> MonadicTypes -> IO [FilePath]
-genMonadicHeaderFiles params plt monadicTypes = do
+genMonadicHeaderFiles :: Output -> TerminaConfig -> Platform -> MonadicTypes -> IO [FilePath]
+genMonadicHeaderFiles console params plt monadicTypes = do
   option <- gen genOptionPathName usesOptions runGenOptionHeaderFile
   status <- gen genStatusPathName usesStatus runGenStatusHeaderFile
   result <- gen genResultPathName usesResults runGenResultHeaderFile
@@ -326,9 +329,9 @@ genMonadicHeaderFiles params plt monadicTypes = do
       | otherwise = do
           let file = outputFolder params </> "include" </> headerName
           case generator params plt file monadicTypes of
-            Left err -> dieWithError $ show err
+            Left err -> dieWithError console $ show err
             Right cFile -> do
-              checkCNames M.empty plt cFile
+              checkCNames console M.empty plt cFile
               writeIfChanged file (runCPrinter (lineDirectives params) cFile)
               return [file]
 
@@ -341,19 +344,19 @@ genMonadicHeaderFiles params plt monadicTypes = do
     usesResults = not . S.null . S.unions . M.elems . M.filterWithKey (\k _ -> notStructOrEnum k) . resultTypes $ monadicTypes
 
 -- | Load the project and give the deployments that the arguments select.
-selectedDeployments :: BuildCmdArgs -> IO (LoadedProject, [Deployment])
-selectedDeployments (BuildCmdArgs chatty _ _ selection mPlatform mProfile offline instrumentation) = do
-    when chatty (putStrLn . debugMessage $ "Reading project configuration from \"termina.yaml\"")
-    refuseLocalFoldersInRelease selection mPlatform mProfile
-    project <- loadProject (Update (if offline then Offline else Reuse BuildCommand))
+selectedDeployments :: Output -> BuildCmdArgs -> IO (LoadedProject, [Deployment])
+selectedDeployments console (BuildCmdArgs _ _ _ selection mPlatform mProfile offline instrumentation) = do
+    logDebug console $ "Reading project configuration from \"termina.yaml\""
+    refuseLocalFoldersInRelease console selection mPlatform mProfile
+    project <- loadProject console (Update (if offline then Offline else Reuse BuildCommand))
     case manifestNature (loadedManifest project) of
-        Library _ -> checkExportedModules chatty project
+        Library _ -> checkExportedModules console project
         Application _ -> return ()
     let manifest = loadedManifest project
-    selected <- either dieWithError return $ selectDeployments manifest selection mPlatform mProfile
+    selected <- either (dieWithError console) return $ selectDeployments manifest selection mPlatform mProfile
     let deployments = [ d { deploymentConfig = coverageConfigFor instrumentation (deploymentConfig d) } | d <- selected ]
-    when (null deployments) (putStrLn . infoMessage $ nothingSelected manifest selection mPlatform)
-    warnLocalFolders project deployments
+    when (null deployments) (putStrLn . infoMessage console $ nothingSelected manifest selection mPlatform)
+    warnLocalFolders console project deployments
     return (project, deployments)
 
 -- | The test of a deployment, whose main module is in tests/<name>, or
@@ -366,10 +369,10 @@ deploymentTest deployment =
 
 -- | Warn once of each local folder that the deployments see, nested ones
 -- included. Those in release stopped before loading.
-warnLocalFolders :: LoadedProject -> [Deployment] -> IO ()
-warnLocalFolders project deployments =
+warnLocalFolders :: Output -> LoadedProject -> [Deployment] -> IO ()
+warnLocalFolders console project deployments =
     forM_ (nub seen) $ \folder ->
-        putStrLn . warnMessage $ folder ++ " is a local folder, so this build cannot be reproduced from termina.lock."
+        putStrLn . warnMessage console $ folder ++ " is a local folder, so this build cannot be reproduced from termina.lock."
 
   where
 
@@ -393,12 +396,12 @@ localFoldersInRelease manifest deployments =
 
 -- | Stop before termina.lock is reconciled when a deployment in release has a
 -- local folder, so that the lock stays as it was.
-refuseLocalFoldersInRelease :: Selection -> Maybe Platform -> Maybe ProjectProfile -> IO ()
-refuseLocalFoldersInRelease selection mPlatform mProfile = do
-    manifest <- loadManifest projectRoot >>= either dieWithFirstError return
+refuseLocalFoldersInRelease :: Output -> Selection -> Maybe Platform -> Maybe ProjectProfile -> IO ()
+refuseLocalFoldersInRelease console selection mPlatform mProfile = do
+    manifest <- loadManifest projectRoot >>= either (dieWithFirstError console) return
     case selectDeployments manifest selection mPlatform mProfile of
         Right deployments | (folder : _) <- localFoldersInRelease manifest deployments ->
-            dieWithError $ folder ++ " is a local folder, and a release is built only from tagged dependencies. "
+            dieWithError console $ folder ++ " is a local folder, and a release is built only from tagged dependencies. "
                 ++ "Point it to a tag of its repository."
         _ -> return ()
 
@@ -440,31 +443,33 @@ nothingSelected manifest selection mPlatform =
           | otherwise -> "no test runs on " ++ maybe "" show mPlatform
 
 -- | Command handler for the "generate" command
-generateCommand :: BuildCmdArgs -> IO ()
-generateCommand args = do
-    (project, deployments) <- selectedDeployments args
-    forEachDeployment deployments "Generating" (void . generateDeployment args project)
+generateCommand :: Output -> BuildCmdArgs -> IO ()
+generateCommand base args@(BuildCmdArgs chatty _ _ _ _ _ _ _) = do
+    let console = chattyWhen chatty base
+    (project, deployments) <- selectedDeployments console args
+    forEachDeployment console deployments "Generating" (void . generateDeployment console args project)
 
 -- | Command handler for the "build" command: it generates each deployment
 -- and runs make on the folder of its C with the #line pragmas
-buildCommand :: BuildCmdArgs -> IO ()
-buildCommand args = do
-    (project, deployments) <- selectedDeployments args
-    forEachDeployment deployments "Building" (void . buildDeployment args project)
+buildCommand :: Output -> BuildCmdArgs -> IO ()
+buildCommand base args@(BuildCmdArgs chatty _ _ _ _ _ _ _) = do
+    let console = chattyWhen chatty base
+    (project, deployments) <- selectedDeployments console args
+    forEachDeployment console deployments "Building" (void . buildDeployment console args project)
 
 -- | Runs the action on each deployment. Among several, a deployment that fails
 -- does not stop the next ones, and the deployments that failed are listed at
 -- the end with an error.
-forEachDeployment :: [Deployment] -> String -> (Deployment -> IO ()) -> IO ()
-forEachDeployment [deployment] _ action = action deployment
-forEachDeployment deployments verb action = do
+forEachDeployment :: Output -> [Deployment] -> String -> (Deployment -> IO ()) -> IO ()
+forEachDeployment _ [deployment] _ action = action deployment
+forEachDeployment console deployments verb action = do
     failed <- fmap concat $ forM deployments $ \deployment -> do
-        announce deployments (verb ++ " " ++ deploymentLabel deployment)
+        announce console deployments (verb ++ " " ++ deploymentLabel deployment)
         result <- try (action deployment)
         case result of
             Left (ExitFailure _) -> return [deployment]
             _ -> return []
-    unless (null failed) $ dieWithError (failedSummary (length deployments) (map deploymentLabel failed))
+    unless (null failed) $ dieWithError console (failedSummary (length deployments) (map deploymentLabel failed))
 
 -- | The line that lists the deployments that failed, among how many.
 failedSummary :: Int -> [String] -> String
@@ -474,13 +479,13 @@ failedSummary total labels =
 -- | Generate a deployment of a project, run make on the folder of its C with
 -- the #line pragmas and write its provenance.json. It gives the modules of the
 -- deployment with their source files, and its groups of C.
-buildDeployment :: BuildCmdArgs -> LoadedProject -> Deployment -> IO ([(QualifiedName, FilePath)], [ExternGroup])
-buildDeployment args project deployment = do
-    built@(modules, _) <- generateDeployment args project deployment
+buildDeployment :: Output -> BuildCmdArgs -> LoadedProject -> Deployment -> IO ([(QualifiedName, FilePath)], [ExternGroup])
+buildDeployment console args project deployment = do
+    built@(modules, _) <- generateDeployment console args project deployment
     let config = deploymentConfig deployment
-    runMake (deploymentLabel deployment) (outputFolder config) []
-    runMake (deploymentLabel deployment) (outputFolder config) ["-s", "stripped-hashes"]
-    info <- buildInfo (deploymentLabel deployment) (outputFolder config)
+    runMake console (deploymentLabel deployment) (outputFolder config) []
+    runMake console (deploymentLabel deployment) (outputFolder config) ["-s", "stripped-hashes"]
+    info <- buildInfo console (deploymentLabel deployment) (outputFolder config)
     hashes <- readHashes (outputFolder config </> "bin" </> "stripped.sha256")
     provenanceFields (outputFolder config) config info hashes modules >>= writeProvenanceFile (outputFolder config)
     when (coverage config) (writeGdbScripts config)
@@ -494,7 +499,7 @@ buildDeployment args project deployment = do
         let binary = outputFolder config </> "bin" </> T.unpack (name config)
             arrays = either (const []) coverageArrays maps
         (linked, warning) <- linkedArrays binary arrays
-        maybe (return ()) (putStrLn . warnMessage) warning
+        maybe (return ()) (putStrLn . warnMessage console) warning
         let (clearScript, dumpScript) = gdbScripts linked
             folder = outputFolder config </> "gdb"
         createDirectoryIfMissing True folder
@@ -502,17 +507,17 @@ buildDeployment args project deployment = do
         writeFile (folder </> "dump.gdb") dumpScript
 
 -- | Say which deployment comes next when there are several.
-announce :: [Deployment] -> String -> IO ()
-announce deployments msg = when (length deployments > 1) (putStrLn . infoMessage $ msg)
+announce :: Output -> [Deployment] -> String -> IO ()
+announce console deployments msg = when (length deployments > 1) (putStrLn . infoMessage console $ msg)
 
 -- | Run make on a folder, for the deployment that the label names.
-runMake :: String -> FilePath -> [String] -> IO ()
-runMake label folder targets = do
+runMake :: Output -> String -> FilePath -> [String] -> IO ()
+runMake console label folder targets = do
     result <- try (rawSystem "make" (["-C", folder] ++ targets))
     case result of
-        Left err -> dieWithError $ "Could not run make: " ++ show (err :: IOException)
+        Left err -> dieWithError console $ "Could not run make: " ++ show (err :: IOException)
         Right ExitSuccess -> return ()
-        Right (ExitFailure _) -> dieWithError $ "make failed for " ++ label ++ " in " ++ folder
+        Right (ExitFailure _) -> dieWithError console $ "make failed for " ++ label ++ " in " ++ folder
 
 -- | A deployment loaded, type checked and analysed, up to the checks of its
 -- architecture.
@@ -528,48 +533,48 @@ data CheckedDeployment = CheckedDeployment {
 
 -- | Load the modules of a deployment of a project and check them up to its
 -- architecture. It stops at the first error.
-checkDeployment :: Bool -> LoadedProject -> Deployment -> IO CheckedDeployment
-checkDeployment chatty project deployment = do
+checkDeployment :: Output -> LoadedProject -> Deployment -> IO CheckedDeployment
+checkDeployment console project deployment = do
     let config = deploymentConfig deployment
         plt = deploymentPlatform deployment
         mainFolder = deploymentMainFolder deployment
         mTest = deploymentTest deployment
-    when chatty (putStrLn . debugMessage $ "Selected platform: \"" ++ show plt ++ "\"")
+    logDebug console $ "Selected platform: \"" ++ show plt ++ "\""
     let sources = buildSources project mTest mainFolder
         files = sourceTexts sources
     -- | Load the module that wires the deployment and the modules it imports
     let mainModulePath = mainFolder </> deploymentMainModule deployment <.> "fin"
-    when chatty (putStrLn . debugMessage $ "Loading the main module: \"" ++ mainModulePath ++ "\"")
-    (appModule, parsedProject) <- loadMainModule sources mainFolder (deploymentMainModule deployment) >>= orDieWithFailure files
+    logDebug console $ "Loading the main module: \"" ++ mainModulePath ++ "\""
+    (appModule, parsedProject) <- loadMainModule sources mainFolder (deploymentMainModule deployment) >>= orDieWithFailure console files
     -- | The modules of the deployment with extern functions have their entries
-    verifyLoadedExterns appModule (maybe externFolder (\t -> "tests" </> t </> externFolder) mTest)
+    verifyLoadedExterns console appModule (maybe externFolder (\t -> "tests" </> t </> externFolder) mTest)
       parsedProject (deploymentExterns deployment)
     -- | Detect any possible loops in the project
-    when chatty (putStrLn . debugMessage $ "Ordering project modules")
-    orderedDependencies <- orDieWithFailure files (orderedModules parsedProject)
-    when chatty (putStrLn . debugMessage $ "Checking project modules")
+    logDebug console $ "Ordering project modules"
+    orderedDependencies <- orDieWithFailure console files (orderedModules parsedProject)
+    logDebug console $ "Checking project modules"
     let (typedProject, result) = checkModules config plt (dependencyModulesOf sources) parsedProject orderedDependencies
-    checked <- orDieWithFailure (projectSourceFiles parsedProject) result
+    checked <- orDieWithFailure console (projectSourceFiles parsedProject) result
     return (CheckedDeployment sources parsedProject orderedDependencies checked typedProject)
 
 -- | Type check the exported modules of a library and the modules they import.
 -- The modules are checked on each platform of the tests of the library, or on
 -- the test platform when it has no tests.
 -- The modules are checked as those of a test build.
-checkExportedModules :: Bool -> LoadedProject -> IO ()
-checkExportedModules chatty project = do
+checkExportedModules :: Output -> LoadedProject -> IO ()
+checkExportedModules console project = do
     let sources = buildSources project Nothing "src"
         files = sourceTexts sources
-    (parsedModules, order) <- loadExportedModules project >>= orDieWithFailure files
+    (parsedModules, order) <- loadExportedModules project >>= orDieWithFailure console files
     -- | Check that each module of the library with extern functions has its
     -- entry in the manifest. Those of the dependencies are in their own.
     let projectModules = filter (\m -> fullPath m == src </> qualifiedName m <.> "fin") (M.elems parsedModules)
     case checkExternModules ProjectSection "src" (manifestExtern manifest) Nothing (map parsedExterns projectModules) of
         [] -> return ()
-        errs -> dieWithFirstError errs
+        errs -> dieWithFirstError console errs
     forM_ (libraryPlatforms manifest) $ \plt -> do
-        when chatty (putStrLn . debugMessage $ "Type checking the exported modules on " ++ show plt)
-        orDieWithFailure (projectSourceFiles parsedModules)
+        logDebug console $ "Type checking the exported modules on " ++ show plt
+        orDieWithFailure console (projectSourceFiles parsedModules)
           (maybe (Right ()) Left (snd (typeLibrary manifest plt (dependencyModulesOf sources) parsedModules order)))
 
   where
@@ -580,10 +585,10 @@ checkExportedModules chatty project = do
 
 -- | Generate the C and the Makefile of a deployment of a project. It gives the
 -- modules of the deployment with their source files, and its groups of C.
-generateDeployment :: BuildCmdArgs -> LoadedProject -> Deployment -> IO ([(QualifiedName, FilePath)], [ExternGroup])
-generateDeployment (BuildCmdArgs chatty genTransactionalWCEPs genCmpDiag _ _ _ _ _) project deployment = do
+generateDeployment :: Output -> BuildCmdArgs -> LoadedProject -> Deployment -> IO ([(QualifiedName, FilePath)], [ExternGroup])
+generateDeployment console (BuildCmdArgs _ genTransactionalWCEPs genCmpDiag _ _ _ _ _) project deployment = do
     CheckedDeployment sources parsedProject _ (CheckedModules monadicTypes loweredProject elaboratedProject checksReports programArchitecture) _
-        <- checkDeployment chatty project deployment
+        <- checkDeployment console project deployment
     let config = deploymentConfig deployment
         plt = deploymentPlatform deployment
         -- | A deployment with coverage generates only the instrumented C
@@ -595,13 +600,13 @@ generateDeployment (BuildCmdArgs chatty genTransactionalWCEPs genCmpDiag _ _ _ _
             && (coverageDeps config || not (S.member qname (dependencyModulesOf sources)))
     -- | Copy the C of the deployment to the output folders of the code with the
     -- #line pragmas and of the plain C, which have the same groups of C
-    externs <- prepareExtern config (map outputFolder outConfigs) parsedProject sources (deploymentExterns deployment)
+    externs <- prepareExtern console config (map outputFolder outConfigs) parsedProject sources (deploymentExterns deployment)
     forM_ outConfigs $ \outConfig -> do
-      when chatty (putStrLn . debugMessage $ "Generating code into \"" ++ outputFolder outConfig ++ "\"")
-      withSource <- genModules outConfig plt instrumented monadicTypes (instanceFacts plt programArchitecture) elaboratedProject
-      genInitFile outConfig plt elaboratedProject
-      genPlatformCode outConfig plt loweredProject programArchitecture externs
-      monadicHeaders <- genMonadicHeaderFiles outConfig plt monadicTypes
+      logDebug console $ "Generating code into \"" ++ outputFolder outConfig ++ "\""
+      withSource <- genModules console outConfig plt instrumented monadicTypes (instanceFacts plt programArchitecture) elaboratedProject
+      genInitFile console outConfig plt elaboratedProject
+      genPlatformCode console outConfig plt loweredProject programArchitecture externs
+      monadicHeaders <- genMonadicHeaderFiles console outConfig plt monadicTypes
       -- | The C of a module that is no longer in the project, or that no
       -- longer defines anything, would still be compiled and linked
       let out = outputFolder outConfig
@@ -612,13 +617,13 @@ generateDeployment (BuildCmdArgs chatty genTransactionalWCEPs genCmpDiag _ _ _ _
       when (coverage outConfig) $
         removeStaleFiles (out </> "map") [".json"] [out </> "map" </> m <.> "json" | m <- withSource, instrumented m]
     genChecksReportFile config loweredProject checksReports
-    when genTransactionalWCEPs $
-      when chatty (putStrLn . debugMessage $ "Generating transactional worst-case execution paths") >>
+    when genTransactionalWCEPs $ do
+      logDebug console "Generating transactional worst-case execution paths"
       genTWCEPFiles config loweredProject
     case genCmpDiag of
       Nothing -> return ()
-      Just param ->
-        when chatty (putStrLn . debugMessage $ "Generating component diagram") >>
-        genComponentDiagramFile config programArchitecture param
-    when chatty (putStrLn . debugMessage $ "Build completed successfully")
+      Just param -> do
+        logDebug console "Generating component diagram"
+        genComponentDiagramFile console config programArchitecture param
+    logDebug console "Build completed successfully"
     return ([(qualifiedName m, fullPath m) | m <- M.elems elaboratedProject], externs)

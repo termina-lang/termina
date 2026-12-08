@@ -14,6 +14,7 @@ import qualified Data.Map.Strict as M
 import Text.Parsec.Error
 import Data.List (intercalate)
 import System.FilePath (addTrailingPathSeparator)
+import Prettyprinter (pretty)
 
 ----------------------------------------
 -- Type checker error handling
@@ -61,7 +62,7 @@ instance Diagnosable Error where
 
     describe (EParseError pErr) =
         diagnostic "PE-001" "parsing error"
-            (T.pack (showErrorMessages "or" "Unknown parse error"
+            (pretty (showErrorMessages "or" "Unknown parse error"
                 "Expecting" "Unexpected" "end of input" (errorMessages pErr)))
     describe (EInvalidModuleName qname) =
         diagnostic "PE-002" "invalid module name"
@@ -69,9 +70,9 @@ instance Diagnosable Error where
                 "No modules can be located at the root level.")
     describe (EImportedModuleNotFound qname importer folders) =
         diagnostic "PE-003" "imported module not found"
-            ("The module " <> T.pack (map (\c -> if c == '/' then '.' else c) qname)
-                <> " is in none of the folders that " <> T.pack importer <> " sees: "
-                <> T.pack (inWords (map addTrailingPathSeparator folders)) <> ".")
+            ("The module " <> pretty (map (\c -> if c == '/' then '.' else c) qname)
+                <> " is in none of the folders that " <> pretty importer <> " sees: "
+                <> pretty (inWords (map addTrailingPathSeparator folders)) <> ".")
 
         where
 
@@ -83,11 +84,11 @@ instance Diagnosable Error where
         diagnostic "PE-004" "cycle between project source files"
             "A recursive module import loop has been detected."
     describe (EImportedModuleHidden detail) =
-        diagnostic "PE-005" "imported module not visible" detail
+        diagnostic "PE-005" "imported module not visible" (pretty detail)
     describe (EImportedModuleNotExported detail) =
-        diagnostic "PE-006" "imported module not exported" detail
+        diagnostic "PE-006" "imported module not exported" (pretty detail)
     describe (EModuleNameCollision detail) =
-        diagnostic "PE-007" "two modules with the same name" detail
+        diagnostic "PE-007" "two modules with the same name" (pretty detail)
     describe EInvalidUtf8 =
         diagnostic "PE-008" "invalid file encoding" "The file is not valid UTF-8."
     describe (EMisplacedDocComment placement) =
@@ -118,7 +119,7 @@ instance Diagnosable Error where
     describe (EUnknownDocTag name) =
         diagnostic "PE-011" "unknown documentation tag"
             ("There is no tag " <> emph (T.pack ('@' : name)) <> ". The tags are "
-                <> T.intercalate ", " (map (emph . ("@" <>)) (init tagNames))
+                <> commaSeparated (map (emph . ("@" <>)) (init tagNames))
                 <> " and " <> emph ("@" <> last tagNames) <> "."
                 <> hint)
 
@@ -166,31 +167,31 @@ instance ErrorMessage ParsingErrors where
 
     -- | An import loop walks several files, so its message is a block per module
     -- of the cycle instead of one block with pointers.
-    toText e@(AnnotatedError (EImportedFilesLoop (ModuleDependency currentModule _ : xs)) _pos) files =
-        errorToText e files <> printImportTrace currentModule xs
+    toText color e@(AnnotatedError (EImportedFilesLoop (ModuleDependency currentModule _ : xs)) _pos) files =
+        errorToText color e files <> printImportTrace currentModule xs
 
         where
 
             printImportTrace :: QualifiedName -> [ModuleDependency] -> T.Text
             printImportTrace _ [] = ""
             printImportTrace currentFile [ModuleDependency finalCall tracePos@(Position _ traceStartPos _)] =
-                let title = "\nFinally, module " <> emph (T.pack currentFile) <>
-                        " imports module " <> emph (T.pack finalCall) <> " again here:"
+                let title = renderMessage color ("\nFinally, module " <> emph (T.pack currentFile) <>
+                        " imports module " <> emph (T.pack finalCall) <> " again here:")
                     traceFileName = sourceName traceStartPos
                     traceSourceLines = files M.! traceFileName
                 in
-                    pprintSimpleError
+                    pprintSimpleError color
                         traceSourceLines title traceFileName tracePos Nothing
             printImportTrace currentFile (ModuleDependency nextCall tracePos@(Position _ traceStartPos _) : xr) =
-                let title = "\nModule " <> emph (T.pack currentFile) <>
-                        " imports module " <> emph (T.pack nextCall) <> " here:"
+                let title = renderMessage color ("\nModule " <> emph (T.pack currentFile) <>
+                        " imports module " <> emph (T.pack nextCall) <> " here:")
                     traceFileName = sourceName traceStartPos
                     traceSourceLines = files M.! traceFileName
                 in
-                    pprintSimpleError
+                    pprintSimpleError color
                         traceSourceLines title traceFileName tracePos Nothing <> printImportTrace nextCall xr
             printImportTrace _ _ = error "Internal error: invalid error position"
 
-    toText e files = errorToText e files
+    toText color e files = errorToText color e files
 
     toDiagnostics = errorToDiagnostics

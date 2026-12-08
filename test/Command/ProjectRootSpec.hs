@@ -2,7 +2,7 @@
 -- current folder up.
 module Command.ProjectRootSpec (spec) where
 
-import Command.Utils (enterProject)
+import Command.Utils (Output(..), enterProject)
 
 import Control.Monad (forM_)
 import System.Directory
@@ -24,7 +24,7 @@ withTree action = do
 
 -- | The folder that enterProject goes to from a folder.
 projectFrom :: FilePath -> IO FilePath
-projectFrom folder = withCurrentDirectory folder (enterProject >> getCurrentDirectory)
+projectFrom folder = withCurrentDirectory folder (enterProject (Output False False) >> getCurrentDirectory)
 
 spec :: Spec
 spec = describe "folder of the project" $ do

@@ -25,11 +25,11 @@ import qualified Data.ByteString.Lazy as BL
 import qualified Data.Map.Strict as M
 import qualified Data.Text.Encoding as TE
 
-genPlatformCode :: TerminaConfig -> Platform -> LoweredProject -> TerminaProgArch SemanticAnn -> [ExternGroup] -> IO ()
-genPlatformCode _ TestPlatform _ _ _ = return ()
-genPlatformCode params plt loweredProject progArchitecture externs = do
+genPlatformCode :: Output -> TerminaConfig -> Platform -> LoweredProject -> TerminaProgArch SemanticAnn -> [ExternGroup] -> IO ()
+genPlatformCode _ _ TestPlatform _ _ _ = return ()
+genPlatformCode console params plt loweredProject progArchitecture externs = do
   cases <- if isTestBuild params
-    then either dieWithError return $ typedCases (concatMap (loweredAST . metadata) (M.elems loweredProject))
+    then either (dieWithError console) return $ typedCases (concatMap (loweredAST . metadata) (M.elems loweredProject))
     else return []
   stamp <- if isTestBuild params
     then do
@@ -39,12 +39,12 @@ genPlatformCode params plt loweredProject progArchitecture externs = do
     else return 0
 
   case runGenMainFile params plt mainFile stamp cases progArchitecture of
-    Left err -> dieWithError $ show err
-    Right cMainFile -> checkCNames M.empty plt cMainFile >> writeIfChanged mainFile (runCPrinter (lineDirectives params) cMainFile)
+    Left err -> dieWithError console $ show err
+    Right cMainFile -> checkCNames console M.empty plt cMainFile >> writeIfChanged mainFile (runCPrinter (lineDirectives params) cMainFile)
 
   case runGenConfigFile params plt configFile progArchitecture of
-    Left err -> dieWithError $ show err
-    Right cConfigFile -> checkCNames M.empty plt cConfigFile >> writeIfChanged configFile (runCPrinter (lineDirectives params) cConfigFile)
+    Left err -> dieWithError console $ show err
+    Right cConfigFile -> checkCNames console M.empty plt cConfigFile >> writeIfChanged configFile (runCPrinter (lineDirectives params) cConfigFile)
 
   writeIfChanged (destinationPath </> "Makefile") $
     runMakefilePrinter (genMakefile params loweredProject externs (isUnitTest progArchitecture))

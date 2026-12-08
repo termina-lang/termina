@@ -11,6 +11,7 @@ import Utils.Annotations
 import ControlFlow.BoxUsage.Types
 import Utils.Errors
 import qualified Data.Text as T
+import Prettyprinter (pretty)
 import Utils.Printer
 
 data Error
@@ -61,7 +62,7 @@ instance Diagnosable Error where
             diagnostic "BE-003" "option-box variable is moved twice"
                 ("Option-box variable " <> emph (T.pack ident) <> " is moved twice.")
     describe (EDifferentOptionBoxUse ident rval (lval, otherPos)) =
-        relatedTo otherPos ("here it has been " <> showText lval) $
+        relatedTo otherPos ("here it has been " <> pretty (showText lval)) $
             diagnostic "BE-004" "option-box final state mismatch"
                 ("On this branch, the variable " <> emph (T.pack ident) <>
                     " has been " <> emph (showText rval) <> ".\n" <>
@@ -73,7 +74,7 @@ instance Diagnosable Error where
                 " in a branch that may not be executed or inside a loop.\n" <>
                 "This shall cause the final state to be inconsistent.")
     describe (EMissingOptionBox ident prevVal) =
-        relatedTo (getLocation prevVal) ("here it was " <> showText prevVal) $
+        relatedTo (getLocation prevVal) ("here it was " <> pretty (showText prevVal)) $
             diagnostic "BE-006" "option-box unused in a branch but used previously"
                 ("Option-box variable " <> emph (T.pack ident) <>
                     " is not used on this branch.\n" <>

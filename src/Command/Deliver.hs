@@ -74,15 +74,16 @@ deliverCmdArgsParser = DeliverCmdArgs
         <> O.help "With --docs, draw the graphs of the includes, the structures and the groups, which need dot of Graphviz")
 
 -- | Command handler for the "deliver" command
-deliverCommand :: DeliverCmdArgs -> IO ()
-deliverCommand (DeliverCmdArgs chatty withTests archive docs graphs) = do
+deliverCommand :: Output -> DeliverCmdArgs -> IO ()
+deliverCommand base (DeliverCmdArgs chatty withTests archive docs graphs) = do
+    let console = chattyWhen chatty base
     when (graphs && not docs) $
-      dieWithError "--graphs is for the documentation of --docs"
+      dieWithError console "--graphs is for the documentation of --docs"
     -- | The tools are checked before the first build, which takes long
-    tools <- if docs then Just <$> documentationTools graphs else return Nothing
+    tools <- if docs then Just <$> documentationTools console graphs else return Nothing
     -- A deliverable is built from the state in git, with termina.lock and
     -- vendor/ as they are.
-    loaded <- loadProject Frozen
+    loaded <- loadProject console Frozen
     let manifest = loadedManifest loaded
         hasApp = isJust (appDeployment manifest)
         selection = case (withTests, hasApp) of
@@ -90,15 +91,15 @@ deliverCommand (DeliverCmdArgs chatty withTests archive docs graphs) = do
             (True, True) -> SelectAll
             (True, False) -> SelectTests
     unless (hasApp || withTests) $
-      dieWithError $ "the project is a library and has no application: deliver its tests with --tests"
+      dieWithError console $ "the project is a library and has no application: deliver its tests with --tests"
     case manifestNature manifest of
-        Library _ -> checkExportedModules chatty loaded
+        Library _ -> checkExportedModules console loaded
         Application _ -> return ()
-    deployments <- either dieWithError return $ selectDeployments manifest selection Nothing Nothing
-    when (null deployments) (putStrLn . infoMessage $ nothingSelected manifest selection Nothing)
+    deployments <- either (dieWithError console) return $ selectDeployments manifest selection Nothing Nothing
+    when (null deployments) (putStrLn . infoMessage console $ nothingSelected manifest selection Nothing)
     forM_ deployments $ \deployment -> do
-      announce deployments ("Delivering " ++ deploymentLabel deployment)
-      deliverDeployment chatty loaded archive tools (deliverableFolder (deploymentConfig deployment))
+      announce console deployments ("Delivering " ++ deploymentLabel deployment)
+      deliverDeployment console loaded archive tools (deliverableFolder (deploymentConfig deployment))
         (documentedBuild docs (releaseBuild deployment))
 
 -- | The tools that document the deliverables, with their versions: Doxygen,
@@ -113,20 +114,20 @@ expectedDoxygen :: String
 expectedDoxygen = "1.18.0"
 
 -- | The tools of --docs in the PATH, and their versions
-documentationTools :: Bool -> IO DocTools
-documentationTools graphs = do
+documentationTools :: Output -> Bool -> IO DocTools
+documentationTools console graphs = do
     doxygen <- findExecutable "doxygen"
     when (isNothing doxygen) $
-      dieWithError "--docs documents the C with doxygen, which is not in the PATH"
+      dieWithError console "--docs documents the C with doxygen, which is not in the PATH"
     (_, out, _) <- readProcessWithExitCode "doxygen" ["--version"] ""
     let version = takeWhile (not . isSpace) out
     unless (version == expectedDoxygen) $
-      putStrLn . warnMessage $ "the documentation is checked with Doxygen " ++ expectedDoxygen
+      putStrLn . warnMessage console $ "the documentation is checked with Doxygen " ++ expectedDoxygen
         ++ ", and the one in the PATH is " ++ version
     dot <- if not graphs then return Nothing else do
       found <- findExecutable "dot"
       when (isNothing found) $
-        dieWithError "--graphs needs dot of Graphviz, which is not in the PATH: install Graphviz, or leave out --graphs"
+        dieWithError console "--graphs needs dot of Graphviz, which is not in the PATH: install Graphviz, or leave out --graphs"
       -- | dot -V writes "dot - graphviz version X.Y.Z (date)" to stderr
       (_, _, err) <- readProcessWithExitCode "dot" ["-V"] ""
       return . Just $ case dropWhile (/= "version") (words err) of
@@ -136,12 +137,12 @@ documentationTools graphs = do
 
 -- | Runs Doxygen in the folder of a deliverable. With QUIET it writes nothing
 -- but its warnings, and any of them stops the delivery.
-runDoxygen :: String -> FilePath -> IO ()
-runDoxygen label folder = do
+runDoxygen :: Output -> String -> FilePath -> IO ()
+runDoxygen console label folder = do
     (code, out, err) <- readCreateProcessWithExitCode ((proc "doxygen" []) { cwd = Just folder }) ""
     let messages = filter (not . all isSpace) (lines out ++ lines err)
     unless (code == ExitSuccess && null messages) $
-      dieWithError $ "Doxygen did not document " ++ label ++ " without warnings:\n" ++ unlines messages
+      dieWithError console $ "Doxygen did not document " ++ label ++ " without warnings:\n" ++ unlines messages
 
 -- | The folder of the deliverable of a deployment: "deliverable/app",
 -- "deliverable/tests/<name>/<platform>".
@@ -244,8 +245,8 @@ genDoxygenGroups project packages descriptions modules = T.unlines $
 -- project and the one of the deliverable: the one of the "namespace.yaml" in
 -- the folder of the namespace, or else the brief of the module named as the
 -- namespace, as its header in the deliverable has it.
-namespaceDescriptions :: FilePath -> FilePath -> [(QualifiedName, FilePath)] -> IO (M.Map [String] T.Text)
-namespaceDescriptions root deliverable modules = M.fromList . concat <$> mapM describe (M.toList folders)
+namespaceDescriptions :: Output -> FilePath -> FilePath -> [(QualifiedName, FilePath)] -> IO (M.Map [String] T.Text)
+namespaceDescriptions console root deliverable modules = M.fromList . concat <$> mapM describe (M.toList folders)
 
   where
 
@@ -259,7 +260,7 @@ namespaceDescriptions root deliverable modules = M.fromList . concat <$> mapM de
     describe (ns, dir) = do
         own <- readNamespaceDescription (root </> dir)
         case own of
-            Left err -> dieWithError err
+            Left err -> dieWithError console err
             Right (Just d) -> return [(ns, d)]
             Right Nothing -> maybe [] (\b -> [(ns, b)]) <$> headerBrief (deliverable </> "include" </> joinPath ns <.> "h")
 
@@ -328,8 +329,8 @@ releaseBuild deployment = deployment {
 
 -- | Build a deployment and its deliverable in the given folder, and compare
 -- their binaries.
-deliverDeployment :: Bool -> LoadedProject -> Bool -> Maybe DocTools -> FilePath -> Deployment -> IO ()
-deliverDeployment chatty loaded archive tools folder deployment = do
+deliverDeployment :: Output -> LoadedProject -> Bool -> Maybe DocTools -> FilePath -> Deployment -> IO ()
+deliverDeployment console loaded archive tools folder deployment = do
     let config = deploymentConfig deployment
         label = deploymentLabel deployment
         built = outputFolder config
@@ -337,8 +338,8 @@ deliverDeployment chatty loaded archive tools folder deployment = do
         binary = "bin" </> T.unpack (name config)
     -- | The build with the #line pragmas gives the values of the Makefile,
     -- the dependency files and the binary to compare with
-    (modules, externs) <- buildDeployment (BuildCmdArgs chatty False Nothing SelectApp Nothing Nothing True NoCoverage) loaded deployment
-    info <- buildInfo label built
+    (modules, externs) <- buildDeployment console (BuildCmdArgs (outputChatty console) False Nothing SelectApp Nothing Nothing True NoCoverage) loaded deployment
+    info <- buildInfo console label built
     let value key = M.findWithDefault "" key info
         list key = words (value key)
         osalDir = dropTrailingPathSeparator (value "TERMINA_OSAL_DIR")
@@ -349,14 +350,14 @@ deliverDeployment chatty loaded archive tools folder deployment = do
     -- and have no spaces
     forM_ [("TERMINA_OSAL_DIR", osalDir), ("the output folder", outDir)] $ \(what, dir) ->
       unless (isAbsolute dir && not (any isSpace dir)) $
-        dieWithError $ what ++ " must be an absolute path without spaces to deliver " ++ label ++ ": \"" ++ dir ++ "\""
+        dieWithError console $ what ++ " must be an absolute path without spaces to deliver " ++ label ++ ": \"" ++ dir ++ "\""
     forM_ (toolchainVariables info) $ \var ->
       unless (M.member ("VAR " ++ var) info) $
-        dieWithError $ "make gave no value of " ++ var ++ ", which CROSS names, for " ++ label
+        dieWithError console $ "make gave no value of " ++ var ++ ", which CROSS names, for " ++ label
     let fromOutput paths = forM paths $ \p ->
           if inFolder outDir p
             then return (relativeTo outDir p)
-            else dieWithError $ "the build of " ++ label ++ " names a file outside its output folder: " ++ p
+            else dieWithError console $ "the build of " ++ label ++ " names a file outside its output folder: " ++ p
     exists <- doesDirectoryExist folder
     when exists (removeDirectoryRecursive folder)
     createDirectoryIfMissing True folder
@@ -403,8 +404,8 @@ deliverDeployment chatty loaded archive tools folder deployment = do
           (isJust (graphvizVersion t))
       undocumented <- undocumentedModules folder modules
       forM_ undocumented $ \qname ->
-        putStrLn . warnMessage $ "module " ++ intercalate "." (splitDirectories qname) ++ " has no documentation comment, so its file has no description."
-      descriptions <- namespaceDescriptions (loadedRoot loaded) folder modules
+        putStrLn . warnMessage console $ "module " ++ intercalate "." (splitDirectories qname) ++ " has no documentation comment, so its file has no description."
+      descriptions <- namespaceDescriptions console (loadedRoot loaded) folder modules
       TIO.writeFile (folder </> "groups.dox") $
         genDoxygenGroups (manifestProject (loadedManifest loaded))
           [ (packageFolder p, manifestProject (packageManifest p)) | p <- M.elems (loadedRemotes loaded) ++ M.elems (loadedLocals loaded) ]
@@ -413,17 +414,17 @@ deliverDeployment chatty loaded archive tools folder deployment = do
     delivered <- filesUnder folder
     -- | Build the deliverable and compare its binary with the one of the C
     -- with the #line pragmas, both without debugging information
-    runMake label folder []
-    runMake label folder ["-s", "stripped-hashes"]
+    runMake console label folder []
+    runMake console label folder ["-s", "stripped-hashes"]
     builtHashes <- readHashes (built </> "bin" </> "stripped.sha256")
     deliveredHashes <- readHashes (folder </> "bin" </> "stripped.sha256")
     case (M.lookup binary builtHashes, M.lookup binary deliveredHashes) of
         (Just h1, Just h2) ->
             unless (h1 == h2) $
-              dieWithError $ "the binary of the deliverable of " ++ label ++ " differs without debugging information from the one built from the C with the #line pragmas ("
+              dieWithError console $ "the binary of the deliverable of " ++ label ++ " differs without debugging information from the one built from the C with the #line pragmas ("
                 ++ h2 ++ " in " ++ folder ++ ", " ++ h1 ++ " in " ++ built ++ ")"
-        _ -> dieWithError $ "the binaries of " ++ label ++ " have no hashes to compare (is " ++ value "OBJCOPY" ++ " installed?)"
-    forM_ tools (const (runDoxygen label folder))
+        _ -> dieWithError console $ "the binaries of " ++ label ++ " have no hashes to compare (is " ++ value "OBJCOPY" ++ " installed?)"
+    forM_ tools (const (runDoxygen console label folder))
     -- | provenance.json of the deliverable, which adds its files to the one
     -- of a build, and the versions of the tools of its documentation, whose
     -- files it does not hash
@@ -445,8 +446,8 @@ deliverDeployment chatty loaded archive tools folder deployment = do
       let contents = map (\f -> (f, folder </> f)) ("provenance.json" : delivered ++ docFiles)
             ++ [(binary, folder </> binary)]
             ++ [(mapFile, folder </> mapFile) | hasMap]
-      writeArchive archiveFile archiveName contents
-      when chatty (putStrLn . debugMessage $ "Archive written to \"" ++ archiveFile ++ "\"")
+      writeArchive console archiveFile archiveName contents
+      logDebug console $ "Archive written to \"" ++ archiveFile ++ "\""
 
 -- | The paths that the values of the build name, and what the flat Makefile
 -- writes in their place: the output folder is the folder of the deliverable,
@@ -744,10 +745,10 @@ copyInto from to = do
 -- | Pack the files into a .tar.gz under a folder of the given name. Every
 -- entry has the same time and no owner, and is executable when its file is,
 -- so the same files give the same archive.
-writeArchive :: FilePath -> FilePath -> [(FilePath, FilePath)] -> IO ()
-writeArchive archiveFile root contents = do
+writeArchive :: Output -> FilePath -> FilePath -> [(FilePath, FilePath)] -> IO ()
+writeArchive console archiveFile root contents = do
     entries <- forM contents $ \(path, source) -> do
-      tarPath <- either (dieWithError . (("cannot archive " ++ path ++ ": ") ++)) return
+      tarPath <- either (dieWithError console . (("cannot archive " ++ path ++ ": ") ++)) return
         (Tar.toTarPath False (root </> path))
       isExecutable <- executable <$> getPermissions source
       -- | Read whole, since the lazy read keeps one descriptor open per file

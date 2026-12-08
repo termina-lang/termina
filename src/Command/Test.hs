@@ -142,18 +142,18 @@ data Mode =
   deriving (Eq, Show)
 
 -- | Command handler for the "test" command
-testCommand :: TestCmdArgs -> IO ()
-testCommand (TestCmdArgs mName mPlatform mProfile mCase isolated mRecord withGdb mServer gdbPorts mXsdb offline list json)
-    | list = either cannotRun (const (listTests json)) (listOnly [
+testCommand :: Output -> TestCmdArgs -> IO ()
+testCommand console (TestCmdArgs mName mPlatform mProfile mCase isolated mRecord withGdb mServer gdbPorts mXsdb offline list json)
+    | list = either (cannotRun console) (const (listTests console json)) (listOnly [
         (isJust mName, "the name of a test"), (isJust mPlatform, "--platform"), (isJust mProfile, "--profile"),
         (isJust mCase, "--case"), (isolated, "--isolated"), (isJust mRecord, "--record"),
         (withGdb, "--with-gdb"), (isJust mServer, "--gdb"), (not (null gdbPorts), "--gdb-port"), (isJust mXsdb, "--xsdb"), (offline, "--offline")])
-    | json = cannotRun "--json needs --list"
-    | otherwise = either cannotRun (runTests mName mPlatform mProfile withGdb mServer gdbPorts mXsdb offline NoCoverage) (modeOf mName mCase isolated mRecord offline)
+    | json = cannotRun console "--json needs --list"
+    | otherwise = either (cannotRun console) (runTests console mName mPlatform mProfile withGdb mServer gdbPorts mXsdb offline NoCoverage) (modeOf mName mCase isolated mRecord offline)
 
 -- | A test that cannot be run exits with 2
-cannotRun :: String -> IO a
-cannotRun reason = hPutStrLn stderr (errorMessage reason) >> exitWith (ExitFailure 2)
+cannotRun :: Output -> String -> IO a
+cannotRun console reason = hPutStrLn stderr (errorMessage console reason) >> exitWith (ExitFailure 2)
 
 -- | --list takes only --json: the first other option given is an error
 listOnly :: [(Bool, String)] -> Either String ()
@@ -184,49 +184,49 @@ modeOf mName mCase isolated mRecord offline =
 -- a test cannot be built or read, also when the project cannot be loaded. A
 -- record is decoded with the binary already built, and only the manifest is
 -- read.
-runTests :: Maybe String -> Maybe Platform -> Maybe ProjectProfile -> Bool -> Maybe Server -> [(Platform, Int)] -> Maybe Server -> Bool -> Instrumentation -> Mode -> IO ()
-runTests mName mPlatform mProfile withGdb mServer gdbPorts mXsdb offline instrumentation mode = do
+runTests :: Output -> Maybe String -> Maybe Platform -> Maybe ProjectProfile -> Bool -> Maybe Server -> [(Platform, Int)] -> Maybe Server -> Bool -> Instrumentation -> Mode -> IO ()
+runTests console mName mPlatform mProfile withGdb mServer gdbPorts mXsdb offline instrumentation mode = do
     -- | A port for a platform without tests in the selection is left unused
-    ports <- either cannotRun return (checkGdbPorts gdbPorts)
+    ports <- either (cannotRun console) return (checkGdbPorts gdbPorts)
     loaded <- try (case mode of
-        Recorded _ -> (\m -> LoadedProject projectRoot m M.empty M.empty M.empty) <$> (loadManifest projectRoot >>= either dieWithFirstError return)
+        Recorded _ -> (\m -> LoadedProject projectRoot m M.empty M.empty M.empty) <$> (loadManifest projectRoot >>= either (dieWithFirstError console) return)
         _ -> do
-            refuseLocalFoldersInRelease (maybe SelectTests SelectTest mName) mPlatform mProfile
-            loadedProject <- loadProject (Update (if offline then Offline else Reuse TestCommand))
+            refuseLocalFoldersInRelease console (maybe SelectTests SelectTest mName) mPlatform mProfile
+            loadedProject <- loadProject console (Update (if offline then Offline else Reuse TestCommand))
             case manifestNature (loadedManifest loadedProject) of
-                Library _ -> checkExportedModules False loadedProject
+                Library _ -> checkExportedModules console loadedProject
                 Application _ -> return ()
             return loadedProject) :: IO (Either ExitCode LoadedProject)
     project <- either (const (exitWith (ExitFailure 2))) return loaded
     let manifest = loadedManifest project
         selection = maybe SelectTests SelectTest mName
         buildArgs = BuildCmdArgs False False Nothing selection mPlatform mProfile offline NoCoverage
-    deployments <- either cannotRun return (selectDeployments manifest selection mPlatform mProfile)
+    deployments <- either (cannotRun console) return (selectDeployments manifest selection mPlatform mProfile)
     when (null deployments) $
-        putStrLn (infoMessage (nothingSelected manifest selection mPlatform)) >> exitSuccess
-    warnLocalFolders project deployments
+        putStrLn (infoMessage console (nothingSelected manifest selection mPlatform)) >> exitSuccess
+    warnLocalFolders console project deployments
     -- | The host of --gdb is the one of every board, and a port the port of one
     let platforms = nub (map deploymentPlatform deployments)
         boards = filter (/= POSIXGCC) platforms
     when (mServer /= Nothing && null boards) $
-        cannotRun "--gdb is for the boards, and no test of the selection runs on one"
+        cannotRun console "--gdb is for the boards, and no test of the selection runs on one"
     when (maybe False (\(Server _ port) -> isJust port) mServer && length boards > 1) $
-        cannotRun "A port in --gdb is the port of a single board, and the tests run on several. Choose one with --platform, or give only the host"
+        cannotRun console "A port in --gdb is the port of a single board, and the tests run on several. Choose one with --platform, or give only the host"
     when (mXsdb /= Nothing && RTEMS6ZYNQ7000PYNQZ2 `notElem` platforms) $
-        cannotRun ("--xsdb is for " ++ show RTEMS6ZYNQ7000PYNQZ2 ++ ", and no test of the selection runs on it")
+        cannotRun console ("--xsdb is for " ++ show RTEMS6ZYNQ7000PYNQZ2 ++ ", and no test of the selection runs on it")
     when (withGdb && POSIXGCC `notElem` platforms) $
-        cannotRun ("--with-gdb is for " ++ show POSIXGCC ++ ", and no test of the selection runs on it")
+        cannotRun console ("--with-gdb is for " ++ show POSIXGCC ++ ", and no test of the selection runs on it")
     host <- gdbHost mServer
     let servers = Servers (host, mServer >>= \(Server _ port) -> port) ports
                           (xsdbHost host mXsdb, mXsdb >>= \(Server _ port) -> port)
     codes <- case (mode, deployments) of
         -- | A record is decoded with the binary already built, which made it
-        (Recorded _, [deployment]) -> (: []) . runCode <$> runDeployment True True [] servers mode deployment
-        (Recorded _, _) -> cannotRun ("--record decodes the record of one platform, and the test has "
+        (Recorded _, [deployment]) -> (: []) . runCode <$> runDeployment console True True [] servers mode deployment
+        (Recorded _, _) -> cannotRun console ("--record decodes the record of one platform, and the test has "
             ++ intercalate ", " (map (show . deploymentPlatform) deployments) ++ "; choose one with --platform")
         _ -> forM deployments $ \deployment -> do
-            announce deployments ("Building " ++ deploymentLabel deployment)
-            built <- try (void (buildDeployment buildArgs project deployment)) :: IO (Either ExitCode ())
+            announce console deployments ("Building " ++ deploymentLabel deployment)
+            built <- try (void (buildDeployment console buildArgs project deployment)) :: IO (Either ExitCode ())
             case built of
                 Left _ -> do
                     let config = deploymentConfig deployment
@@ -234,40 +234,40 @@ runTests mName mPlatform mProfile withGdb mServer gdbPorts mXsdb offline instrum
                     evidence <- evidenceOf config mode Nothing (targetLauncher (targetOf (deploymentPlatform deployment) (xsdbInit config) withGdb servers))
                     finish True config evidence Nothing M.empty (invalid config "it does not build")
                 Right _ -> do
-                    plain <- runDeployment withGdb True [] servers mode deployment
-                    when (instrumentation /= NoCoverage) $ runCovered project servers mode instrumentation deployment (runResult plain)
+                    plain <- runDeployment console withGdb True [] servers mode deployment
+                    when (instrumentation /= NoCoverage) $ runCovered console project servers mode instrumentation deployment (runResult plain)
                     return (runCode plain)
     let worst = maximum (0 : codes)
     if worst == 0 then exitSuccess else exitWith (ExitFailure worst)
 
 -- | Builds and runs a test with the coverage, after its run without it.
-runCovered :: LoadedProject -> Servers -> Mode -> Instrumentation -> Deployment -> Maybe TestResult -> IO ()
-runCovered project servers mode instrumentation deployment plainResult = do
+runCovered :: Output -> LoadedProject -> Servers -> Mode -> Instrumentation -> Deployment -> Maybe TestResult -> IO ()
+runCovered console project servers mode instrumentation deployment plainResult = do
     let covered = deployment { deploymentConfig = coverageConfigFor instrumentation (deploymentConfig deployment) }
         config = deploymentConfig covered
         label = labelOf config
         buildArgs = BuildCmdArgs False False Nothing SelectTests Nothing Nothing False NoCoverage
-    built <- try (void (buildDeployment buildArgs project covered)) :: IO (Either ExitCode ())
+    built <- try (void (buildDeployment console buildArgs project covered)) :: IO (Either ExitCode ())
     case built of
-        Left _ -> putStrLn (warnMessage (label ++ " does not build with coverage"))
+        Left _ -> putStrLn (warnMessage console (label ++ " does not build with coverage"))
         Right _ -> do
             maps <- readMaps (outputFolder config)
             case maps of
-                Left err -> putStrLn (warnMessage (label ++ ": " ++ err))
+                Left err -> putStrLn (warnMessage console (label ++ ": " ++ err))
                 Right moduleMaps -> do
                     started <- timestamp
-                    run <- runDeployment True False (coverageArrays moduleMaps) servers mode covered
+                    run <- runDeployment console True False (coverageArrays moduleMaps) servers mode covered
                     ended <- timestamp
                     case (plainResult, runResult run) of
                         (Just plain, Just instrumented) | verdicts plain /= verdicts instrumented ->
-                            putStrLn (warnMessage (label ++ ": the verdicts with coverage differ from those without it"))
-                        (_, Nothing) -> putStrLn (warnMessage (label ++ ": the run with coverage could not be read"))
+                            putStrLn (warnMessage console (label ++ ": the verdicts with coverage differ from those without it"))
+                        (_, Nothing) -> putStrLn (warnMessage console (label ++ ": the run with coverage could not be read"))
                         _ -> return ()
                     file <- writeTestResult outputFolderName (T.unpack (name config)) (T.unpack (platform config))
                         started ended (maybe "not read" (A.verdictSummary . A.testCases) (runResult run)) moduleMaps (runDumps run)
-                    putStrLn (infoMessage ("The coverage of " ++ label ++ " is in " ++ file))
+                    putStrLn (infoMessage console ("The coverage of " ++ label ++ " is in " ++ file))
                     -- | The report takes every result whose stamps match the build
-                    writeCoverageReport terminaVersion
+                    writeCoverageReport console terminaVersion
 
   where
 
@@ -353,8 +353,8 @@ data DeploymentRun = DeploymentRun {
 
 -- | Run a test that is built on the target of its platform, and write its
 -- report. With --record, it decodes the record of a previous run instead.
-runDeployment :: Bool -> Bool -> [(String, Integer)] -> Servers -> Mode -> Deployment -> IO DeploymentRun
-runDeployment withGdb report arrays servers mode deployment = do
+runDeployment :: Output -> Bool -> Bool -> [(String, Integer)] -> Servers -> Mode -> Deployment -> IO DeploymentRun
+runDeployment console withGdb report arrays servers mode deployment = do
     let config = deploymentConfig deployment
         plt = deploymentPlatform deployment
         folder = outputFolder config
@@ -372,7 +372,7 @@ runDeployment withGdb report arrays servers mode deployment = do
         unread <$> finish report config evidence Nothing M.empty (invalid config ("its descriptor cannot be read: " ++ err))
       Right descriptor -> do
         prefix <- if targetBoard target
-            then M.findWithDefault "" "EXPANDED_CROSS" <$> buildInfo (labelOf config) folder
+            then M.findWithDefault "" "EXPANDED_CROSS" <$> buildInfo console (labelOf config) folder
             else return ""
         found <- maybe (return Nothing) findExecutable debugger
         version <- maybe (return Nothing) debuggerVersion found
@@ -386,9 +386,9 @@ runDeployment withGdb report arrays servers mode deployment = do
           Left err -> unread <$> finish report config evidence (Just descriptor) M.empty (invalid config err)
           Right planned -> do
             stamp <- stampAddress binary
-            either (putStrLn . warnMessage) (const (return ())) stamp
+            either (putStrLn . warnMessage console) (const (return ())) stamp
             (linked, unread') <- linkedArrays binary arrays
-            maybe (return ()) (putStrLn . warnMessage) unread'
+            maybe (return ()) (putStrLn . warnMessage console) unread'
             let run p = case mode of
                     Recorded given -> fmap (\r -> (r, [])) <$> readRecord (platformLayout plt) descriptor (either (const Nothing) Just stamp) given
                     _ -> targetPrepare target >>= either (return . Left)
@@ -404,7 +404,7 @@ runDeployment withGdb report arrays servers mode deployment = do
                 let lookups = [ (recorded, if kind == ReturnAddress then callSite plt recorded else recorded)
                               | (recorded, kind) <- addressesOf results ]
                 (locations, warning) <- locateAddresses prefix binary lookups
-                maybe (return ()) (putStrLn . warnMessage) warning
+                maybe (return ()) (putStrLn . warnMessage console) warning
                 let result = TestResult (labelOf config) Nothing results overflow
                 code <- finish report config evidence (Just descriptor) locations result
                 -- | A flag is set when any of the processes set it
@@ -576,14 +576,14 @@ debuggerVersion gdb = do
         Left err -> const Nothing (err :: IOException)
 
 -- | Lists the tests, their platforms and their cases
-listTests :: Bool -> IO ()
-listTests json = do
+listTests :: Output -> Bool -> IO ()
+listTests console json = do
     -- | A test that cannot be read exits with 2, as in a run
     loaded <- try (do
-        manifest <- loadManifest projectRoot >>= either dieWithFirstError return
-        project <- readProject projectRoot manifest >>= either dieWithFirstError return
+        manifest <- loadManifest projectRoot >>= either (dieWithFirstError console) return
+        project <- readProject projectRoot manifest >>= either (dieWithFirstError console) return
         tests <- forM (M.toList (manifestTests manifest)) $ \(testName, entry) -> do
-          cases <- loadTestCases project (T.unpack testName)
+          cases <- loadTestCases console project (T.unpack testName)
           return (testName, entry, cases)
         return (manifest, tests)) :: IO (Either ExitCode (Manifest, [(T.Text, TestEntry, [TestCase])]))
     (manifest, listed) <- either (const (exitWith (ExitFailure 2))) return loaded
@@ -631,14 +631,14 @@ listTests json = do
     joinWith sep = foldr1 (\a b -> a ++ sep ++ b)
 
 -- | Parse the modules of a test and read its cases
-loadTestCases :: LoadedProject -> String -> IO [TestCase]
-loadTestCases project testName = do
+loadTestCases :: Output -> LoadedProject -> String -> IO [TestCase]
+loadTestCases console project testName = do
     let testFolder = "tests" </> testName
         sources = buildSources project (Just testName) testFolder
         files = sourceTexts sources
-    (_, parsedProject) <- loadMainModule sources testFolder "test" >>= orDieWithFailure files
-    order <- orDieWithFailure files (orderedModules parsedProject)
-    either dieWithError return $
+    (_, parsedProject) <- loadMainModule sources testFolder "test" >>= orDieWithFailure console files
+    order <- orDieWithFailure console files (orderedModules parsedProject)
+    either (dieWithError console) return $
       testCases [parsedAST . metadata $ parsedProject M.! m | m <- order]
 
 -- | The cases of a test in the order in which the harness numbers them.

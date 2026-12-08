@@ -10,6 +10,7 @@ import Utils.Errors
 import Text.Parsec
 import qualified Data.Map.Strict as M
 import qualified Data.Text as T
+import Prettyprinter (concatWith, pretty)
 
 data Error =
     EInvalidObjectTypeAnnotation -- ^ Error when the semantic annotation of an object does not contain the expected type information (Internal)
@@ -136,7 +137,7 @@ instance Diagnosable Error where
     describe (EActivationCycle emitterId cycleSteps) =
         diagnostic "AE-015" "cycle in the response to an event"
             ("The response to " <> emph (T.pack emitterId) <> " reaches an action that is already in its chain of activations: " <>
-                T.intercalate " -> " [emph (T.pack (entity ++ "." ++ action)) | (entity, action) <- cycleSteps] <>
+                concatWith (\a b -> a <> " -> " <> b) [emph (T.pack (entity ++ "." ++ action)) | (entity, action) <- cycleSteps] <>
                 ". The chain of activations triggered by an event must be acyclic.")
     describe (EDuplicatedChannelSource channel prevPos) =
         relatedTo prevPos "the previous connection" $
@@ -146,7 +147,7 @@ instance Diagnosable Error where
                     "Only one source is allowed per channel.")
     describe (ETestComponentWithoutTest kind ident) =
         diagnostic "AE-017" "test component without test"
-            (T.pack kind <> " " <> emph (T.pack ident) <>
+            (pretty kind <> " " <> emph (T.pack ident) <>
                 " is not connected to an access port of any test instance. " <>
                 "Every component of a unit test must be reached by at least one case.")
     describe (ETestPoolWithoutAllocator poolId) =
@@ -164,12 +165,12 @@ instance Diagnosable Error where
                 "The events of a unit test come only from the cases, through test emitters.")
     describe (ETestOfOtherLevel ConcurrentTest kind ident) =
         diagnostic "AE-020" "element of a unit test in a concurrent test"
-            (T.pack kind <> " " <> emph (T.pack ident) <>
+            (pretty kind <> " " <> emph (T.pack ident) <>
                 " belongs to a unit test, and the deployment has no test instances. " <>
                 "A test without test instances is a concurrent test, which runs the application with its own emitters, channels and pools on the real clock.")
     describe (ETestOfOtherLevel UnitTest kind ident) =
         diagnostic "AE-020" "element of a concurrent test in a unit test"
-            (T.pack kind <> " " <> emph (T.pack ident) <>
+            (pretty kind <> " " <> emph (T.pack ident) <>
                 " belongs to a concurrent test, and the deployment has test instances. " <>
                 "A test with test instances is a unit test, where each case ends at its return.")
     describe (EInstanceOutsideMainModule ident modName mainModule) =
@@ -188,8 +189,8 @@ instance ErrorMessage ArchitectureError where
 
     -- | The trail a box follows walks several files, so its message is a block
     -- per step instead of one block with pointers.
-    toText e@(AnnotatedError (EMismatchedBoxSource expectedSource _actualSource boxTrace) _pos) files =
-        errorToText e files <> printBoxTrace expectedSource (reverse boxTrace)
+    toText color e@(AnnotatedError (EMismatchedBoxSource expectedSource _actualSource boxTrace) _pos) files =
+        errorToText color e files <> printBoxTrace expectedSource (reverse boxTrace)
 
         where
 
@@ -197,39 +198,39 @@ instance ErrorMessage ArchitectureError where
             printBoxTrace :: Identifier -> [Location] -> T.Text
             printBoxTrace _ [] = ""
             printBoxTrace source [tracePos@(Position _ traceStartPos _)] =
-                let title = "\nThe box is being freed here to allocator " <> emph (T.pack source) <> ":"
+                let title = renderMessage color ("\nThe box is being freed here to allocator " <> emph (T.pack source) <> ":")
                     traceFileName = sourceName traceStartPos
                     traceSourceLines = files M.! traceFileName
                 in
-                    pprintSimpleError
+                    pprintSimpleError color
                         traceSourceLines title traceFileName tracePos Nothing
             printBoxTrace source (tracePos@(Position _ traceStartPos _) : xr) =
                 let title = "\nThe box is first moved here:"
                     traceFileName = sourceName traceStartPos
                     traceSourceLines = files M.! traceFileName
                 in
-                    pprintSimpleError
+                    pprintSimpleError color
                         traceSourceLines title traceFileName tracePos Nothing <> printBoxTrace' source xr
             printBoxTrace _ _ = error "Internal error: invalid error position"
 
             printBoxTrace' :: Identifier -> [Location] -> T.Text
             printBoxTrace' _ [] = ""
             printBoxTrace' source [tracePos@(Position _ traceStartPos _)] =
-                let title = "\nFinally, box is being freed here to allocator " <> emph (T.pack source) <> ":"
+                let title = renderMessage color ("\nFinally, box is being freed here to allocator " <> emph (T.pack source) <> ":")
                     traceFileName = sourceName traceStartPos
                     traceSourceLines = files M.! traceFileName
                 in
-                    pprintSimpleError
+                    pprintSimpleError color
                         traceSourceLines title traceFileName tracePos Nothing
             printBoxTrace' source (tracePos@(Position _ traceStartPos _) : xr) =
                 let title = "\nThe box is moved again here:"
                     traceFileName = sourceName traceStartPos
                     traceSourceLines = files M.! traceFileName
                 in
-                    pprintSimpleError
+                    pprintSimpleError color
                         traceSourceLines title traceFileName tracePos Nothing <> printBoxTrace' source xr
             printBoxTrace' _ _ = error "Internal error: invalid error position"
 
-    toText e files = errorToText e files
+    toText color e files = errorToText color e files
 
     toDiagnostics = errorToDiagnostics

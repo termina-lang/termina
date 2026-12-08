@@ -31,15 +31,16 @@ import Control.Monad.IO.Class
 import qualified Data.Map.Strict as M
 import Semantic.Environment (DeclaredEnv, declaredNames)
 import Utils.Graph (TopSortError(..), topSortFromDepList)
-import Utils.Errors (ErrorMessage(toText, toDiagnostics, errorIdent))
+import Utils.Errors (ErrorMessage(toText, toDiagnostics, errorIdent), Highlight(..), renderMessage)
+import Prettyprinter (annotate, pretty)
 import qualified Language.LSP.Protocol.Types as LSP
 import Control.Monad (filterM, forM_, unless, when)
 import Data.Maybe (listToMaybe, mapMaybe)
 import qualified Data.Text as T
 import qualified Data.Text.IO as TIO
 import System.Exit (ExitCode(..), die, exitFailure)
-import System.IO (stderr)
-import System.Environment (getEnvironment)
+import System.IO (hIsTerminalDevice, stderr, stdout)
+import System.Environment (getEnvironment, lookupEnv)
 import Control.Exception (IOException, try)
 import System.Process (readCreateProcessWithExitCode)
 import Configuration.Fetch (gitProcess)
@@ -51,25 +52,66 @@ import Utils.Files (filesUnder)
 import Generator.LanguageC.AST (CFile)
 import Generator.Names (checkGeneratedNames)
 
+-- | How a run of termina writes its messages: whether they are coloured, and
+-- whether the debug messages are written.
+data Output = Output
+  { outputColor :: Bool
+  , outputChatty :: Bool
+  }
+
+-- | The output of a run, without debug messages. NO_COLOR turns the colour
+-- off and FORCE_COLOR on, each when it is set and not empty, NO_COLOR first;
+-- without either, the messages are coloured when the standard output and the
+-- error output are both terminals. An editor reads the output of termina
+-- through pipes, and sets FORCE_COLOR where it shows the colours.
+runOutput :: IO Output
+runOutput = do
+  noColor <- lookupEnv "NO_COLOR"
+  forceColor <- lookupEnv "FORCE_COLOR"
+  out <- hIsTerminalDevice stdout
+  err <- hIsTerminalDevice stderr
+  let color = case (setTo noColor, setTo forceColor) of
+        (True, _) -> False
+        (_, True) -> True
+        _ -> out && err
+  return (Output color False)
+
+  where
+
+    setTo = maybe False (not . null)
+
+-- | The output of a run, with the debug messages when the command is asked
+-- for them.
+chattyWhen :: Bool -> Output -> Output
+chattyWhen chatty console = console { outputChatty = chatty }
+
+-- | A tag of a message, in its colour when the messages are coloured.
+tagged :: Output -> Highlight -> String -> String
+tagged console highlight tag = T.unpack (renderMessage (outputColor console) (annotate highlight (pretty tag)))
+
 -- | Error message formatter
--- Prints error messages in the form "[error] <message>"
-errorMessage :: String -> String
-errorMessage msg = "\x1b[31m[error]\x1b[0m: " ++ msg
+-- Prints error messages in the form "[error]: <message>"
+errorMessage :: Output -> String -> String
+errorMessage console msg = tagged console Emphasis "[error]" ++ ": " ++ msg
 
 -- | Debug message formatter
 -- Prints debug messages in the form "[debug] <message>"
-debugMessage :: String -> String
-debugMessage msg = "\x1b[32m[debug]\x1b[0m " ++ msg
+debugMessage :: Output -> String -> String
+debugMessage console msg = tagged console Debug "[debug]" ++ " " ++ msg
+
+-- | Writes a debug message, when the run writes them.
+logDebug :: Output -> String -> IO ()
+logDebug console msg = when (outputChatty console) (putStrLn (debugMessage console msg))
 
 -- | Warning message formatter
 -- Prints warning messages in the form "[warning] <message>"
-warnMessage :: String -> String
-warnMessage msg = "\x1b[33m[warning]\x1b[0m " ++ msg
+warnMessage :: Output -> String -> String
+warnMessage console msg = tagged console Warning "[warning]" ++ " " ++ msg
 
 -- | Info message formatter
 -- Prints info messages in the form "[info] <message>"
-infoMessage :: String -> String
-infoMessage msg = "\x1b[34m[info]\x1b[0m " ++ msg
+infoMessage :: Output -> String -> String
+infoMessage console msg = tagged console Reference "[info]" ++ " " ++ msg
 
 -- | Where termina runs, which decides what git can reach and what the
 -- messages suggest.
@@ -247,7 +289,7 @@ data CheckFailure = CheckFailure
     -- carries no position in the source.
   , failureShown :: String
     -- | The message, given the source of every module of the project.
-  , failureMessage :: M.Map FilePath T.Text -> T.Text
+  , failureMessage :: Bool -> M.Map FilePath T.Text -> T.Text
     -- | The diagnostics of the editor, given the source of every module of
     -- the project.
   , failureDiagnostics :: M.Map FilePath T.Text -> [LSP.Diagnostic]
@@ -256,7 +298,7 @@ data CheckFailure = CheckFailure
   }
 
 checkFailure :: (ErrorMessage e, Show e, Located e) => e -> CheckFailure
-checkFailure err = CheckFailure (errorIdent err) (show err) (toText err) (toDiagnostics err) (getLocation err)
+checkFailure err = CheckFailure (errorIdent err) (show err) (\color -> toText color err) (toDiagnostics err) (getLocation err)
 
 -- | The source of each module of a project, which is what the error printer
 -- quotes from.
@@ -266,12 +308,12 @@ projectSourceFiles =
 
 -- | The result of a check, or its error printed with the source of the
 -- modules of the project, and stop.
-orDieWithFailure :: M.Map FilePath T.Text -> Either CheckFailure a -> IO a
-orDieWithFailure files = either (\failure -> dieWithReport (failureMessage failure files)) return
+orDieWithFailure :: Output -> M.Map FilePath T.Text -> Either CheckFailure a -> IO a
+orDieWithFailure console files = either (\failure -> dieWithReport (failureMessage failure (outputColor console) files)) return
 
 -- | Stops at the first name of a generated C file reserved by C or the platform.
-checkCNames :: M.Map FilePath T.Text -> Platform -> CFile -> IO ()
-checkCNames files plt = orDieWithFailure files . maybe (Right ()) (Left . checkFailure) . checkGeneratedNames plt
+checkCNames :: Output -> M.Map FilePath T.Text -> Platform -> CFile -> IO ()
+checkCNames console files plt = orDieWithFailure console files . maybe (Right ()) (Left . checkFailure) . checkGeneratedNames plt
 
 -- | The folder of the project of a command, which is the folder where
 -- termina runs once enterProject has gone to it.
@@ -279,8 +321,8 @@ projectRoot :: FilePath
 projectRoot = "."
 
 -- | Go to the folder of the project, or stop when there is none.
-enterProject :: IO ()
-enterProject = findProjectRoot >>= either dieWithError setCurrentDirectory
+enterProject :: Output -> IO ()
+enterProject console = findProjectRoot >>= either (dieWithError console) setCurrentDirectory
 
 -- | The folder of the project: the nearest folder with a termina.yaml, from
 -- the current one up. A folder inside the vendor/ of a project is a copy of
@@ -326,8 +368,8 @@ loadLock :: FilePath -> IO (Either [String] Lock)
 loadLock root = either (Left . pure . ("termina.lock: " ++)) Right <$> decodeLockFile (root </> "termina.lock")
 
 -- | Print an error, which may take several lines, and stop.
-dieWithError :: String -> IO a
-dieWithError = die . errorMessage
+dieWithError :: Output -> String -> IO a
+dieWithError console = die . errorMessage console
 
 -- | Print a report of the transpiler, which carries its own tag, on the
 -- error output and stop.
@@ -336,8 +378,8 @@ dieWithReport report = TIO.hPutStrLn stderr report >> exitFailure
 
 -- | Print the first error and stop. The errors are reported one at a time,
 -- as the type checker does.
-dieWithFirstError :: [String] -> IO a
-dieWithFirstError = dieWithError . concat . take 1
+dieWithFirstError :: Output -> [String] -> IO a
+dieWithFirstError console = dieWithError console . concat . take 1
 
 sortProjectDepsOrLoop
   :: ProjectDependencies
@@ -349,7 +391,7 @@ sortProjectDepsOrLoop = topErrorInternal . M.toList
         (
           \case {
             ELoop xs -> Left xs;
-            e -> error . errorMessage $ "Internal sorting Error: " ++ show e
+            e -> error . errorMessage (Output False False) $ "Internal sorting Error: " ++ show e
           }
         )
         Right $ topSortFromDepList projectDependencies
@@ -366,14 +408,14 @@ runGit args = do
         Right (ExitFailure _, _, err) -> Left err
 
 -- | Writes the coverage report with the project and the stylesheet of the manifest, given the version of termina, and says where it is
-writeCoverageReport :: String -> IO ()
-writeCoverageReport terminaVersion = do
-    manifest <- loadManifest projectRoot >>= either dieWithFirstError return
+writeCoverageReport :: Output -> String -> IO ()
+writeCoverageReport console terminaVersion = do
+    manifest <- loadManifest projectRoot >>= either (dieWithFirstError console) return
     written <- formatTime defaultTimeLocale "%Y-%m-%d %H:%M" <$> getZonedTime
     let project = manifestProject manifest
         provenance = Provenance (T.unpack (projectName project) ++ " " ++ T.unpack (projectVersion project)) terminaVersion written
     buildReport provenance ((projectRoot </>) <$> coverageStyle (manifestCoverage manifest)) outputFolderName
-    putStrLn (infoMessage ("The coverage report is " ++ (outputFolderName </> "coverage" </> "index.html")))
+    putStrLn (infoMessage console ("The coverage report is " ++ (outputFolderName </> "coverage" </> "index.html")))
 
 -- | The local time, as the results of the runs record it
 timestamp :: IO String

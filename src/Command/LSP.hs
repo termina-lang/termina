@@ -1,8 +1,7 @@
 module Command.LSP where
 
 import Options.Applicative
-import Control.Monad
-import Command.Utils (debugMessage)
+import Command.Utils (Output, chattyWhen, logDebug)
 import LSP.Server
 
 -- | Data type for the "lsp" command arguments
@@ -19,7 +18,7 @@ lspCmdArgsParser = LSPCmdArgs
         <> help "Enable verbose mode")
 
 -- | Command handler for the "lsp" command
-lspCommand :: LSPCmdArgs -> IO ()
-lspCommand (LSPCmdArgs chatty) = do
-  when chatty (putStrLn . debugMessage $ "Starting language server")
+lspCommand :: Output -> LSPCmdArgs -> IO ()
+lspCommand console (LSPCmdArgs chatty) = do
+  logDebug (chattyWhen chatty console) "Starting language server"
   lspRunServer

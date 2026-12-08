@@ -17,7 +17,7 @@ import Options.Applicative
 import System.FilePath
 
 import Command.Dependencies
-import Command.Utils (Place(..), currentPlace, dieWithFirstError, warnMessage, infoMessage, loadLock, projectRoot)
+import Command.Utils (Output, Place(..), currentPlace, dieWithFirstError, warnMessage, infoMessage, loadLock, projectRoot)
 import Configuration.Lock
 import Configuration.Manifest
 import Configuration.Resolve (ResolvedDependency(..))
@@ -37,15 +37,15 @@ data AddReport = AddReport {
     reportWarnings :: ![String]
   } deriving (Eq, Show)
 
-addCommand :: AddCmdArgs -> IO ()
-addCommand (AddCmdArgs url tag mTest) = do
+addCommand :: Output -> AddCmdArgs -> IO ()
+addCommand console (AddCmdArgs url tag mTest) = do
     place <- currentPlace
     result <- addDependency place projectRoot (T.pack url) (T.pack tag) mTest
     case result of
-        Left errs -> dieWithFirstError errs
+        Left errs -> dieWithFirstError console errs
         Right report -> do
-            mapM_ (putStrLn . warnMessage) (reportWarnings report)
-            mapM_ (putStrLn . infoMessage) (reportLines report)
+            mapM_ (putStrLn . warnMessage console) (reportWarnings report)
+            mapM_ (putStrLn . infoMessage console) (reportLines report)
 
 -- | Add the dependency to the project in the folder, or give every problem
 -- found and leave the project as it was. The lock and vendor/ are written

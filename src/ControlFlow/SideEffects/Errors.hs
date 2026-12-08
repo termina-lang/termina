@@ -9,6 +9,7 @@ import Utils.Annotations
 import Utils.Errors
 import Data.Char (toLower)
 import qualified Data.Text as T
+import Prettyprinter (pretty)
 
 -- | What makes an expression carry an effect that outlives it, and where that
 -- effect is. A loc field and a run-time check are written as a read or as an
@@ -36,25 +37,39 @@ type SideEffectsError = AnnotatedError Error Location
 -- | What the effect is, said before the rule, since the reader is looking at
 -- something that in Termina is written as a call or as a read and has to be
 -- told what the generated code does with it.
-saysEffect :: Effect -> T.Text
-saysEffect (MutatesThroughCall _) =
+saysEffect :: Effect -> Message
+saysEffect = sentence True
+
+    where
+
+        -- The effect of what a call reaches is said in lower case, since it
+        -- goes on in the sentence that names the call.
+        sentence capital (CallsEffectful _ name inner) =
+            pretty (cased capital "This call reaches ") <> emph (T.pack name) <> ", and " <> sentence False inner
+        sentence capital effect = pretty (cased capital (plainEffect effect))
+
+        cased capital text = if capital then text else untitle text
+
+-- | What an effect that does not go through a call is.
+plainEffect :: Effect -> T.Text
+plainEffect (MutatesThroughCall _) =
     "This call takes a mutable reference, so it writes state that outlives the expression. "
-saysEffect (MutatesReceiver _) =
+plainEffect (MutatesReceiver _) =
     "This method takes self mutably, so it writes the state of the class, which outlives the expression. "
-saysEffect (ReadsLocation _) =
+plainEffect (ReadsLocation _) =
     "This access goes through a field declared loc, which lives at a fixed address and which the generated code reaches through a pointer to volatile, so the access is kept where it is written and two reads of it may give different values. "
-saysEffect (ChecksAtRunTime IndexInBounds _) =
+plainEffect (ChecksAtRunTime IndexInBounds _) =
     "The generated code checks the index of this array access against the size of the array while the program runs, and the check raises an exception when the index falls outside. "
-saysEffect (ChecksAtRunTime SliceInBounds _) =
+plainEffect (ChecksAtRunTime SliceInBounds _) =
     "The generated code checks the bounds of this slice against the size of the array while the program runs, and the check raises an exception when they fall outside. "
-saysEffect (ChecksAtRunTime ShiftBelowWidth _) =
+plainEffect (ChecksAtRunTime ShiftBelowWidth _) =
     "The generated code checks the amount of this shift against the width of the value while the program runs, and the check raises an exception when the amount is not below it. "
-saysEffect (ChecksAtRunTime NoOverflow _) =
+plainEffect (ChecksAtRunTime NoOverflow _) =
     "The generated code checks the result of this signed operation while the program runs, and the check raises an exception when the result does not fit its type. "
-saysEffect (ChecksAtRunTime NonZeroDivisor _) =
+plainEffect (ChecksAtRunTime NonZeroDivisor _) =
     "The generated code checks the divisor of this operation while the program runs, and the check raises an exception when it is zero or, for a signed operation, when the result does not fit its type. "
-saysEffect (CallsEffectful _ name inner) =
-    "This call reaches " <> emph (T.pack name) <> ", and " <> untitle (saysEffect inner)
+plainEffect (CallsEffectful {}) =
+    error "Internal error: the effect of a call is said by saysEffect"
 
 -- | The effect of what a call reaches is said as part of the sentence that
 -- names the call, so its own sentence starts in lower case.

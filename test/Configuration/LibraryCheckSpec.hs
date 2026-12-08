@@ -6,7 +6,7 @@ module Configuration.LibraryCheckSpec (spec) where
 import Command.Build (checkExportedModules)
 import Command.Common (libraryPlatforms, loadExportedModules, typeLibrary)
 import Command.Sources (buildSources, dependencyModulesOf, readProject)
-import Command.Utils (CheckFailure(..))
+import Command.Utils (CheckFailure(..), Output(..))
 import Utils.Annotations (Location(..), QualifiedName)
 
 import qualified Data.Text as T
@@ -85,4 +85,4 @@ spec = describe "the check of a library" $ do
       , ("acme/src/acme/frame.fin", "function size() -> u16 {\n    return 2;\n}\n") ]) $ \root -> do
         project <- readProject root (manifestOf (header "acme" ++ "exports: [acme]\ndependencies:\n  - path: ../ccsds\n"))
             >>= either (fail . unlines) return
-        checkExportedModules False project `shouldReturn` ()
+        checkExportedModules (Output False False) project `shouldReturn` ()

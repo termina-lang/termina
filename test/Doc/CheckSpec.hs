@@ -6,9 +6,15 @@ module Doc.CheckSpec (spec) where
 import qualified Data.Text as T
 
 import Pipeline.Common (compileErrorCode, compileErrorMessage)
-import Utils.Errors (stripAnsi)
 
 import Test.Hspec
+
+-- | A message without the escapes of its colour.
+stripAnsi :: T.Text -> T.Text
+stripAnsi text =
+    case T.breakOn (T.pack "\x1b[") text of
+        (prefix, rest) | T.null rest -> prefix
+        (prefix, rest) -> prefix <> stripAnsi (T.drop 1 (T.dropWhile (/= 'm') rest))
 
 -- | A program with a comment that documents the parameter @x@ before an
 -- element.

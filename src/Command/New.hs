@@ -87,10 +87,10 @@ showSupportedPlatforms =
     mapM_ (\(plt, desc) ->
         putStr (show plt) >> putStr ": " >> putStrLn desc) supportedPlatforms
 
-validateProjectName :: String -> IO ()
-validateProjectName project =
+validateProjectName :: Output -> String -> IO ()
+validateProjectName console project =
     unless (not (null project) && all (\x -> isAsciiLower x || isAsciiUpper x || isDigit x || x == '_' || x == '-') project)
-        (dieWithError $ "Project name must be one or more ASCII letters, digits, '_' and '-'")
+        (dieWithError console $ "Project name must be one or more ASCII letters, digits, '_' and '-'")
 
 emptyAppModuleContent :: String -> String
 emptyAppModuleContent projectName = unlines [
@@ -170,75 +170,75 @@ tasksContent buildCommandLine = unlines [
 -- branch independently of init.defaultBranch, unless the project lies
 -- inside the working tree of another one. A failure is a warning: the project
 -- is created anyway.
-initRepository :: Bool -> FilePath -> IO ()
-initRepository chatty project = do
+initRepository :: Output -> FilePath -> IO ()
+initRepository console project = do
     parent <- takeDirectory <$> makeAbsolute project
     inside <- runGit ["-C", parent, "rev-parse", "--is-inside-work-tree"]
     case inside of
         Right out | takeWhile (not . isSpace) out == "true" ->
-            when chatty (putStrLn . debugMessage $
-                "The project is inside a git repository: no repository created")
+            logDebug console "The project is inside a git repository: no repository created"
         _ -> do
-            when chatty (putStrLn . debugMessage $ "Initializing git repository")
+            logDebug console $ "Initializing git repository"
             initResult <- runGit ["init", "-q", "-b", "main", project]
             case initResult of
                 Right _ -> return ()
-                Left err -> putStrLn . warnMessage $
+                Left err -> putStrLn . warnMessage console $
                     "The git repository could not be created: " ++ takeWhile (/= '\n') err
 
 -- | Command handler for the "new" command
-newCommand :: NewCmdArgs -> IO ()
-newCommand (NewTest testName chatty) = enterProject >> newTestCommand testName chatty
-newCommand (NewProject project mPltName kind mExports vcs vscode chatty) = do
-    validateProjectName project
+newCommand :: Output -> NewCmdArgs -> IO ()
+newCommand base (NewTest testName chatty) = enterProject base >> newTestCommand (chattyWhen chatty base) testName
+newCommand base (NewProject project mPltName kind mExports vcs vscode chatty) = do
+    let console = chattyWhen chatty base
+    validateProjectName console project
     plt <- case (kind, mPltName) of
-        (NewLib, Just _) -> dieWithError $ "A library has no platform: its tests choose theirs"
+        (NewLib, Just _) -> dieWithError console $ "A library has no platform: its tests choose theirs"
         (_, Nothing) -> return POSIXGCC
         (NewApp, Just pltName) -> maybe (
-                putStrLn (errorMessage $ "Unsupported platform: " ++ show pltName) >>
+                putStrLn (errorMessage console $ "Unsupported platform: " ++ show pltName) >>
                 showSupportedPlatforms >> exitFailure
             ) return $ checkPlatform pltName
     -- | The prefix that a new library exports, if given: without it, the
     -- exports of the library start empty
     prefix <- case (kind, mExports) of
-        (NewApp, Just _) -> dieWithError $ "An application exports nothing: --exports is only for a library"
+        (NewApp, Just _) -> dieWithError console $ "An application exports nothing: --exports is only for a library"
         (_, Just given) -> do
             unless (all (isSnakeCase . T.unpack) (T.splitOn (T.pack ".") (T.pack given))) $
-                dieWithError $ "The prefix \"" ++ given ++ "\" is not a module prefix (lowercase snake_case segments separated by dots)"
+                dieWithError console $ "The prefix \"" ++ given ++ "\" is not a module prefix (lowercase snake_case segments separated by dots)"
             return (Just given)
         (_, Nothing) -> return Nothing
-    when chatty (putStrLn . debugMessage $ "Creating new project: " ++ project)
+    logDebug console $ "Creating new project: " ++ project
     -- Check if the directory already exists
     exists <- doesPathExist project
-    when exists (dieWithError $ "Path already exists: " ++ project)
+    when exists (dieWithError console $ "Path already exists: " ++ project)
     -- | Create the project directory
-    when chatty (putStrLn . debugMessage $ "Creating project directory: " ++ project)
+    logDebug console $ "Creating project directory: " ++ project
     createDirectory project
     -- | Create project default structure
     let config = defaultConfig project plt
     let configFile = project </> manifestFile
     let sourceModulesFolderPath = project </> sourceModulesFolder config
     let outputFolderPath = project </> outputFolder config
-    when chatty (putStrLn . debugMessage $ "Creating project configuration file: " ++ configFile)
+    logDebug console $ "Creating project configuration file: " ++ configFile
     writeFile configFile $ case kind of
         NewApp -> newApplicationManifest project plt
         NewLib -> newLibraryManifest project prefix
-    when chatty (putStrLn . debugMessage $ "Creating project source modules directory: " ++ sourceModulesFolderPath)
+    logDebug console $ "Creating project source modules directory: " ++ sourceModulesFolderPath
     createDirectory sourceModulesFolderPath
     forM_ prefix $ \p ->
         createDirectoryIfMissing True (sourceModulesFolderPath </> joinPath (map T.unpack (T.splitOn (T.pack ".") (T.pack p))))
     when (kind == NewApp) $ do
         let appFolderPath = project </> appFolder
-        when chatty (putStrLn . debugMessage $ "Creating project application directory: " ++ appFolderPath)
+        logDebug console $ "Creating project application directory: " ++ appFolderPath
         createDirectory appFolderPath
-        when chatty (putStrLn . debugMessage $ "Creating empty app module")
+        logDebug console $ "Creating empty app module"
         writeFile (appFolderPath </> appFilename <.> "fin") (emptyAppModuleContent project)
-    when chatty (putStrLn . debugMessage $ "Creating project output directory: " ++ outputFolderPath)
+    logDebug console $ "Creating project output directory: " ++ outputFolderPath
     createDirectory outputFolderPath
-    when chatty (putStrLn . debugMessage $ "Creating .gitignore")
+    logDebug console $ "Creating .gitignore"
     writeFile (project </> ".gitignore") gitignoreContent
     when vscode $ do
-        when chatty (putStrLn . debugMessage $ "Creating the VS Code configuration")
+        logDebug console $ "Creating the VS Code configuration"
         createDirectory (project </> ".devcontainer")
         writeFile (project </> ".devcontainer" </> "devcontainer.json") (devcontainerContent project)
         createDirectory (project </> ".vscode")
@@ -248,39 +248,39 @@ newCommand (NewProject project mPltName kind mExports vcs vscode chatty) = do
                 writeFile (project </> ".vscode" </> "tasks.json") (tasksContent "termina build")
             NewLib ->
                 writeFile (project </> ".vscode" </> "tasks.json") (tasksContent "termina build --tests")
-    when (vcs == VcsGit) (initRepository chatty project)
-    when chatty (putStrLn . debugMessage $ "Project created successfully")
+    when (vcs == VcsGit) (initRepository console project)
+    logDebug console $ "Project created successfully"
 
 -- | Add a test to the project of the current folder: its folder, with an
 -- empty "test.fin", and its entry in the manifest. If the manifest does not
 -- read back, both are undone.
-newTestCommand :: String -> Bool -> IO ()
-newTestCommand testName chatty = do
-    manifest <- loadManifest projectRoot >>= either dieWithFirstError return
+newTestCommand :: Output -> String -> IO ()
+newTestCommand console testName = do
+    manifest <- loadManifest projectRoot >>= either (dieWithFirstError console) return
     unless (isSnakeCase testName) $
-        dieWithError $ "The name of a test is lowercase snake_case: \"" ++ testName ++ "\""
+        dieWithError console $ "The name of a test is lowercase snake_case: \"" ++ testName ++ "\""
     when (T.pack testName `M.member` manifestTests manifest) $
-        dieWithError $ "The manifest already declares the test " ++ testName
+        dieWithError console $ "The manifest already declares the test " ++ testName
     let testFolder = "tests" </> testName
         testFile = testFolder </> "test" <.> "fin"
     exists <- doesPathExist testFolder
-    when exists (dieWithError $ "Path already exists: " ++ testFolder)
+    when exists (dieWithError console $ "Path already exists: " ++ testFolder)
     original <- readFileStrict manifestFile
-    updated <- either dieWithError return $
+    updated <- either (dieWithError console) return $
         addTestEntry original testName (defaultTestPlatforms manifest) 10
-    when chatty (putStrLn . debugMessage $ "Creating " ++ testFile)
+    logDebug console $ "Creating " ++ testFile
     createDirectoryIfMissing True testFolder
     writeFile testFile (emptyTestModuleContent testName)
-    when chatty (putStrLn . debugMessage $ "Adding the test to " ++ manifestFile)
+    logDebug console $ "Adding the test to " ++ manifestFile
     writeFile manifestFile updated
     reloaded <- loadManifest projectRoot
     case reloaded of
-        Right _ -> when chatty (putStrLn . debugMessage $ "Test created successfully")
+        Right _ -> logDebug console $ "Test created successfully"
         Left err -> do
             writeFile manifestFile original
             removeFile testFile
             removeDirectory testFolder
-            dieWithFirstError err
+            dieWithFirstError console err
 
   where
 

@@ -13,7 +13,7 @@ module Command.Provenance (
     terminaVersion
 ) where
 
-import Command.Utils (dieWithError)
+import Command.Utils (Output, dieWithError)
 import Configuration.Configuration
 import Utils.Annotations (QualifiedName)
 
@@ -88,12 +88,12 @@ writeProvenanceFile folder fields =
 -- | The values that the build-info target of the generated Makefile
 -- prints, one per line, as "NAME=value", and "VAR NAME=value" for the
 -- variables of the OSAL and of the toolchain.
-buildInfo :: String -> FilePath -> IO (M.Map String String)
-buildInfo label folder = do
+buildInfo :: Output -> String -> FilePath -> IO (M.Map String String)
+buildInfo console label folder = do
     (code, out, err) <- readProcessWithExitCode "make" ["-s", "--no-print-directory", "-C", folder, "build-info"] ""
     case code of
         ExitSuccess -> return . M.fromList . map (fmap (drop 1) . break (== '=')) . filter ('=' `elem`) . lines $ out
-        ExitFailure _ -> dieWithError $ "make failed to give the values of the build of " ++ label ++ ":\n" ++ err
+        ExitFailure _ -> dieWithError console $ "make failed to give the values of the build of " ++ label ++ ":\n" ++ err
 
 -- | The hashes that the stripped-hashes target writes, by path.
 readHashes :: FilePath -> IO (M.Map FilePath String)

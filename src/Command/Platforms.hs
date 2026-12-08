@@ -9,7 +9,7 @@ module Command.Platforms (
 
 import Configuration.Platform
 import Runner.Servers (Server(..), readServer, gdbPortsParser, checkGdbPorts, gdbHost, xsdbHost, gdbAddress, xsdbAddress)
-import Command.Utils (dieWithError)
+import Command.Utils (Output, dieWithError)
 
 import Control.Monad (forM_)
 import Data.Aeson (Value, object, (.=))
@@ -41,9 +41,9 @@ platformsCmdArgsParser = PlatformsCmdArgs
           <> O.metavar "HOST[:PORT]"
           <> O.help "The XSDB command server that prepares the boards prepared through XSDB (default: the host of the GDB servers, at the port of the platform)"))
 
-platformsCommand :: PlatformsCmdArgs -> IO ()
-platformsCommand (PlatformsCmdArgs json mGdb gdbPorts mXsdb) = do
-    ports <- either dieWithError return (checkGdbPorts gdbPorts)
+platformsCommand :: Output -> PlatformsCmdArgs -> IO ()
+platformsCommand console (PlatformsCmdArgs json mGdb gdbPorts mXsdb) = do
+    ports <- either (dieWithError console) return (checkGdbPorts gdbPorts)
     host <- gdbHost (flip Server Nothing <$> mGdb)
     let xsdb = (xsdbHost host mXsdb, mXsdb >>= \(Server _ port) -> port)
     if json

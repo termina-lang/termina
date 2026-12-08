@@ -10,6 +10,7 @@ import Core.AST (Identifier)
 import Utils.Annotations
 import Utils.Errors
 import qualified Data.Text as T
+import Prettyprinter (pretty)
 
 data Error
   = EScopeCanBeReduced Identifier Location -- ^ Every use of a local falls inside the given inner block (VSE-001)
@@ -20,7 +21,7 @@ type VarScopeError = AnnotatedError Error Location
 instance Diagnosable Error where
 
     describe (EScopeCanBeReduced ident target) =
-        relatedTo target ("the block where " <> T.pack ident <> " can be declared") $
+        relatedTo target ("the block where " <> pretty ident <> " can be declared") $
             diagnostic "VSE-001" "variable scope can be reduced"
                 ("Every use of variable " <> emph (T.pack ident) <>
                     " is inside an inner block.\n" <>

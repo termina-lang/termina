@@ -59,40 +59,40 @@ runCmdArgsParser = RunCmdArgs
           <> O.help "The XSDB command server that prepares the PYNQ (default: the host of the GDB server)"))
 
 -- | Builds the application if needed and runs it until a Ctrl-C, the timeout or its end
-runCommand :: RunCmdArgs -> IO ()
-runCommand (RunCmdArgs mProfile offline seconds withGdb mServer gdbPorts mXsdb) =
-    runApplication NoCoverage mProfile offline seconds withGdb mServer gdbPorts mXsdb
+runCommand :: Output -> RunCmdArgs -> IO ()
+runCommand console (RunCmdArgs mProfile offline seconds withGdb mServer gdbPorts mXsdb) =
+    runApplication console NoCoverage mProfile offline seconds withGdb mServer gdbPorts mXsdb
 
 -- | Runs the application built with its instrumentation
-runApplication :: Instrumentation -> Maybe ProjectProfile -> Bool -> Maybe Integer -> Bool -> Maybe Server -> [(Platform, Int)] -> Maybe Server -> IO ()
-runApplication instrumentation mProfile offline seconds withGdb mServer gdbPorts mXsdb = do
-    ports <- either dieWithError return (checkGdbPorts gdbPorts)
+runApplication :: Output -> Instrumentation -> Maybe ProjectProfile -> Bool -> Maybe Integer -> Bool -> Maybe Server -> [(Platform, Int)] -> Maybe Server -> IO ()
+runApplication console instrumentation mProfile offline seconds withGdb mServer gdbPorts mXsdb = do
+    ports <- either (dieWithError console)return (checkGdbPorts gdbPorts)
     let withCoverage = instrumentation /= NoCoverage
-    refuseLocalFoldersInRelease SelectApp Nothing mProfile
-    project <- loadProject (Update (if offline then Offline else Reuse BuildCommand))
+    refuseLocalFoldersInRelease console SelectApp Nothing mProfile
+    project <- loadProject console (Update (if offline then Offline else Reuse BuildCommand))
     let manifest = loadedManifest project
-    plain <- maybe (dieWithError "termina run needs an application, and the project is a library") return
+    plain <- maybe (dieWithError console "termina run needs an application, and the project is a library") return
         (appDeploymentIn mProfile manifest)
     let deployment = plain { deploymentConfig = coverageConfigFor instrumentation (deploymentConfig plain) }
         config = deploymentConfig deployment
         plt = deploymentPlatform deployment
         binary = outputFolder config </> "bin" </> T.unpack (name config)
         buildArgs = BuildCmdArgs False False Nothing SelectApp Nothing mProfile offline NoCoverage
-    warnLocalFolders project [deployment]
-    void (buildDeployment buildArgs project deployment)
+    warnLocalFolders console project [deployment]
+    void (buildDeployment console buildArgs project deployment)
     host <- gdbHost mServer
     let servers = Servers (host, mServer >>= \(Server _ port) -> port) ports
                           (xsdbHost host mXsdb, mXsdb >>= \(Server _ port) -> port)
         target = targetOf plt (xsdbInit config) (withGdb || withCoverage) servers
     prepared <- targetPrepare target
-    either dieWithError return prepared
+    either (dieWithError console)return prepared
     arrays <- if withCoverage
-        then either dieWithError (return . coverageArrays) =<< readMaps (outputFolder config)
+        then either (dieWithError console)(return . coverageArrays) =<< readMaps (outputFolder config)
         else return []
     (linked, unread) <- linkedArrays binary arrays
-    maybe (return ()) (putStrLn . warnMessage) unread
+    maybe (return ()) (putStrLn . warnMessage console) unread
     started <- timestamp
-    putStrLn (infoMessage ("Running " ++ deploymentLabel deployment ++ "; Ctrl-C stops it"))
+    putStrLn (infoMessage console ("Running " ++ deploymentLabel deployment ++ "; Ctrl-C stops it"))
     case targetLauncher target of
         AsProcess -> runProcess binary
         UnderGdb gdb gdbTarget -> do
@@ -101,16 +101,16 @@ runApplication instrumentation mProfile offline seconds withGdb mServer gdbPorts
             ran <- runAppGdb gdb binary gdbTarget folder (folder </> "gdb.log") seconds linked
             ended <- timestamp
             case ran of
-                Left err -> dieWithError err
+                Left err -> dieWithError console err
                 Right run -> do
-                    putStrLn (infoMessage ("The application ended (" ++ appEnd run ++ ") after "
+                    putStrLn (infoMessage console ("The application ended (" ++ appEnd run ++ ") after "
                         ++ show (appReboots run) ++ (if appReboots run == 1 then " reboot" else " reboots")))
                     when withCoverage $ do
-                        maps <- either dieWithError return =<< readMaps (outputFolder config)
+                        maps <- either (dieWithError console)return =<< readMaps (outputFolder config)
                         file <- writeAppResult outputFolderName (show plt) started ended (appEnd run) (Just (appReboots run))
                             maps (appCoverage run)
-                        putStrLn (infoMessage ("The coverage of the run is in " ++ file))
-                        writeCoverageReport terminaVersion
+                        putStrLn (infoMessage console ("The coverage of the run is in " ++ file))
+                        writeCoverageReport console terminaVersion
 
   where
 

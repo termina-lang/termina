@@ -93,8 +93,8 @@ coverageCmdArgsParser = CoverageCmdArgs
       O.<|> pure Application
 
 -- | Runs the application or the tests with the coverage, builds them, or writes the report again
-coverageCommand :: CoverageCmdArgs -> IO ()
-coverageCommand (CoverageCmdArgs target mPlatform mProfile mCase isolated seconds withGdb mServer gdbPorts mXsdb offline withDeps reportOnly buildOnly mRecord)
+coverageCommand :: Output -> CoverageCmdArgs -> IO ()
+coverageCommand console (CoverageCmdArgs target mPlatform mProfile mCase isolated seconds withGdb mServer gdbPorts mXsdb offline withDeps reportOnly buildOnly mRecord)
     | reportOnly = refuse "--report-only" (given ++ [ "--build-only" | buildOnly ] ++ [ "--record" | isJust mRecord ] ++ [ "--test or --tests" | notApplication target ])
         >> report
     | Just folder <- mRecord = refuse "--record" (filter (`notElem` ["--platform", "--profile"]) given ++ [ "--build-only" | buildOnly ] ++ [ "--tests" | isEveryTest target ])
@@ -104,10 +104,10 @@ coverageCommand (CoverageCmdArgs target mPlatform mProfile mCase isolated second
     | otherwise = refuseMachO >> case target of
         Application -> do
             refuse "the application" (filter (`elem` ["--platform", "--case", "--isolated"]) given)
-            runApplication instrumentation mProfile offline seconds withGdb mServer gdbPorts mXsdb
+            runApplication console instrumentation mProfile offline seconds withGdb mServer gdbPorts mXsdb
         _ -> do
             refuse "the tests" (filter (== "--timeout") given)
-            either cannotRun (runTests (testName target) mPlatform mProfile withGdb mServer gdbPorts mXsdb offline instrumentation)
+            either (cannotRun console) (runTests console (testName target) mPlatform mProfile withGdb mServer gdbPorts mXsdb offline instrumentation)
                 (modeOf (testName target) mCase isolated Nothing offline)
 
   where
@@ -121,7 +121,7 @@ coverageCommand (CoverageCmdArgs target mPlatform mProfile mCase isolated second
         , (isJust mServer, "--gdb"), (not (null gdbPorts), "--gdb-port"), (isJust mXsdb, "--xsdb"), (offline, "--offline"), (withDeps, "--include-deps") ] ]
 
     refuse what options = case options of
-        option : _ -> cannotRun (option ++ " cannot be used with " ++ what)
+        option : _ -> cannotRun console (option ++ " cannot be used with " ++ what)
         [] -> return ()
 
     notApplication t = case t of { Application -> False; _ -> True }
@@ -131,38 +131,38 @@ coverageCommand (CoverageCmdArgs target mPlatform mProfile mCase isolated second
     -- | Builds the selected deployments with coverage and says where the GDB scripts of each are
     buildWithScripts = do
         let args = BuildCmdArgs False False Nothing (selection target) mPlatform mProfile offline instrumentation
-        (project, deployments) <- selectedDeployments args
+        (project, deployments) <- selectedDeployments console args
         forM_ deployments $ \deployment -> do
-            announce deployments ("Building " ++ deploymentLabel deployment)
-            _ <- buildDeployment args project deployment
-            putStrLn (infoMessage ("The GDB scripts of " ++ deploymentLabel deployment ++ " are in "
+            announce console deployments ("Building " ++ deploymentLabel deployment)
+            _ <- buildDeployment console args project deployment
+            putStrLn (infoMessage console ("The GDB scripts of " ++ deploymentLabel deployment ++ " are in "
                 ++ (outputFolder (deploymentConfig deployment) </> "gdb")))
 
     -- | Stops on macOS when posix-gcc is among the selected deployments
     refuseMachO = when (os == "darwin") $ do
-        manifest <- loadManifest projectRoot >>= either dieWithFirstError return
-        deployments <- either cannotRun return (selectDeployments manifest (selection target) mPlatform mProfile)
+        manifest <- loadManifest projectRoot >>= either (dieWithFirstError console) return
+        deployments <- either (cannotRun console) return (selectDeployments manifest (selection target) mPlatform mProfile)
         when (POSIXGCC `elem` map deploymentPlatform deployments) $
-            cannotRun ("termina coverage cannot run " ++ show POSIXGCC ++ " on macOS: run it in the container, or choose a board with --platform")
+            cannotRun console ("termina coverage cannot run " ++ show POSIXGCC ++ " on macOS: run it in the container, or choose a board with --platform")
 
     -- | A run from the flags dumped to a folder, on the build with the coverage of one platform
     record folder = do
-        manifest <- loadManifest projectRoot >>= either dieWithFirstError return
-        deployments <- either cannotRun return (selectDeployments manifest (selection target) mPlatform mProfile)
+        manifest <- loadManifest projectRoot >>= either (dieWithFirstError console) return
+        deployments <- either (cannotRun console) return (selectDeployments manifest (selection target) mPlatform mProfile)
         deployment <- case deployments of
             [d] -> return d
-            [] -> cannotRun (nothingSelected manifest (selection target) mPlatform)
-            ds -> cannotRun ("--record takes the flags of one platform, and the test has "
+            [] -> cannotRun console (nothingSelected manifest (selection target) mPlatform)
+            ds -> cannotRun console ("--record takes the flags of one platform, and the test has "
                 ++ intercalate ", " (map (show . deploymentPlatform) ds) ++ "; choose one with --platform")
         let config = coverageConfigFor instrumentation (deploymentConfig deployment)
-        maps <- readMaps (outputFolder config) >>= either cannotRun return
-        dumps <- readDumps folder (coverageArrays maps) >>= either cannotRun return
-        when (null dumps) $ cannotRun (folder ++ " has no coverage dump of " ++ outputFolder config)
+        maps <- readMaps (outputFolder config) >>= either (cannotRun console) return
+        dumps <- readDumps folder (coverageArrays maps) >>= either (cannotRun console) return
+        when (null dumps) $ cannotRun console (folder ++ " has no coverage dump of " ++ outputFolder config)
         now <- timestamp
         file <- case target of
             Application -> writeAppResult outputFolderName (show (deploymentPlatform deployment)) now now "recorded" Nothing maps dumps
             _ -> writeTestResult outputFolderName (T.unpack (name config)) (T.unpack (platform config)) now now "recorded" maps dumps
-        putStrLn (infoMessage ("The coverage of the record is in " ++ file))
+        putStrLn (infoMessage console ("The coverage of the record is in " ++ file))
         report
 
     testName t = case t of { OneTest n -> Just n; _ -> Nothing }
@@ -173,5 +173,5 @@ coverageCommand (CoverageCmdArgs target mPlatform mProfile mCase isolated second
         let runs = outputFolderName </> "coverage" </> "runs"
         found <- doesDirectoryExist runs
         if not found
-            then cannotRun ("there are no coverage results in " ++ runs)
-            else writeCoverageReport terminaVersion
+            then cannotRun console ("there are no coverage results in " ++ runs)
+            else writeCoverageReport console terminaVersion

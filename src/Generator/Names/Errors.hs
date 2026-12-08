@@ -10,6 +10,7 @@ import Semantic.Reserved (ReservedBy(..), reservedByText)
 import Utils.Annotations
 import Utils.Errors
 import qualified Data.Text as T
+import Prettyprinter (pretty)
 
 data Error
   = EGeneratedNameReserved Identifier ReservedBy -- ^ A name of the generated C that C or the platform keeps for itself (CE-001)
@@ -22,7 +23,7 @@ instance Diagnosable Error where
     describe (EGeneratedNameReserved ident reservedBy) =
         diagnostic "CE-001" "generated name taken by the platform"
             ("This element becomes " <> emph (T.pack ident) <> " in the generated C, which "
-                <> reservedByText reservedBy <> ".\n"
+                <> pretty (reservedByText reservedBy) <> ".\n"
                 <> "Rename the element.")
 
 instance ErrorMessage CNameError where

@@ -28,25 +28,25 @@ data Dependencies =
 -- sections and the exports of a library.
 -- It brings termina.lock and vendor/ up to date with the manifest, or checks
 -- that they are.
-loadProject :: Dependencies -> IO LoadedProject
-loadProject dependencies = do
-    manifest <- loadManifest projectRoot >>= either dieWithFirstError return
+loadProject :: Output -> Dependencies -> IO LoadedProject
+loadProject console dependencies = do
+    manifest <- loadManifest projectRoot >>= either (dieWithFirstError console) return
     own <- readProjectModules projectRoot manifest
     -- | Read the modules that the extern sections name.
     -- A module that does not parse stops with the error of the parser.
     (sections, unparsed) <- readExternSections projectRoot own manifest
     forM_ unparsed $ \(qname, file) ->
-        maybe (parseTerminaFile qname file) (parsedOrDie qname file) (ML.lookup (normalise file) own)
-    unless (null (checkExternSections sections)) $ dieWithFirstError (checkExternSections sections)
+        maybe (parseTerminaFile console qname file) (parsedOrDie console qname file) (ML.lookup (normalise file) own)
+    unless (null (checkExternSections sections)) $ dieWithFirstError console (checkExternSections sections)
     exportErrors <- checkExports projectRoot own manifest
-    unless (null exportErrors) $ dieWithFirstError exportErrors
-    lock <- loadLock projectRoot >>= either dieWithFirstError return
+    unless (null exportErrors) $ dieWithFirstError console exportErrors
+    lock <- loadLock projectRoot >>= either (dieWithFirstError console) return
     place <- currentPlace
     Sync _ warnings packages locals <- case dependencies of
         Update fetching -> do
-            synced <- syncDependencies place fetching True projectRoot manifest lock >>= either dieWithFirstError return
-            mapM_ (putStrLn . infoMessage . ("termina.lock: " ++) . describeChange) (syncChanges synced)
+            synced <- syncDependencies place fetching True projectRoot manifest lock >>= either (dieWithFirstError console) return
+            mapM_ (putStrLn . infoMessage console . ("termina.lock: " ++) . describeChange) (syncChanges synced)
             return synced
-        Frozen -> syncFrozen place projectRoot manifest lock >>= either dieWithFirstError return
-    mapM_ (putStrLn . warnMessage) warnings
+        Frozen -> syncFrozen place projectRoot manifest lock >>= either (dieWithFirstError console) return
+    mapM_ (putStrLn . warnMessage console) warnings
     return (LoadedProject projectRoot manifest packages locals own)

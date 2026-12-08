@@ -23,7 +23,7 @@ instance ErrorMessage LoweringError where
 
     errorTitle (InternalError msg) = T.pack msg
 
-    toText (InternalError msg) _files = T.pack $ show msg
+    toText _color (InternalError msg) _files = T.pack $ show msg
     
     toDiagnostics (InternalError msg) _files =
         [LSP.Diagnostic emptyRange

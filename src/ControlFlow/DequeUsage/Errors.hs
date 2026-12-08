@@ -10,6 +10,7 @@ import Core.AST (Identifier)
 import Utils.Annotations
 import Utils.Errors
 import qualified Data.Text as T
+import Prettyprinter (pretty)
 
 -- | Why a deque may hold a box at some point.
 data FullBecause
@@ -44,10 +45,10 @@ withReasons shown reasons d = foldr addReason d reasons
     addReason (FullOnEntry _) = id
     addReason (FullAfterPut loc) = unlessShown loc (relatedTo loc "a box is put into the deque here")
     addReason (FullAfterCall m callLoc putLoc) =
-      unlessShown putLoc (relatedTo putLoc ("the method " <> T.pack m <> " puts a box into the deque here"))
+      unlessShown putLoc (relatedTo putLoc ("the method " <> pretty m <> " puts a box into the deque here"))
         . relatedTo callLoc ("and it is called here")
 
-entrySentence :: [FullBecause] -> T.Text
+entrySentence :: [FullBecause] -> Message
 entrySentence reasons =
   case [member | FullOnEntry member <- reasons] of
     (member : _) ->
@@ -63,7 +64,7 @@ instance Diagnosable Error where
                 ("The deque " <> emph (T.pack deque) <> " may have no room for another box here."
                     <> entrySentence reasons)
     describe (EDequeMayBeFullInCall deque method putLoc reasons) =
-        relatedTo putLoc ("the method " <> T.pack method <> " puts a box into the deque here") $
+        relatedTo putLoc ("the method " <> pretty method <> " puts a box into the deque here") $
         withReasons [putLoc] reasons $
             diagnostic "DQE-002" "call to a method that puts into a deque that may be full"
                 ("The method " <> emph (T.pack method) <> " puts a box into the deque " <> emph (T.pack deque)

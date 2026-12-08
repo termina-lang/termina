@@ -4,6 +4,7 @@
 module ControlFlow.ValueAnalysis.Errors where
 
 import qualified Data.Text as T
+import Prettyprinter (pretty)
 
 import Semantic.AST
 import Semantic.Types
@@ -91,9 +92,9 @@ type ValueAnalysisError = AnnotatedError Error Location
 
 -- | What the pass found out about the names of a finding, said before the
 -- verdict: the values are what the reader has to check to agree with it.
-saysReasons :: [Reason] -> T.Text
+saysReasons :: [Reason] -> Message
 saysReasons [] = ""
-saysReasons reasons = "Here " <> T.intercalate ", " (map says reasons) <> ". "
+saysReasons reasons = "Here " <> commaSeparated (map says reasons) <> ". "
 
   where
 
@@ -121,7 +122,7 @@ saysReasons reasons = "Here " <> T.intercalate ", " (map says reasons) <> ". "
     -- has to take in is that any of them is possible.
     listed [] = ""
     listed [one] = one
-    listed values = T.intercalate ", " (init values) <> " or " <> last values
+    listed values = commaSeparated (init values) <> " or " <> last values
 
 -- | Adds a pointer per place that gave one of the names what it holds.
 withReasons :: [Reason] -> Diagnostic -> Diagnostic
@@ -132,15 +133,15 @@ withReasons reasons diag = foldl point diag reasons
     point d reason = foldl (sends (reasonName reason)) d (reasonOrigins reason)
 
     sends name d (Assigned loc) =
-        relatedTo loc (T.pack name <> " takes that value here") d
+        relatedTo loc (pretty name <> " takes that value here") d
     sends name d (Refined loc) =
-        relatedTo loc (T.pack name <> " is fixed at that value by this condition") d
+        relatedTo loc (pretty name <> " is fixed at that value by this condition") d
     sends name d (Bounded loc) =
-        relatedTo loc (T.pack name <> " is bounded by this condition") d
+        relatedTo loc (pretty name <> " is bounded by this condition") d
     sends name d (Iterated loc) =
-        relatedTo loc (T.pack name <> " takes its values from this loop") d
+        relatedTo loc (pretty name <> " takes its values from this loop") d
     sends name d (Matched loc) =
-        relatedTo loc (T.pack name <> " holds that variant inside this case") d
+        relatedTo loc (pretty name <> " holds that variant inside this case") d
 
 instance Diagnosable Error where
 

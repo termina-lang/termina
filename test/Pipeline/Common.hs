@@ -27,6 +27,7 @@ module Pipeline.Common
   , renderTestMainFile
   , compileProjectErrorCode
   , compileErrorMessage
+  , compilePlainErrorMessage
   , compileProjectErrorMessage
   , Failure(..)
   ) where
@@ -181,7 +182,7 @@ generatedFilesOn plt result target = do
   let eModule = elaboratedModules result M.! target
       program = elaboratedAST . metadata $ eModule
       deps = [ qname | ModuleDependency qname _ <- importedModules eModule ]
-      generatorError err = Failure (T.pack (show err)) (T.pack (show err))
+      generatorError err = Failure (T.pack (show err)) (T.pack (show err)) (T.pack (show err))
   (cHeaderFile, _) <- either (Left . generatorError) Right
     (runGenHeaderFile configParams plt target deps (moduleComment eModule) program (pipelineMonadicTypes result)
       (instanceFacts plt (programArch result)))
@@ -336,7 +337,7 @@ renderTestMainFile (progArch, prjprogs) = do
 runTestDescriptor :: String -> Either Failure (BL.ByteString, Word32)
 runTestDescriptor input = do
   result <- runProjectPipeline testConfigParams [("test", input)]
-  cases <- either (\err -> Left (Failure (pack err) (pack err))) Right
+  cases <- either (\err -> Left (Failure (pack err) (pack err) (pack err))) Right
     (typedCases (concatMap (loweredAST . metadata) (M.elems (foldedModules result))))
   pure (genTestDescriptor testConfigParams (foldedModules result) (programArch result) cases)
 
@@ -357,6 +358,12 @@ compileProjectErrorCodeWith cfg =
 -- the golden of messages fixes.
 compileErrorMessage :: String -> Maybe Text
 compileErrorMessage input = compileProjectErrorMessage [("test", input)]
+
+-- | The message of the error of a one-module program without colour, as an
+-- editor or a pipe gets it.
+compilePlainErrorMessage :: String -> Maybe Text
+compilePlainErrorMessage input =
+  either (Just . failPlainMessage) (const Nothing) (runFullProjectBuild [("test", input)])
 
 -- | Multi-module variant of 'compileErrorMessage'.
 compileProjectErrorMessage :: [(QualifiedName, String)] -> Maybe Text
@@ -416,7 +423,7 @@ parseModule (qname, src) =
       case buildModuleName ann ident of
         Left perr ->
           let text = pack $ "Import error in " ++ qname ++ ": " ++ show perr
-          in Left (Failure text text)
+          in Left (Failure text text text)
         Right dep -> Right (ModuleDependency dep ann)
 
 orderModules :: ParsedProject -> Either Failure [QualifiedName]
@@ -431,7 +438,7 @@ renderModule :: TerminaConfig -> ElaboratedModule -> Either Failure Text
 renderModule cfg eModule =
   case runGenSourceFile cfg TestPlatform (qualifiedName eModule)
          (elaboratedAST . metadata $ eModule) of
-    Left err -> Left (Failure (T.pack (show err)) (T.pack (show err)))
+    Left err -> Left (Failure (T.pack (show err)) (T.pack (show err)) (T.pack (show err)))
     Right (cSourceFile, _) -> Right $ runCPrinter False cSourceFile
 
 -- Shared configuration ------------------------------------------------------
@@ -453,15 +460,19 @@ initialEnv cfg = makeInitialGlobalEnv (Just cfg) TestPlatform
 -- error's @show@ (which carries the actual constructor, e.g. @ENotConstant@),
 -- truncated to keep the failure readable: \"Internal: ...ENotConstant...\".
 -- | What a failing stage reports: the code every negative test asserts on, and
--- the message the user reads, which the golden of messages fixes.
+-- the message the user reads, coloured as a terminal shows it, which the golden
+-- of messages fixes, and without colour, as an editor shows it.
 data Failure = Failure
   {
     failCode :: Text
   , failMessage :: Text
+  , failPlainMessage :: Text
   }
 
+-- | The message is coloured, as a terminal shows it, so that the goldens keep
+-- the escapes of the colour.
 failure :: (ErrorMessage e, Show e) => M.Map FilePath Text -> e -> Failure
-failure files err = Failure (errCode err) (toText err files)
+failure files err = Failure (errCode err) (toText True err files) (toText False err files)
 
 errCode :: (ErrorMessage e, Show e) => e -> Text
 errCode err =
@@ -473,7 +484,7 @@ errCode err =
 -- | The result of a stage of the transpiler, or what its failure reports.
 checkedOrFailure :: M.Map FilePath Text -> Either CheckFailure a -> Either Failure a
 checkedOrFailure files =
-  either (\f -> Left (Failure (code f) (failureMessage f files))) Right
+  either (\f -> Left (Failure (code f) (failureMessage f True files) (failureMessage f False files))) Right
 
   where
 

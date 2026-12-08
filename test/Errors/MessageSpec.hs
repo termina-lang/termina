@@ -7,9 +7,10 @@
 module Errors.MessageSpec (spec) where
 
 import Golden (goldenMessage)
-import Pipeline.Common (compileErrorMessage)
+import Pipeline.Common (compileErrorMessage, compilePlainErrorMessage)
 
 import Data.Text (Text)
+import qualified Data.Text as T
 import Test.Hspec
 
 -- | A variable nobody reads, which is the plain shape: one block, one pointer,
@@ -87,3 +88,21 @@ spec = describe "Errors: the message a user reads" $ do
 
   it "an operation checked while the program runs in the right operand of &&" $
     goldenMessage "checked_operation" (message checkedOperation)
+
+  describe "without colour, the same message with no escapes" $
+    mapM_ (\(what, src) -> it what $ do
+        let plain = maybe (error "the program was expected to fail") id (compilePlainErrorMessage src)
+        T.isInfixOf (T.pack "\x1b") plain `shouldBe` False
+        plain `shouldBe` withoutEscapes (message src))
+      [ ("a variable that nobody reads", unusedVariable)
+      , ("two mutable references to the same object", twoMutableReferences)
+      , ("a value assigned to a variable of another type", typeMismatch)
+      , ("a function with no return statement", missingReturn)
+      , ("an operation checked while the program runs in the right operand of &&", checkedOperation) ]
+
+-- | A coloured message with the escapes of its colour removed.
+withoutEscapes :: Text -> Text
+withoutEscapes text =
+  case T.breakOn (T.pack "\x1b[") text of
+    (prefix, rest) | T.null rest -> prefix
+    (prefix, rest) -> prefix <> withoutEscapes (T.drop 1 (T.dropWhile (/= 'm') rest))

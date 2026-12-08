@@ -16,7 +16,17 @@ import qualified Data.Text.Lazy as TL
 import Data.Char (toUpper)
 import Data.List (sortOn)
 import Data.Maybe (mapMaybe)
+import Prettyprinter (Doc, LayoutOptions(..), PageWidth(Unbounded), SimpleDocStream(..), annotate, concatWith, layoutPretty, pretty)
 
+
+-- | What a part of a message is, which decides how a terminal shows it: a name
+-- or a value quoted from the source, which is also how an error is tagged; a
+-- reference to another element, which is also how a note is tagged; and the
+-- tags of a warning and of a debug message.
+data Highlight = Emphasis | Reference | Warning | Debug
+
+-- | The text of a message, with its highlighted parts marked.
+type Message = Doc Highlight
 
 -- | What an error says to whoever reads it. Besides the text, it carries what an
 -- editor needs to do more than print it: whether the code it points at is
@@ -26,13 +36,13 @@ data Diagnostic = Diagnostic
     {
       diagCode :: T.Text
     , diagTitle :: T.Text
-    , diagDetail :: Maybe T.Text
+    , diagDetail :: Maybe Message
     , diagUnnecessary :: Bool
-    , diagRelated :: [(Location, T.Text)]
+    , diagRelated :: [(Location, Message)]
     }
 
 -- | An error with a code, a title and an explanation.
-diagnostic :: T.Text -> T.Text -> T.Text -> Diagnostic
+diagnostic :: T.Text -> T.Text -> Message -> Diagnostic
 diagnostic code title detail = Diagnostic code title (Just detail) False []
 
 -- | An error whose title says everything there is to say.
@@ -46,7 +56,7 @@ unnecessary d = d { diagUnnecessary = True }
 
 -- | Adds another place in the source that explains the error, such as where a
 -- box was moved before or which previous borrow is in the way.
-relatedTo :: Location -> T.Text -> Diagnostic -> Diagnostic
+relatedTo :: Location -> Message -> Diagnostic -> Diagnostic
 relatedTo loc what d = d { diagRelated = diagRelated d ++ [(loc, what)] }
 
 -- | An error that answers with one table, a row per constructor, instead of with
@@ -56,43 +66,67 @@ class Show e => Diagnosable e where
     describe :: e -> Diagnostic
 
 -- | Highlights a name quoted inside the explanation of an error.
-emph :: T.Text -> T.Text
-emph text = "\x1b[31m" <> text <> "\x1b[0m"
+emph :: T.Text -> Message
+emph = annotate Emphasis . pretty
 
--- | Drops the colour escapes of a message, which a terminal reads and an editor
--- shows verbatim.
-stripAnsi :: T.Text -> T.Text
-stripAnsi = T.concat . go
+-- | Highlights a reference to another element inside the explanation of an
+-- error.
+reference :: T.Text -> Message
+reference = annotate Reference . pretty
+
+-- | The parts of a message one after the other, separated by commas.
+commaSeparated :: [Message] -> Message
+commaSeparated = concatWith (\a b -> a <> ", " <> b)
+
+-- | The text of a message, with the escapes that color its highlighted parts
+-- in a terminal or without them. It is laid out without a page width, so that
+-- its lines are the ones it was written with.
+renderMessage :: Bool -> Message -> T.Text
+renderMessage color = T.concat . go . layoutPretty (LayoutOptions Unbounded)
 
     where
 
-        go text =
-            case T.breakOn "\x1b[" text of
-                (before, rest) | T.null rest -> [before]
-                (before, rest) -> before : go (T.drop 1 (T.dropWhile (/= 'm') rest))
+        go stream = case stream of
+            SFail -> error "Internal error: a message that cannot be laid out"
+            SEmpty -> []
+            SChar c rest -> T.singleton c : go rest
+            SText _ text rest -> text : go rest
+            SLine indent rest -> "\n" : T.replicate indent " " : go rest
+            SAnnPush mark rest -> escape (open mark) : go rest
+            SAnnPop rest -> escape "\x1b[0m" : go rest
 
--- | The message of an annotated error, from its description.
+        escape code = if color then code else ""
+
+        open Emphasis = "\x1b[31m"
+        open Reference = "\x1b[34m"
+        open Warning = "\x1b[33m"
+        open Debug = "\x1b[32m"
+
+-- | The message of an annotated error, from its description, with or without
+-- color.
 errorToText :: Diagnosable e
-    => AnnotatedError e Location -> M.Map FilePath T.Text -> T.Text
+    => Bool -> AnnotatedError e Location -> M.Map FilePath T.Text -> T.Text
 -- | The source of the file the error points at is quoted when it is at hand.
 -- It is not when the error comes from a stage that is given no sources, such
 -- as the generation of the scheduling model, and then the message prints
 -- alone. An internal error has no message either, and then the value that
 -- produced it is the only clue there is.
-errorToText (AnnotatedError err pos) files =
+errorToText color (AnnotatedError err pos) files =
     if quotable
-        then pprintError files title pos (diagRelated diag) (diagDetail diag)
+        then pprintError color files title pos (diagRelated diag) detail
         else
-            case diagDetail diag of
-                Just detail -> title <> "\n" <> detail
+            case detail of
+                Just text -> title <> "\n" <> text
                 Nothing -> title <> "\n" <> T.pack (show pos ++ ": " ++ show err)
 
     where
 
         diag = describe err
 
-        title = "\x1b[31merror [" <> diagCode diag <> "]\x1b[0m: "
-            <> diagTitle diag <> "."
+        detail = renderMessage color <$> diagDetail diag
+
+        title = renderMessage color (emph ("error [" <> diagCode diag <> "]") <> ": "
+            <> pretty (diagTitle diag) <> ".")
 
         quotable = case pos of
             Position _ start _end -> M.member (sourceName start) files
@@ -131,7 +165,7 @@ errorToDiagnostics (AnnotatedError err pos) _files =
 
         diag = describe err
 
-        -- | The editor shows the explanation alone, without the colour escapes
+        -- | The editor shows the explanation alone, without the color escapes
         -- the terminal reads, since it already says what the title says and the
         -- code of the error goes next to it. An error with no explanation shows
         -- its title, which opens the message here and so takes a capital: the
@@ -139,7 +173,7 @@ errorToDiagnostics (AnnotatedError err pos) _files =
         message =
             case diagDetail diag of
                 Nothing -> capitalize (diagTitle diag) <> "."
-                Just detail -> T.strip (stripAnsi detail)
+                Just detail -> T.strip (renderMessage False detail)
 
         tags = [LSP.DiagnosticTag_Unnecessary | diagUnnecessary diag]
 
@@ -154,7 +188,7 @@ errorToDiagnostics (AnnotatedError err pos) _files =
         -- excerpt below, as clangd and rust-analyzer do with theirs: without the
         -- line break and the colon.
         relatedMessage what =
-            capitalize (T.dropWhileEnd (== ':') (T.strip (stripAnsi what)))
+            capitalize (T.dropWhileEnd (== ':') (T.strip (renderMessage False what)))
 
 -- | The LSP location of a position in the source, which a related piece of
 -- information needs so that the editor can navigate to it.
@@ -170,9 +204,10 @@ class ErrorMessage a where
     -- | Error title
     errorTitle :: a -> T.Text
 
-    -- | Generates a message from a given error.
-    toText :: 
-        a -- ^ The error
+    -- | Generates a message from a given error, with or without color.
+    toText ::
+        Bool -- ^ Whether the message is colored
+        -> a -- ^ The error
         -> M.Map FilePath T.Text -- ^ Map of the project's source files to their contents
         -> T.Text
 
@@ -193,17 +228,18 @@ loc2Range (Position _ start end) =
 loc2Range _ = emptyRange
 
 -- | The message of an error that quotes one piece of source and nothing else.
-pprintSimpleError :: T.Text -> T.Text -> String -> Location -> Maybe T.Text -> T.Text
-pprintSimpleError sourceLines errorMessage fileName pos =
-    pprintError (M.singleton fileName sourceLines) errorMessage pos []
+pprintSimpleError :: Bool -> T.Text -> T.Text -> String -> Location -> Maybe T.Text -> T.Text
+pprintSimpleError color sourceLines errorMessage fileName pos =
+    pprintError color (M.singleton fileName sourceLines) errorMessage pos []
 
 -- | The message of an error: the piece of source it points at, one more pointer
 -- for each position related to it, and the explanation underneath. A related
 -- position carries its own label, and one that quotes another file goes in a
--- block of its own, since a block quotes a single source.
-pprintError :: M.Map FilePath T.Text -> T.Text -> Location
-    -> [(Location, T.Text)] -> Maybe T.Text -> T.Text
-pprintError files errorMessage pos related msg =
+-- block of its own, since a block quotes a single source. Without color, the
+-- source is drawn with the same characters and no escapes.
+pprintError :: Bool -> M.Map FilePath T.Text -> T.Text -> Location
+    -> [(Location, Message)] -> Maybe T.Text -> T.Text
+pprintError color files errorMessage pos related msg =
     mainMessage <> T.concat (map otherFileMessage otherFile)
 
     where
@@ -226,10 +262,10 @@ pprintError files errorMessage pos related msg =
 
         -- | A position in another file is quoted on its own, with its label as
         -- the heading.
-        otherFileMessage :: (Location, T.Text) -> T.Text
+        otherFileMessage :: (Location, Message) -> T.Text
         otherFileMessage (loc@(Position _ start _), what) =
-            pprintSimpleError (M.findWithDefault "" (sourceName start) files)
-                ("\n" <> emph what <> ":") (sourceName start) loc Nothing
+            pprintSimpleError color (M.findWithDefault "" (sourceName start) files)
+                ("\n" <> renderMessage color (annotate Emphasis what) <> ":") (sourceName start) loc Nothing
         otherFileMessage _ = ""
 
         (sameFile, otherFile) = span' related
@@ -244,7 +280,7 @@ pprintError files errorMessage pos related msg =
 
         merged = not (null sameFile)
 
-        mkPointer :: Maybe T.Text -> Location -> Maybe Pointer
+        mkPointer :: Maybe Message -> Location -> Maybe Pointer
         mkPointer label (Position _ start end) =
             let startLine = sourceLine start
                 endLine = sourceLine end
@@ -256,7 +292,8 @@ pprintError files errorMessage pos related msg =
                         T.length (T.lines sourceLines !! (startLine - 1)) + 1
             in
                 Just $ Pointer startLine startColumn endColumn merged
-                    ((\what -> " " <> emph what) <$> label) fancyRedPointer
+                    ((\what -> " " <> renderMessage color (annotate Emphasis what)) <$> label)
+                    (if color then fancyRedPointer else fancyPointer)
         mkPointer _ _ = Nothing
 
         -- | The pointers are drawn in line order, but the heading of the block
@@ -268,7 +305,7 @@ pprintError files errorMessage pos related msg =
         genErrata mainPointer pointers = Errata
             (Just errorMessage)
             [Errata.Block
-                fancyRedStyle
+                (if color then fancyRedStyle else fancyStyle)
                 (fileName, pointerLine mainPointer, pointerColStart mainPointer)
                 Nothing
                 pointers

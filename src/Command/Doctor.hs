@@ -8,7 +8,7 @@ module Command.Doctor (
 
 import Command.Deliver (toolchainVariables)
 import Command.Provenance (readOsalVersion, terminaVersion)
-import Command.Utils (errorMessage, findProjectRoot, loadManifest)
+import Command.Utils (Output, errorMessage, findProjectRoot, loadManifest)
 import Configuration.Manifest
 import Configuration.Platform
 
@@ -43,8 +43,8 @@ data Toolchain = Toolchain {
     toolchainCross :: !String
   }
 
-doctorCommand :: DoctorCmdArgs -> IO ()
-doctorCommand DoctorCmdArgs = do
+doctorCommand :: Output -> DoctorCmdArgs -> IO ()
+doctorCommand console DoctorCmdArgs = do
     putStrLn $ "termina " ++ terminaVersion
     fromEnv <- lookupEnv "TERMINA_OSAL_DIR"
     let osalDir = fromMaybe "/opt/termina/osal" fromEnv
@@ -86,7 +86,7 @@ doctorCommand DoctorCmdArgs = do
     let problems = ["the OSAL is not found" | not osalFound] ++ ["make is not found" | isNothing makeVersion]
             ++ ["the compiler of " ++ show plt ++ ", which the project uses, is not found" | plt <- missing]
     unless (null problems) $ do
-        hPutStrLn stderr (errorMessage (intercalate "; " problems))
+        hPutStrLn stderr (errorMessage console (intercalate "; " problems))
         exitFailure
 
   where

@@ -25,7 +25,7 @@ import Command.Pipeline (CheckedModules(..))
 import Command.Project (Dependencies(..), loadProject)
 import Command.Sources (LoadedProject(..), buildSources, dependencyModulesOf)
 import Command.Types
-import Command.Utils (checkFailure, dieWithError, infoMessage, lowerProject, orDieWithFailure, projectSourceFiles)
+import Command.Utils (Output, checkFailure, dieWithError, infoMessage, lowerProject, orDieWithFailure, projectSourceFiles)
 import Configuration.Manifest (ProjectInfo(..), Manifest(..), appDeployment)
 import ControlFlow.Architecture.Types (TerminaProgArch)
 import Metrics.Coupling
@@ -58,33 +58,33 @@ data Measured = Measured
 
 -- | Check an application up to its architecture, or type a library and lower
 -- its modules.
-checkProject :: LoadedProject -> IO Measured
-checkProject project =
+checkProject :: Output -> LoadedProject -> IO Measured
+checkProject console project =
     case appDeployment manifest of
         Just deployment -> do
-            checked <- checkDeployment False project deployment
+            checked <- checkDeployment console project deployment
             return (Measured (checkedTyped checked) (checkedLowered (checkedResult checked))
                 (Just (checkedArchitecture (checkedResult checked))) (dependencyModulesOf (checkedSources checked)))
         Nothing -> do
             let sources = buildSources project Nothing "src"
                 deps = dependencyModulesOf sources
-            (parsed, order) <- loadExportedModules project >>= orDieWithFailure (sourceTexts sources)
+            (parsed, order) <- loadExportedModules project >>= orDieWithFailure console (sourceTexts sources)
             plt <- case libraryPlatforms manifest of
                 plt : _ -> return plt
-                [] -> dieWithError "the library has no platform to check its modules on"
+                [] -> dieWithError console "the library has no platform to check its modules on"
             let (typed, failure) = typeLibrary manifest plt deps parsed order
-            orDieWithFailure (projectSourceFiles parsed) (maybe (Right ()) Left failure)
-            lowered <- orDieWithFailure (projectSourceFiles parsed) (either (Left . checkFailure) Right (lowerProject typed))
+            orDieWithFailure console (projectSourceFiles parsed) (maybe (Right ()) Left failure)
+            lowered <- orDieWithFailure console (projectSourceFiles parsed) (either (Left . checkFailure) Right (lowerProject typed))
             return (Measured typed lowered Nothing deps)
 
   where
 
     manifest = loadedManifest project
 
-metricsCommand :: MetricsCmdArgs -> IO ()
-metricsCommand (MetricsCmdArgs includeDeps) = do
-    project <- loadProject (Update Offline)
-    measured <- checkProject project
+metricsCommand :: Output -> MetricsCmdArgs -> IO ()
+metricsCommand console (MetricsCmdArgs includeDeps) = do
+    project <- loadProject console (Update Offline)
+    measured <- checkProject console project
     let root = loadedRoot project
         typed = measuredTyped measured
         selected = M.filterWithKey (\q _ -> includeDeps || not (S.member q (measuredDeps measured))) typed
@@ -101,7 +101,7 @@ metricsCommand (MetricsCmdArgs includeDeps) = do
             (maybe [] (`instancesOf` calls) (measuredArch measured))
             (maybe noTotals archTotals (measuredArch measured))
         out = root </> "output" </> "metrics"
-    when (null modulesMetrics) (dieWithError "the project has no modules to measure")
+    when (null modulesMetrics) (dieWithError console "the project has no modules to measure")
     putStr (textReport report)
     createDirectoryIfMissing True out
     writeFile (out </> "units.csv") (unitsCsv report)
@@ -113,7 +113,7 @@ metricsCommand (MetricsCmdArgs includeDeps) = do
     BS.writeFile (out </> styleFile) styleSheet
     BS.writeFile (out </> scriptFile) script
     writeFile (out </> "index.html") (reportPage provenance report)
-    putStrLn (infoMessage ("The metrics report is " ++ ("output" </> "metrics" </> "index.html")))
+    putStrLn (infoMessage console ("The metrics report is " ++ ("output" </> "metrics" </> "index.html")))
 
   where
 

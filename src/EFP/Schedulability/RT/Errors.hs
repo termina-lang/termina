@@ -89,106 +89,106 @@ instance Diagnosable Error where
 
     describe (EUnknownComponent ident) =
         diagnostic "RTE-001" "unknown component"
-            ("Unknown component \x1b[31m" <> T.pack ident <> "\x1b[0m.")
+            ("Unknown component " <> emph (T.pack ident) <> ".")
     describe (EDuplicatedStepName ident stepPos) =
         relatedTo stepPos "the step was previously defined here" $
         diagnostic "RTE-002" "duplicated step name"
-            ("There is a step with the name \x1b[31m" <> T.pack ident <> "\x1b[0m in the current transaction.\n")
+            ("There is a step with the name " <> emph (T.pack ident) <> " in the current transaction.\n")
     describe (EUnknownAction actionId (clsId, clsLoc)) =
         relatedTo clsLoc "the component class is defined here" $
         diagnostic "RTE-003" "unknown action"
-            ("Unknown action \x1b[31m" <> T.pack actionId <> "\x1b[0m in component class \x1b[34m" <> T.pack clsId <> "\x1b[0m.\n")
+            ("Unknown action " <> emph (T.pack actionId) <> " in component class " <> reference (T.pack clsId) <> ".\n")
     describe (EUnknownTransPath compId actionId pathId) =
         diagnostic "RTE-004" "unknown transactional path"
-            ("Unknown transactional path \x1b[31m" <> T.pack compId <> "." <> T.pack actionId <> "::" <> T.pack pathId <> "\x1b[0m.")
+            ("Unknown transactional path " <> emph (T.pack compId <> "." <> T.pack actionId <> "::" <> T.pack pathId) <> ".")
     describe (EActionMustContinue clsId actionId pathId continuations) =
-        let contText = T.intercalate ", " [ "\x1b[34m" <> T.pack tId <> "." <> T.pack aId <> "\x1b[0m" | (tId, aId) <- continuations ]
+        let contText = commaSeparated [ reference (T.pack tId <> "." <> T.pack aId) | (tId, aId) <- continuations ]
         in
             diagnostic "RTE-005" "action must continue"
-                ("The action \x1b[34m" <> T.pack actionId <> "\x1b[0m in component class \x1b[34m" <> T.pack clsId <> "\x1b[0m must continue according to transactional path \x1b[34m" <> T.pack pathId <> "\x1b[0m.\n" <> "Valid continuations are: " <> contText <> ".")
+                ("The action " <> reference (T.pack actionId) <> " in component class " <> reference (T.pack clsId) <> " must continue according to transactional path " <> reference (T.pack pathId) <> ".\n" <> "Valid continuations are: " <> contText <> ".")
     describe (EActionMustNotContinue clsId actionId pathId pathLoc) =
         relatedTo pathLoc "the transactional path is defined here" $
         diagnostic "RTE-006" "action must not continue"
-            ("The action \x1b[34m" <> T.pack actionId <> "\x1b[0m in component class \x1b[34m" <> T.pack clsId <> "\x1b[0m must not continue according to transactional path \x1b[34m" <> T.pack pathId <> "\x1b[0m.\n")
+            ("The action " <> reference (T.pack actionId) <> " in component class " <> reference (T.pack clsId) <> " must not continue according to transactional path " <> reference (T.pack pathId) <> ".\n")
     describe EExpectedStepActionContinuation =
         diagnostic "RTE-007" "expected step action continuation"
             ("Invalid continuation: expected a step action continuation.")
     describe (EUnknownConstant ident) =
         diagnostic "RTE-008" "unknown constant"
-            ("Unknown constant \x1b[31m" <> T.pack ident <> "\x1b[0m.")
+            ("Unknown constant " <> emph (T.pack ident) <> ".")
     describe (EConditionalComponentMismatch (compA, actA) (compB, actB)) =
         diagnostic "RTE-009" "conditional component mismatch"
-            ("Conditional branches refer to different components/actions: " <> "\x1b[34m" <> T.pack compA <> "." <> T.pack actA <> "\x1b[0m and " <> "\x1b[34m" <> T.pack compB <> "." <> T.pack actB <> "\x1b[0m.")
+            ("Conditional branches refer to different components/actions: " <> reference (T.pack compA <> "." <> T.pack actA) <> " and " <> reference (T.pack compB <> "." <> T.pack actB) <> ".")
     describe EInvalidInitialStepMulticast =
         diagnostic "RTE-010" "invalid initial step multicast"
             ("The initial step of a transaction cannot be a multicast.")
     describe (EInvalidMulticastSingleContinuation (compId, actId)) =
         diagnostic "RTE-011" "invalid multicast single continuation"
-            ("A multicast step must have multiple continuations. This step has a single continuation: " <> "\x1b[34m" <> T.pack compId <> "." <> T.pack actId <> "\x1b[0m.")
+            ("A multicast step must have multiple continuations. This step has a single continuation: " <> reference (T.pack compId <> "." <> T.pack actId) <> ".")
     describe (EUnknownTask ident) =
         diagnostic "RTE-012" "unknown task"
-            ("Unknown task \x1b[31m" <> T.pack ident <> "\x1b[0m.")
+            ("Unknown task " <> emph (T.pack ident) <> ".")
     describe (EInvalidContinuationTaskMismatch targetTask (taskId, actionId)) =
         diagnostic "RTE-013" "invalid continuation task mismatch"
-            ("Continuation task mismatch: the target task is \x1b[31m" <> T.pack targetTask <> "\x1b[0m, but the only valid continuation is \x1b[31m" <> T.pack taskId <> "." <> T.pack actionId <> "\x1b[0m.")
+            ("Continuation task mismatch: the target task is " <> emph (T.pack targetTask) <> ", but the only valid continuation is " <> emph (T.pack taskId <> "." <> T.pack actionId) <> ".")
     describe (EInvalidContinuationActionMismatch targetAction (taskId, actionId)) =
         diagnostic "RTE-014" "invalid continuation action mismatch"
-            ("Continuation action mismatch: the target action is \x1b[31m" <> T.pack taskId <> "." <> T.pack targetAction <> "\x1b[0m, but the only valid continuation is \x1b[31m" <> T.pack taskId <> "." <> T.pack actionId <> "\x1b[0m.")
+            ("Continuation action mismatch: the target action is " <> emph (T.pack taskId <> "." <> T.pack targetAction) <> ", but the only valid continuation is " <> emph (T.pack taskId <> "." <> T.pack actionId) <> ".")
     describe (EDuplicatedMulticastContinuation (compId, actId) stepPos) =
         relatedTo stepPos "the continuation was previously selected here" $
         diagnostic "RTE-015" "duplicated multicast continuation"
-            ("The multicast continuation \x1b[34m" <> T.pack compId <> "::" <> T.pack actId <> "\x1b[0m is duplicated in the current multicast step.\n")
+            ("The multicast continuation " <> reference (T.pack compId <> "::" <> T.pack actId) <> " is duplicated in the current multicast step.\n")
     describe (EInvalidMulticastContinuation (compId, actId) validContinuations) =
-        let validContText = T.intercalate ", " [ "\x1b[34m" <> T.pack tId <> "::" <> T.pack aId <> "\x1b[0m" | (tId, aId) <- validContinuations ]
+        let validContText = commaSeparated [ reference (T.pack tId <> "::" <> T.pack aId) | (tId, aId) <- validContinuations ]
         in
             diagnostic "RTE-016" "invalid multicast continuation"
-                ("Invalid multicast continuation \x1b[31m" <> T.pack compId <> "::" <> T.pack actId <> "\x1b[0m. Valid continuations are: " <> validContText <> ".")
+                ("Invalid multicast continuation " <> emph (T.pack compId <> "::" <> T.pack actId) <> ". Valid continuations are: " <> validContText <> ".")
     describe (EExpectedMulticastContinuation validContinuations) =
-        let validContText = T.intercalate ", " [ "\x1b[34m" <> T.pack tId <> "::" <> T.pack aId <> "\x1b[0m" | (tId, aId) <- validContinuations ]
+        let validContText = commaSeparated [ reference (T.pack tId <> "::" <> T.pack aId) | (tId, aId) <- validContinuations ]
         in
             diagnostic "RTE-017" "expected multicast continuation"
                 ("Expected a multicast continuation. Valid continuations are: " <> validContText <> ".")
     describe (EPreviousTransactionWithSameName ident prevLoc) =
         relatedTo prevLoc "the previous transaction is defined here" $
         diagnostic "RTE-018" "previous transaction with same name"
-            ("There is a previous transaction with the name \x1b[31m" <> T.pack ident <> "\x1b[0m.\n")
+            ("There is a previous transaction with the name " <> emph (T.pack ident) <> ".\n")
     describe (EPreviousSituationWithSameName ident prevLoc) =
         relatedTo prevLoc "the previous situation is defined here" $
         diagnostic "RTE-019" "previous situation with same name"
-            ("There is a previous situation with the name \x1b[31m" <> T.pack ident <> "\x1b[0m.\n")
+            ("There is a previous situation with the name " <> emph (T.pack ident) <> ".\n")
     describe (EConstExpressionTypeMismatch t1 t2) =
         diagnostic "RTE-020" "constant expression type mismatch"
-            ("Constant expression type mismatch: found \x1b[31m" <> showText t1 <> "\x1b[0m and \x1b[31m" <> showText t2 <> "\x1b[0m.")
+            ("Constant expression type mismatch: found " <> emph (showText t1) <> " and " <> emph (showText t2) <> ".")
     describe EConditionalStepsMustHaveMultipleBranches =
         diagnostic "RTE-021" "conditional steps must have multiple branches"
             ("Conditional steps must have multiple branches.")
     describe (EMissingEventField fieldName) =
         diagnostic "RTE-022" "missing event field"
-            ("Missing event field \x1b[31m" <> T.pack fieldName <> "\x1b[0m.")
+            ("Missing event field " <> emph (T.pack fieldName) <> ".")
     describe (EInvalidEventFieldType fieldName) =
         diagnostic "RTE-023" "invalid event field type"
-            ("Invalid type for field \x1b[31m" <> T.pack fieldName <> "\x1b[0m.")
+            ("Invalid type for field " <> emph (T.pack fieldName) <> ".")
     describe (EUnknownTransaction ident) =
         diagnostic "RTE-024" "unknown transaction"
-            ("Unknown transaction \x1b[31m" <> T.pack ident <> "\x1b[0m.")
+            ("Unknown transaction " <> emph (T.pack ident) <> ".")
     describe (EUnknownTransactionStep stepId (transId, transLoc)) =
         relatedTo transLoc "the transaction is defined here" $
         diagnostic "RTE-025" "unknown transaction step"
-            ("Unknown step \x1b[31m" <> T.pack stepId <> "\x1b[0m in transaction \x1b[34m" <> T.pack transId <> "\x1b[0m.\n")
+            ("Unknown step " <> emph (T.pack stepId) <> " in transaction " <> reference (T.pack transId) <> ".\n")
     describe (EDuplicateEventField fieldName fieldLoc) =
         relatedTo fieldLoc "the field was previously defined here" $
         diagnostic "RTE-026" "duplicate event field"
-            ("The event field \x1b[34m" <> T.pack fieldName <> "\x1b[0m is duplicated in the current event definition.\n")
+            ("The event field " <> reference (T.pack fieldName) <> " is duplicated in the current event definition.\n")
     describe (EDuplicateEventDefinition eventId eventLoc) =
         relatedTo eventLoc "the event was previously defined here" $
         diagnostic "RTE-027" "duplicate event definition"
-            ("An event with name \x1b[34m" <> T.pack eventId <> "\x1b[0m already exists in the current situation.\n")
+            ("An event with name " <> reference (T.pack eventId) <> " already exists in the current situation.\n")
     describe (EEmitterTargetMismatch emitterId targetCmp actualCmp) =
         diagnostic "RTE-028" "emitter target mismatch"
-            ("Emitter \x1b[31m" <> T.pack emitterId <> "\x1b[0m is connected to component \x1b[31m" <> T.pack actualCmp <> "\x1b[0m, but the target component is \x1b[31m" <> T.pack targetCmp <> "\x1b[0m.")
+            ("Emitter " <> emph (T.pack emitterId) <> " is connected to component " <> emph (T.pack actualCmp) <> ", but the target component is " <> emph (T.pack targetCmp) <> ".")
     describe (EUnknownEventEmitter emitterId) =
         diagnostic "RTE-029" "unknown event emitter"
-            ("Unknown event emitter \x1b[31m" <> T.pack emitterId <> "\x1b[0m.")
+            ("Unknown event emitter " <> emph (T.pack emitterId) <> ".")
     describe EInvalidEventDefinitionType =
         diagnostic "RTE-030" "invalid event definition type"
             ("Invalid event definition type. Expected a multiple field assignment.")
@@ -202,24 +202,24 @@ instance Diagnosable Error where
         diagnostic "RTE-033" "invalid deadline field type"
             ("Invalid deadline field type. Expected a multiple field assignment.")
     describe (EInvalidEventField fieldName validNames) =
-        let validNamesText = T.intercalate ", " [ "\x1b[34m" <> T.pack name <> "\x1b[0m" | name <- validNames ]
+        let validNamesText = commaSeparated [ reference (T.pack name) | name <- validNames ]
         in
             diagnostic "RTE-034" "invalid event field"
-                ("Invalid event field name \x1b[31m" <> T.pack fieldName <> "\x1b[0m. Valid field names are: " <> validNamesText <> ".")
+                ("Invalid event field name " <> emph (T.pack fieldName) <> ". Valid field names are: " <> validNamesText <> ".")
     describe (EEmitterActionMismatch emitterId targetCmp targetAction (port, act, clsLoc)) =
         relatedTo clsLoc "the component class is defined here" $
         diagnostic "RTE-035" "emitter action mismatch"
-            ("Emitter \x1b[31m" <> T.pack emitterId <> "\x1b[0m is connected to port \x1b[31m" <> T.pack port <> "\x1b[0m that triggers action \x1b[31m" <> T.pack act <> "\x1b[0m in component \x1b[31m" <> T.pack targetCmp <> "\x1b[0m, but the starting action of the transaction is \x1b[31m" <> T.pack targetAction <> "\x1b[0m.\n")
+            ("Emitter " <> emph (T.pack emitterId) <> " is connected to port " <> emph (T.pack port) <> " that triggers action " <> emph (T.pack act) <> " in component " <> emph (T.pack targetCmp) <> ", but the starting action of the transaction is " <> emph (T.pack targetAction) <> ".\n")
     describe EConditionalExpressionNotInteger =
         diagnostic "RTE-036" "conditional expression not integer"
             ("Conditional expression must evaluate to an integer between 1 and 100.")
     describe (EConditionalExpressionOutOfRange value) =
         diagnostic "RTE-037" "conditional expression out of range"
-            ("Conditional expression value \x1b[31m" <> T.pack (show value) <> "\x1b[0m is out of range. Expected an integer between 1 and 100.")
+            ("Conditional expression value " <> emph (T.pack (show value)) <> " is out of range. Expected an integer between 1 and 100.")
     describe (EFlatConditionalExpressionOutOfRange value loc) =
         relatedTo loc "the inner conditional expression is defined here" $
         diagnostic "RTE-038" "conditional expression out of range in flattening"
-            ("Error when flattening conditional expression: the resulting value \x1b[31m" <> T.pack (show value) <> "\x1b[0m is out of range. Expected an integer between 1 and 100.")
+            ("Error when flattening conditional expression: the resulting value " <> emph (T.pack (show value)) <> " is out of range. Expected an integer between 1 and 100.")
     describe EConstExpressionDivisionByZero =
         diagnostic "RTE-039" "constant expression division by zero"
             ("Division by zero in constant expression.")
@@ -231,10 +231,10 @@ instance Diagnosable Error where
             ("Invalid interval value. Interval must be a positive number.")
     describe (EInvalidArrivalsValue value) =
         diagnostic "RTE-042" "invalid arrivals value"
-            ("Invalid arrivals value \x1b[31m" <> T.pack (show value) <> "\x1b[0m. Arrivals must be a positive integer.")
+            ("Invalid arrivals value " <> emph (T.pack (show value)) <> ". Arrivals must be a positive integer.")
     describe (EInvalidDeadlineValue value) =
         diagnostic "RTE-043" "invalid deadline value"
-            ("Invalid deadline value \x1b[31m" <> T.pack (show value) <> "\x1b[0m. Deadline must be a positive number.")
+            ("Invalid deadline value " <> emph (T.pack (show value)) <> ". Deadline must be a positive number.")
     describe EInvalidInitialEndStep =
         diagnostic "RTE-044" "invalid initial end step"
             ("The initial step of a transaction cannot be an end step.")

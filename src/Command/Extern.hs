@@ -74,17 +74,17 @@ groupObjects g = if null (groupVariable g) then "EXTERN_OBJS" else groupVariable
 -- both sections of the project have would overwrite the other in the output
 -- folder, so it is an error, and so are two dependencies whose C would go to
 -- the same place.
-prepareExtern :: TerminaConfig -> [FilePath] -> ParsedProject -> Sources -> [(FilePath, ExternConfig)] -> IO [ExternGroup]
-prepareExtern config outputs project sources folders = do
+prepareExtern :: Output -> TerminaConfig -> [FilePath] -> ParsedProject -> Sources -> [(FilePath, ExternConfig)] -> IO [ExternGroup]
+prepareExtern console config outputs project sources folders = do
   checked <- forM folders $ \(folder, extern) -> do
     present <- filesUnder folder
-    map (folder,) <$> usedFiles config "termina.yaml" (ownerOfFolder folder) (loadedFrom project folder) present extern
+    map (folder,) <$> usedFiles console config "termina.yaml" (ownerOfFolder folder) (loadedFrom project folder) present extern
   let files = concat checked
       relFiles = map snd files
   forM_ (relFiles \\ nub relFiles) $ \file ->
     case [ folder | (folder, rel) <- files, rel == file ] of
       first : second : _ ->
-        dieWithError $ "both " ++ addTrailingPathSeparator first ++ " and " ++ addTrailingPathSeparator second ++ " have the file "
+        dieWithError console $ "both " ++ addTrailingPathSeparator first ++ " and " ++ addTrailingPathSeparator second ++ " have the file "
           ++ file ++ ", and the two would go to the same place in the output folder"
       _ -> return ()
   let projectGroups = [ groupOf (T.unpack (name config)) "" externFolder relFiles (map fst folders) | not (null relFiles) ]
@@ -95,11 +95,11 @@ prepareExtern config outputs project sources folders = do
         manifest = packageManifest p
         library = T.unpack (projectName (manifestProject manifest))
         present = [ rel | FetchedFile path _ _ <- packageFiles p, Just rel <- [stripPrefix (externFolder ++ "/") path] ]
-    used <- usedFiles config (root </> "termina.yaml") (DependencySection library) (loadedFrom project extern) present (exportedExtern manifest)
+    used <- usedFiles console config (root </> "termina.yaml") (DependencySection library) (loadedFrom project extern) present (exportedExtern manifest)
     return [ (f, p, used, groupOf library (variableOf f) (destinationOf f) used [extern]) | not (null used) ]
   -- | Two dependencies whose objects would have one variable, or whose C would go to one folder
   forM_ (groupBy ((==) `on` (\(_, _, _, g) -> groupVariable g)) (sortOn (\(_, _, _, g) -> groupVariable g) dependencies)) $ \case
-    (f, _, _, g) : (other, _, _, _) : _ -> dieWithError $ case (folderOwner f, folderOwner other) of
+    (f, _, _, g) : (other, _, _, _) : _ -> dieWithError console $ case (folderOwner f, folderOwner other) of
       (LocalPackage library _, LocalPackage _ _) -> "the local folders " ++ takeDirectory (folderPath f) ++ " and " ++ takeDirectory (folderPath other)
         ++ " are both the library " ++ library ++ ", and their C would go to the same place in the output folder"
       _ -> takeDirectory (makeRelative "vendor" (folderPath f)) ++ " and " ++ takeDirectory (makeRelative "vendor" (folderPath other))
@@ -155,11 +155,11 @@ removeStaleGroups out kept =
 -- selected platform, relative to its folder, given the manifest that declares
 -- the section, its owner and the files of the folder. A loaded module with
 -- libraries has them for the selected platform.
-usedFiles :: TerminaConfig -> FilePath -> SectionOwner -> S.Set T.Text -> [FilePath] -> ExternConfig -> IO [FilePath]
-usedFiles config manifestPath owner loaded present (ExternConfig moduleEntries) = do
+usedFiles :: Output -> TerminaConfig -> FilePath -> SectionOwner -> S.Set T.Text -> [FilePath] -> ExternConfig -> IO [FilePath]
+usedFiles console config manifestPath owner loaded present (ExternConfig moduleEntries) = do
   forM_ (M.toList loadedEntries) $ \(modName, entry) ->
     unless (M.null (entryLibraries entry) || M.member (platform config) (entryLibraries entry)) $
-      dieWithError $ manifestPath ++ ": " ++ sectionOf owner ++ " lists libraries of " ++ T.unpack modName
+      dieWithError console $ manifestPath ++ ": " ++ sectionOf owner ++ " lists libraries of " ++ T.unpack modName
         ++ " for other platforms, and none for " ++ T.unpack (platform config)
   return . nub $ concat
     [ concatMap (listedFiles present . (externSourceFolder </>)) srcs
@@ -174,14 +174,14 @@ usedFiles config manifestPath owner loaded present (ExternConfig moduleEntries) 
 -- | Check that each module that the deployment loads from the source folder
 -- of a section, and that declares an extern function, has its entry, and that
 -- the module that wires the deployment, whose section is given, declares none.
-verifyLoadedExterns :: ParsedModule -> FilePath -> ParsedProject -> [(FilePath, ExternConfig)] -> IO ()
-verifyLoadedExterns mainModule mainSection project sections =
+verifyLoadedExterns :: Output -> ParsedModule -> FilePath -> ParsedProject -> [(FilePath, ExternConfig)] -> IO ()
+verifyLoadedExterns console mainModule mainSection project sections =
   case concat [ checkExternModules (ownerOfFolder folder) (sourceFolderOf folder) config
                   (if folder == mainSection then Just (parsedExterns mainModule) else Nothing)
                   (map parsedExterns (filter (isFrom folder) (M.elems project)))
               | (folder, config) <- sections ] of
     [] -> return ()
-    errs -> dieWithFirstError errs
+    errs -> dieWithFirstError console errs
 
 -- | The extern functions of a module that the build has loaded.
 parsedExterns :: ParsedModule -> ModuleExterns

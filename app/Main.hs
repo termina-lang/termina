@@ -20,7 +20,7 @@ import Command.Doctor
 import Command.Platforms
 import Command.Clean
 import Command.Metrics
-import Command.Utils (enterProject)
+import Command.Utils (enterProject, runOutput)
 import System.IO (BufferMode(LineBuffering), hSetBuffering, hSetEncoding, stderr, stdin, stdout, utf8)
 import GHC.IO.Encoding (setLocaleEncoding)
 
@@ -162,22 +162,24 @@ main = do
     -- | The commands on a project run from its folder, which they look for
     -- from the current one up. The language server looks for it itself, and
     -- keeps running when there is none.
+    -- | How the messages are written is decided once, for the whole run
+    console <- runOutput
     case cmd of
-        New cmdargs -> newCommand cmdargs
-        Generate cmdargs -> enterProject >> generateCommand cmdargs
-        Build cmdargs -> enterProject >> buildCommand cmdargs
-        Deliver cmdargs -> enterProject >> deliverCommand cmdargs
-        Test cmdargs -> enterProject >> testCommand cmdargs
-        Run cmdargs -> enterProject >> runCommand cmdargs
-        Coverage cmdargs -> enterProject >> coverageCommand cmdargs
-        Try cmdargs -> tryCommand cmdargs
-        LSP cmdargs -> lspCommand cmdargs
-        Sched cmdargs -> enterProject >> schedCommand cmdargs
-        Add cmdargs -> enterProject >> addCommand cmdargs
-        Restore cmdargs -> enterProject >> restoreCommand cmdargs
-        Update cmdargs -> enterProject >> updateCommand cmdargs
-        Verify cmdargs -> enterProject >> verifyCommand cmdargs
-        Doctor cmdargs -> doctorCommand cmdargs
-        Platforms cmdargs -> platformsCommand cmdargs
-        Clean cmdargs -> enterProject >> cleanCommand cmdargs
-        Metrics cmdargs -> enterProject >> metricsCommand cmdargs
+        New cmdargs -> newCommand console cmdargs
+        Generate cmdargs -> enterProject console >> generateCommand console cmdargs
+        Build cmdargs -> enterProject console >> buildCommand console cmdargs
+        Deliver cmdargs -> enterProject console >> deliverCommand console cmdargs
+        Test cmdargs -> enterProject console >> testCommand console cmdargs
+        Run cmdargs -> enterProject console >> runCommand console cmdargs
+        Coverage cmdargs -> enterProject console >> coverageCommand console cmdargs
+        Try cmdargs -> tryCommand console cmdargs
+        LSP cmdargs -> lspCommand console cmdargs
+        Sched cmdargs -> enterProject console >> schedCommand console cmdargs
+        Add cmdargs -> enterProject console >> addCommand console cmdargs
+        Restore cmdargs -> enterProject console >> restoreCommand console cmdargs
+        Update cmdargs -> enterProject console >> updateCommand console cmdargs
+        Verify cmdargs -> enterProject console >> verifyCommand console cmdargs
+        Doctor cmdargs -> doctorCommand console cmdargs
+        Platforms cmdargs -> platformsCommand console cmdargs
+        Clean cmdargs -> enterProject console >> cleanCommand cmdargs
+        Metrics cmdargs -> enterProject console >> metricsCommand console cmdargs

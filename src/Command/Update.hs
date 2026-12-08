@@ -19,7 +19,7 @@ import System.FilePath
 
 import Command.Dependencies
 import Command.Project (Dependencies(..), loadProject)
-import Command.Utils (Place, currentPlace, dieWithFirstError, infoMessage, loadLock, loadManifest, projectRoot, warnMessage)
+import Command.Utils (Output, Place, currentPlace, dieWithFirstError, infoMessage, loadLock, loadManifest, projectRoot, warnMessage)
 import Configuration.Fetch (resolveTag)
 import Configuration.Lock
 import Configuration.Manifest
@@ -39,26 +39,26 @@ data VerifyCmdArgs = VerifyCmdArgs
 verifyCmdArgsParser :: Parser VerifyCmdArgs
 verifyCmdArgsParser = pure VerifyCmdArgs
 
-updateCommand :: UpdateCmdArgs -> IO ()
-updateCommand (UpdateCmdArgs _ True) = do
+updateCommand :: Output -> UpdateCmdArgs -> IO ()
+updateCommand console (UpdateCmdArgs _ True) = do
     result <- checkTags projectRoot
     case result of
-        Left errs -> dieWithFirstError errs
-        Right [] -> putStrLn (infoMessage "termina.lock matches termina.yaml and the tags of its repositories")
-        Right drift -> mapM_ (putStrLn . warnMessage) drift >> exitFailure
-updateCommand (UpdateCmdArgs mDep False) = do
+        Left errs -> dieWithFirstError console errs
+        Right [] -> putStrLn (infoMessage console "termina.lock matches termina.yaml and the tags of its repositories")
+        Right drift -> mapM_ (putStrLn . warnMessage console) drift >> exitFailure
+updateCommand console (UpdateCmdArgs mDep False) = do
     place <- currentPlace
     result <- updateDependencies place projectRoot mDep
     case result of
-        Left errs -> dieWithFirstError errs
+        Left errs -> dieWithFirstError console errs
         Right (warnings, report) -> do
-            mapM_ (putStrLn . warnMessage) warnings
-            mapM_ (putStrLn . infoMessage) report
+            mapM_ (putStrLn . warnMessage console) warnings
+            mapM_ (putStrLn . infoMessage console) report
 
-verifyCommand :: VerifyCmdArgs -> IO ()
-verifyCommand _ = do
-    _ <- loadProject Frozen
-    putStrLn (infoMessage "vendor/ and termina.lock match termina.yaml")
+verifyCommand :: Output -> VerifyCmdArgs -> IO ()
+verifyCommand console _ = do
+    _ <- loadProject console Frozen
+    putStrLn (infoMessage console "vendor/ and termina.lock match termina.yaml")
 
 -- | The manifest and the lock of the project in a folder, with the folders of
 -- the project checked against the manifest.

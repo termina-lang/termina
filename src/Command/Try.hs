@@ -47,10 +47,12 @@ tryCmdArgsParser = TryCmdArgs
 
 -- | Load Termina file 
 loadSingleModule ::
+  -- | Whether the messages are coloured
+  Output
   -- | Path of the file to load
-  FilePath
+  -> FilePath
   -> IO ParsedModule
-loadSingleModule filePath = do
+loadSingleModule console filePath = do
     let noExtension = dropExtension filePath
     -- read it
     src_code <- TIO.readFile filePath
@@ -60,19 +62,19 @@ loadSingleModule filePath = do
             let pErr = annotateError (Position filePath (errorPos err) (errorPos err)) (parseError err)
                 fileMap = M.singleton filePath src_code
             in
-            dieWithReport (toText pErr fileMap)
+            dieWithReport (toText (outputColor console) pErr fileMap)
         Right term -> do
             -- Imported modules are ignored
             return $ TerminaModuleData noExtension filePath [] [] src_code (moduleDoc term) (ParsingData . frags $ term)
 
-typeSingleModule :: ParsedModule -> IO TypedModule
-typeSingleModule parsedModule = do
+typeSingleModule :: Output -> ParsedModule -> IO TypedModule
+typeSingleModule console parsedModule = do
     let config = defaultConfig "test" TestPlatform
         result = runTypeChecking (makeInitialGlobalEnv (Just config) TestPlatform []) (typeTerminaModule (S.singleton (qualifiedName parsedModule)) . parsedAST . metadata $ parsedModule)
     case result of
         (Left err) ->
             let sourceFilesMap = M.fromList [(fullPath parsedModule, sourcecode parsedModule)] in
-            dieWithReport (toText err sourceFilesMap)
+            dieWithReport (toText (outputColor console) err sourceFilesMap)
         (Right (typedProgram, _)) -> 
             return $ TerminaModuleData
                     (qualifiedName parsedModule)
@@ -85,68 +87,68 @@ typeSingleModule parsedModule = do
 -- | Folds the constants of the module, analyses its values, elaborates its
 -- run-time checks and checks its side effects, as the build does, so the code
 -- generator receives the program it expects.
-elaborateSingleModule :: BasicBlocksModule -> IO ElaboratedModule
-elaborateSingleModule bbModule = do
+elaborateSingleModule :: Output -> BasicBlocksModule -> IO ElaboratedModule
+elaborateSingleModule console bbModule = do
     let config = defaultConfig "test" TestPlatform
         qname = qualifiedName bbModule
         project = M.singleton qname bbModule
         files = projectSourceFiles project
-    (foldedProject, constEnvs, constProofs) <- orDieWithFailure files (foldProject config TestPlatform project [qname])
-    valueProofs <- orDieWithFailure files (analyseValues TestPlatform constEnvs foldedProject [qname])
+    (foldedProject, constEnvs, constProofs) <- orDieWithFailure console files (foldProject config TestPlatform project [qname])
+    valueProofs <- orDieWithFailure console files (analyseValues TestPlatform constEnvs foldedProject [qname])
     let (elaboratedProject, _) = elaborateProject [constProofs, valueProofs] foldedProject
-    orDieWithFailure files (maybe (Right ()) (Left . checkFailure) (sideEffectCheckModules TestPlatform elaboratedProject))
+    orDieWithFailure console files (maybe (Right ()) (Left . checkFailure) (sideEffectCheckModules TestPlatform elaboratedProject))
     return $ elaboratedProject M.! qname
 
-printSourceModule :: Bool -> ElaboratedModule -> IO ()
-printSourceModule debugBuild eModule = do
+printSourceModule :: Output -> Bool -> ElaboratedModule -> IO ()
+printSourceModule console debugBuild eModule = do
     let tAST = elaboratedAST . metadata $ eModule
         config = defaultConfig "test" TestPlatform
     case runGenSourceFile config TestPlatform (qualifiedName eModule) tAST of
-        Left err -> dieWithError $ show err
+        Left err -> dieWithError console $ show err
         Right (cSourceFile, _) -> TIO.putStrLn $ runCPrinter debugBuild cSourceFile
 
-printHeaderModule :: Bool -> ElaboratedModule -> IO ()
-printHeaderModule debugBuild eModule = do
+printHeaderModule :: Output -> Bool -> ElaboratedModule -> IO ()
+printHeaderModule console debugBuild eModule = do
     let tAST = elaboratedAST . metadata $ eModule
         configParams = defaultConfig "test" TestPlatform
         moduleDeps = (\(ModuleDependency qname _) -> qname) <$> importedModules eModule
     case runGenHeaderFile configParams TestPlatform (qualifiedName eModule) moduleDeps (moduleComment eModule) tAST emptyMonadicTypes M.empty of
-        Left err -> dieWithError $ show err
+        Left err -> dieWithError console $ show err
         Right (cHeaderFile, _) -> TIO.putStrLn $ runCPrinter debugBuild cHeaderFile
 
 -- | Command handler for the "try" command
-tryCommand :: TryCmdArgs -> IO ()
-tryCommand (TryCmdArgs targetFile noUsageChecking printHeader debugBuild) = do
+tryCommand :: Output -> TryCmdArgs -> IO ()
+tryCommand console (TryCmdArgs targetFile noUsageChecking printHeader debugBuild) = do
     -- | Load and parse the module
-    terminaModule <- loadSingleModule targetFile
+    terminaModule <- loadSingleModule console targetFile
     -- | Type check the module
-    typedModule <- typeSingleModule terminaModule
+    typedModule <- typeSingleModule console terminaModule
     -- | Lower the module
     case lowerTypedModule typedModule of
-        Left err -> 
+        Left err ->
             let sourceFilesMap = M.fromList [(fullPath typedModule, sourcecode typedModule)] in
-            dieWithReport (toText err sourceFilesMap)
+            dieWithReport (toText (outputColor console) err sourceFilesMap)
         Right bbModule -> do
-            mapM_ 
-                (\err -> 
+            mapM_
+                (\err ->
                     let sourceFilesMap = M.fromList [(fullPath bbModule, sourcecode bbModule)] in
-                    dieWithReport (toText err sourceFilesMap)) 
+                    dieWithReport (toText (outputColor console) err sourceFilesMap))
                 $ basicBlockPathsCheckModule bbModule
             -- | Check variable usage (if enabled)
             unless noUsageChecking (
-                    mapM_ 
-                        (\err -> 
+                    mapM_
+                        (\err ->
                             let sourceFilesMap = M.fromList [(fullPath bbModule, sourcecode bbModule)] in
-                            dieWithReport (toText err sourceFilesMap)) 
+                            dieWithReport (toText (outputColor console) err sourceFilesMap))
                         $ boxUsageCheckModule bbModule
                 )
-            eModule <- elaborateSingleModule bbModule
+            eModule <- elaborateSingleModule console bbModule
             if printHeader then
                 -- | Print the resulting header file into the standard output
-                printHeaderModule debugBuild eModule
+                printHeaderModule console debugBuild eModule
             else
                 -- | Print the resulting source file into the standard output
-                printSourceModule debugBuild eModule
+                printSourceModule console debugBuild eModule
 
 
 

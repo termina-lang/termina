@@ -86,12 +86,14 @@ readTerminaFile filePath fullP = parseFile filePath fullP <$> BS.readFile fullP
 
 -- | Read and parse a Termina file, without its imports.
 parseTerminaFile ::
+  -- | Whether the messages are coloured
+  Output
   -- | Qualified name of the module
-  FilePath
+  -> FilePath
   -- | Path of the file
   -> FilePath
   -> IO (T.Text, TerminaModule ParserAnn)
-parseTerminaFile filePath fullP = readTerminaFile filePath fullP >>= parsedOrDie filePath fullP
+parseTerminaFile console filePath fullP = readTerminaFile filePath fullP >>= parsedOrDie console filePath fullP
 
 -- | The text and the tree of a parsed module file, given its qualified name
 -- and its path, or the error of the parser.
@@ -104,8 +106,8 @@ parsedModule filePath fullP parsedFile =
 
 -- | The text and the tree of a parsed module file, given its qualified name
 -- and its path, or stop with the error of the parser.
-parsedOrDie :: QualifiedName -> FilePath -> ParsedFile -> IO (T.Text, TerminaModule ParserAnn)
-parsedOrDie filePath fullP parsedFile = orDieWithFailure files (parsedModule filePath fullP parsedFile)
+parsedOrDie :: Output -> QualifiedName -> FilePath -> ParsedFile -> IO (T.Text, TerminaModule ParserAnn)
+parsedOrDie console filePath fullP parsedFile = orDieWithFailure console files (parsedModule filePath fullP parsedFile)
 
   where
 
