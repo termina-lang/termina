@@ -401,8 +401,10 @@ checkClassMember (ClassViewer ident ps _tyret body ann) =
 checkClassMember (ClassAction _ak ident mp body ann) =
   checkSelfBody (EActionSelfNotUsed ident) (getLocation ann)
     (checkBody (maybe [] (: []) mp) (getLocation ann) body)
-checkClassMember (ClassProcedure _ak ident ps body ann) =
-  checkSelfBody (ESelfNotUsed ident) (getLocation ann) (checkBody ps (getLocation ann) body)
+-- A procedure implements one of an interface, so it is kept even when it does
+-- not use self.
+checkClassMember (ClassProcedure _ak _ident ps body ann) =
+  checkBody ps (getLocation ann) body
 checkClassMember (ClassCase _ak ident ps body ann) =
   checkSelfBody (ESelfNotUsed ident) (getLocation ann) (checkBody ps (getLocation ann) body)
 checkClassMember (ClassField {}) = return ()

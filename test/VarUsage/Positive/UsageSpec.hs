@@ -201,6 +201,26 @@ readsHomonymousFields =
   "    }\n" ++
   "};\n"
 
+-- | A procedure that does not use self. The interface requires it, so it
+-- cannot be written as a function, as a test double or a device with nothing
+-- to do in one of its procedures needs.
+procedureWithoutSelf :: String
+procedureWithoutSelf =
+  "interface Interface0 {\n" ++
+  "    procedure proc0(&mut self, data : &mut u8);\n" ++
+  "    procedure proc1(&mut self);\n" ++
+  "};\n" ++
+  "resource class ResourceClass0 provides Interface0 {\n" ++
+  "    field0 : u8;\n" ++
+  "    procedure proc0(&mut self, data : &mut u8) {\n" ++
+  "        *data = self->field0;\n" ++
+  "        return;\n" ++
+  "    }\n" ++
+  "    procedure proc1(&mut self) {\n" ++
+  "        return;\n" ++
+  "    }\n" ++
+  "};\n"
+
 -- | A variable and a field of the same name, where the variable is read: the
 -- variable answers for itself and the field for itself.
 readsVariableAndHomonymousField :: String
@@ -221,6 +241,9 @@ spec = do
       , ("accepts homonymous fields of two objects, both read", readsHomonymousFields)
       , ("accepts a variable and a field of the same name", readsVariableAndHomonymousField)
       ]
+  describe "VarUsage: self in a procedure" $
+    it "accepts a procedure that does not use self" $
+      runNegativeTestVarUsage procedureWithoutSelf `shouldSatisfy` isNothing
   describe "VarUsage: well-formed usage raises no error" $
     mapM_ (\(name, src) -> it name $ runNegativeTestBoxUsage src `shouldSatisfy` isNothing)
     [ ("accepts a box parameter that is freed once", freesBoxParam)

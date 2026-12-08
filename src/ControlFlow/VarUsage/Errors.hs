@@ -17,7 +17,7 @@ data Error
   = EUsedIgnoredParameter Identifier -- ^ Using a variable that is ignored (VUE-001)
   | ENotUsed Identifier -- ^ Variable is not used (VUE-002)
   | EActionSelfNotUsed Identifier -- ^ Action does not use self (VUE-003)
-  | ESelfNotUsed Identifier -- ^ Method, viewer or procedure does not use self (VUE-004)
+  | ESelfNotUsed Identifier -- ^ Method, viewer or case does not use self (VUE-004)
   | EMemberFunctionNotUsed Identifier -- ^ Method or viewer is never called (VUE-005)
   | EAssignedValueNotUsed Identifier -- ^ Value assigned to a variable is never read (VUE-006)
   | EReadBeforeAssignment Identifier -- ^ Object read on a path where it has not been assigned (VUE-007)
