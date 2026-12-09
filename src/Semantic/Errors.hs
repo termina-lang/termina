@@ -136,6 +136,8 @@ data Error
   | EReferenceToFixedLocation Identifier -- ^ Reference to a fixed-location field or to a part of one (SE-242)
   | EAtomicFetchAddInvalidType Identifier (TerminaType SemanticAnn) -- ^ Atomic addition on a type that is not an unsigned integer (SE-243)
   | EDiscardNotFixedLocationRead -- ^ Discarded expression that is not the read of a fixed-location field (SE-244)
+  | ETestChannelTakeUnit -- ^ take on a TestChannel of unit messages (SE-245)
+  | ETestChannelDiscardBox (TerminaType SemanticAnn) -- ^ discard on a TestChannel of boxes (SE-246)
   | EInvalidArrayType (TerminaType SemanticAnn) -- ^ Invalid array type
   | EInvalidBoxType (TerminaType SemanticAnn) -- ^ Invalid box type
   | ENoTypeFound Identifier -- ^ Type not found
@@ -1143,6 +1145,14 @@ instance Diagnosable Error where
     describe EDiscardNotFixedLocationRead =
         diagnostic "SE-244" "discarded expression that is not a fixed-location read"
             ("Only the read of a fixed-location field, or of a part of one, can be discarded with " <> emph "_ =" <> ".")
+    describe ETestChannelTakeUnit =
+        diagnostic "SE-245" "take on a channel of unit messages"
+            (emph "take" <> " cannot be called on a channel of " <> emph "unit" <> " messages. "
+                <> "The oldest message is removed with " <> emph "discard()" <> ".")
+    describe (ETestChannelDiscardBox ty) =
+        diagnostic "SE-246" "discard on a channel of boxes"
+            ("The messages are of type " <> emph (showText ty) <> ". A box is taken with " <> emph "take"
+                <> " and then freed or sent on.")
 
     -- | The two clauses below pick their detail with a case, which the script
     -- that moved the rest of this table does not read, so they were moved by

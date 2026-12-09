@@ -97,6 +97,37 @@ handlerTest =
     "handler rx : CRx = { rx <- irq, rx_out -> rxs };\n" ++
     "test rx_tests : CRxTests = { irq <-> irq, rxs <-> rxs, t <-> test_checks };\n"
 
+-- | A handler that sends a unit message and a value on each interrupt, and a
+-- case that discards one of each.
+discardTest :: String
+discardTest =
+    "handler class CTick {\n" ++
+    "    irq : sink u32 triggers on_irq;\n" ++
+    "    tick_out : out unit;\n" ++
+    "    value_out : out u32;\n" ++
+    "    action on_irq(&priv self, v : u32) {\n" ++
+    "        self->tick_out.send(null);\n" ++
+    "        self->value_out.send(v);\n" ++
+    "        return;\n" ++
+    "    }\n" ++
+    "};\n" ++
+    "test class CTickTests {\n" ++
+    "    irq : access TestEmitterAccess<u32>;\n" ++
+    "    ticks : access TestChannelAccess<unit>;\n" ++
+    "    values : access TestChannelAccess<u32>;\n" ++
+    "    case drops(&mut self) {\n" ++
+    "        self->irq.fire(7 : u32);\n" ++
+    "        self->ticks.discard();\n" ++
+    "        self->values.discard();\n" ++
+    "        return;\n" ++
+    "    }\n" ++
+    "};\n" ++
+    "emitter irq : TestEmitter<u32>;\n" ++
+    "channel ticks : TestChannel<unit, 2>;\n" ++
+    "channel values : TestChannel<u32, 2>;\n" ++
+    "handler tick : CTick = { irq <- irq, tick_out -> ticks, value_out -> values };\n" ++
+    "test tick_tests : CTickTests = { irq <-> irq, ticks <-> ticks, values <-> values };\n"
+
 -- | Two instances and two cases declared against the alphabetical order
 orderTest :: String
 orderTest =
@@ -265,4 +296,30 @@ spec = describe "Full pipeline: the components of a unit test" $ do
             unpack c `shouldNotContain` "in_use"
             unpack c `shouldContain` "exec_tests.tick._that = &tick;\n    exec_tests.tick.fire = &termina__test__emitter__fire;"
             unpack c `shouldContain` "exec_tests.tms._that = &tms;\n    exec_tests.tms.pending = &termina__test__channel__pending;\n    exec_tests.tms.take = &termina__test__channel__take;")
+          (renderInitFile prjprogs)
+  it "calls take in discard, with a local variable as payload or with NULL for unit" $
+    case runTestBuild discardTest of
+      Left err -> expectationFailure $ "pipeline failed: " ++ unpack (failMessage err)
+      Right rendered ->
+        maybe (expectationFailure "no module test")
+          (\c -> do
+            unpack c `shouldContain` "        termina__enum__Option_t variant;\n        self->ticks.take(termina__ev, self->ticks._that, &variant, NULL);"
+            unpack c `shouldContain` "        termina__enum__Option_t variant;\n        uint32_t element;\n        self->values.take(termina__ev, self->values._that, &variant, &element);")
+          (M.lookup "test" rendered)
+  it "gives a test channel of unit messages no queue of messages" $
+    case runTestApp discardTest of
+      Left err -> expectationFailure $ "pipeline failed: " ++ unpack (failMessage err)
+      Right app ->
+        either (expectationFailure . unpack)
+          (\c -> do
+            unpack c `shouldContain` "ticks.channel_msg_queue_id = TERMINA__ID__INVALID;"
+            unpack c `shouldNotContain` "termina__msg_queue__init(ticks__channel_msg_queue_id"
+            unpack c `shouldContain` "termina__msg_queue__init(values__channel_msg_queue_id,")
+          (renderTestMainFile app)
+  it "wires pending and take to the port of a test channel of unit messages" $
+    case runTestApp discardTest of
+      Left err -> expectationFailure $ "pipeline failed: " ++ unpack (failMessage err)
+      Right (_, prjprogs) ->
+        either (expectationFailure . unpack)
+          (\c -> unpack c `shouldContain` "tick_tests.ticks._that = &ticks;\n    tick_tests.ticks.pending = &termina__test__channel__pending;\n    tick_tests.ticks.take = &termina__test__channel__take;")
           (renderInitFile prjprogs)

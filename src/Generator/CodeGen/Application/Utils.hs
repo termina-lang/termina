@@ -128,6 +128,7 @@ msgQueueElements (OSALTaskMsgQueue _ _ size) = return $ Just (size, termina__eve
 msgQueueElements (OSALChannelMsgQueue _ TUnit _ _ _) = return Nothing
 msgQueueElements (OSALChannelMsgQueue _ ty size _ _) = Just . (size,) <$> genType noqual ty
 msgQueueElements (OSALSinkPortMsgQueue _ _ _ ty size) = Just . (size,) <$> genType noqual ty
+msgQueueElements (OSALTestChannelMsgQueue _ TUnit _) = return Nothing
 msgQueueElements (OSALTestChannelMsgQueue _ ty size) = Just . (size,) <$> genType noqual ty
 msgQueueElements (OSALTestEventMsgQueue _ size) = return $ Just (size, termina__event_t)
 msgQueueElements OSALTestHarnessMsgQueue =

@@ -483,10 +483,16 @@ genStructAssign loc before level cObj expr = do
                     _ -> throwError $ InternalError $ "invalid access port connection: " ++ show accessTy
                 let portFieldObj = cObj @. fld @: cPortType
                     thatAssignment = portFieldObj @. thatField @: void_ptr @= addrOf (resource @: cResourceType)
-                cProcedures <- mapM (\(ProcedureSeman procid ptys _) -> do
-                    cFunctionType <- genProcedureType ptys
-                    let cFunctionExpr = addrOf (terminafy ("test" <::> component <::> procid) @: cFunctionType)
-                    return $ no_cr (portFieldObj @. procid @: cFunctionType @= cFunctionExpr)) procedures
+                let assignFunction :: Identifier -> CType -> CCompoundBlockItem
+                    assignFunction procid cFunctionType =
+                        no_cr (portFieldObj @. procid @: cFunctionType
+                            @= addrOf (terminafy ("test" <::> component <::> procid) @: cFunctionType))
+                cProcedures <- case accessTy of
+                    -- | The C structure has pending and take, and discard calls take
+                    TTestChannelAccess _ ->
+                        return [assignFunction procid (CTFunction void []) | procid <- ["pending", "take"]]
+                    _ -> mapM (\(ProcedureSeman procid ptys _) ->
+                            assignFunction procid <$> genProcedureType ptys) procedures
                 if before' then
                     return $ pre_cr thatAssignment : (cProcedures ++ rest)
                 else
@@ -1055,6 +1061,31 @@ genTestComponentCall obj ident args ann = do
             let cTag = cMsg @. variant @: CTTypeDef (terminafy ("enum" <::> optionType <:> "t")) noqual
                 cPayload = (cMsg @. optionSomeVariant @: CTVoid noqual) @. variantParamField 0 @: cPayloadType
             return [pre_cr (call [addrOf cTag, addrOf cPayload]) |>> loc]
+        -- | discard calls take with a local variable as payload, or with NULL
+        -- for a unit message
+        ("discard", []) -> do
+            portTy <- getObjType obj
+            let tagType = CTTypeDef (terminafy ("enum" <::> optionType <:> "t")) noqual
+                cTag = "variant" @: tagType
+                takeCall cArgs = (cPort @. "take" @: CTFunction void []) @@ (cEventArg : cThat : cArgs) |>> loc
+            case portTy of
+                TAccessPort (TTestChannelAccess TUnit) ->
+                    return [
+                            pre_cr $ block [
+                                no_cr $ var "variant" tagType,
+                                no_cr (takeCall [addrOf cTag, "NULL" @: ptr void]) |>> loc
+                            ]
+                        ]
+                TAccessPort (TTestChannelAccess ty) -> do
+                    cElementType <- genType noqual ty
+                    return [
+                            pre_cr $ block [
+                                no_cr $ var "variant" tagType,
+                                no_cr $ var "element" cElementType,
+                                no_cr (takeCall [addrOf cTag, addrOf ("element" @: cElementType)]) |>> loc
+                            ]
+                        ]
+                _ -> throwError $ InternalError $ "discard on an object that is not a test channel: " ++ show obj
         ("pending", _) -> do
             cArgs <- mapM genExpression args
             return [pre_cr (call cArgs) |>> loc]

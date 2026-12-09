@@ -251,3 +251,17 @@ spec = describe "Semantic: components and resources of a test" $ do
       "        return;\n" ++
       "    }\n" ++
       "};\n") `shouldBe` Just (pack "SE-012")
+
+  it "accepts discard and pending on a TestChannelAccess of unit messages" $
+    typeCheckTestErrorOn TestPlatform (tempMonitor ++
+      "test class CTickTests {\n" ++
+      "    ticks : access TestChannelAccess<unit>;\n" ++
+      "    t : access TestChecks;\n" ++
+      "    case drops(&mut self) {\n" ++
+      "        var n : usize = 0;\n" ++
+      "        self->ticks.discard();\n" ++
+      "        self->ticks.pending(&mut n);\n" ++
+      "        self->t.check_eq_usize(n, 0 : usize);\n" ++
+      "        return;\n" ++
+      "    }\n" ++
+      "};\n") `shouldBe` Nothing

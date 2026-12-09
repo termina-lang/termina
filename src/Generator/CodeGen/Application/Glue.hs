@@ -422,7 +422,10 @@ genChannelConnections progArchitecture = do
         genTestChannelConnection channelName = do
             harnessId <- genDefineTaskIdLabel testHarness
             eventMsgQueueId <- genDefineTestEventMsgQueueIdLabel channelName
-            channelMsgQueueId <- genDefineChannelMsgQueueIdLabel channelName
+            -- | A channel of unit type has no queue of messages
+            channelMsgQueueId <- case testChannels progArchitecture M.! channelName of
+                TPMsgQueue _ TUnit _ _ _ -> return "TERMINA__ID__INVALID"
+                _ -> genDefineChannelMsgQueueIdLabel channelName
             return [
                     pre_cr $ channelName @: termina__msg_queue_t @. "task_id" @: termina__id_t
                         @= harnessId @: termina__id_t,

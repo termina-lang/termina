@@ -700,7 +700,12 @@ typeMemberFunctionCall ann ak obj_ty ident args =
     TAccessPort (TTestChannelAccess ty_msg) ->
       case ident of
         "pending" -> typeBuiltinArgs "pending" [builtinParameter "n" (TReference Mutable TUSize)]
-        "take" -> mutableCall >> typeBuiltinArgs "take" [builtinParameter "msg" (TReference Mutable (TOption ty_msg))]
+        "take" -> case ty_msg of
+          TUnit -> throwError $ annotateError (getLocation ann) ETestChannelTakeUnit
+          _ -> mutableCall >> typeBuiltinArgs "take" [builtinParameter "msg" (TReference Mutable (TOption ty_msg))]
+        "discard" -> case ty_msg of
+          TBoxSubtype _ -> throwError $ annotateError (getLocation ann) (ETestChannelDiscardBox ty_msg)
+          _ -> mutableCall >> typeBuiltinArgs "discard" []
         _ -> throwError $ annotateError (getLocation ann) (EUnknownProcedure ident)
     ty -> throwError $ annotateError (getLocation ann) (EMemberFunctionCallInvalidType ty)
 
@@ -1833,9 +1838,12 @@ typeFieldAssignment tyDef _ (FieldDefinition fid fty fann) (FieldPortConnection 
           Just cts@(TTestChannel ty' _) -> do
             catchMismatch (getLocation pann) (ETestComponentConnectionTypeMismatch sid accessTy) (sameTyOrError (getLocation pann) ty ty')
             return $ SAST.FieldPortConnection AccessPortConnection pid sid
-              (buildAccessPortConnAnn pann accessTy cts [
-                ProcedureSeman "pending" [builtinParameter "n" (TReference Mutable TUSize)] [],
-                ProcedureSeman "take" [builtinParameter "msg" (TReference Mutable (TOption ty))] []])
+              (buildAccessPortConnAnn pann accessTy cts (
+                ProcedureSeman "pending" [builtinParameter "n" (TReference Mutable TUSize)] []
+                -- | take needs a type other than unit, and discard one other than a box
+                : [ ProcedureSeman "take" [builtinParameter "msg" (TReference Mutable (TOption ty))] []
+                  | case ty of { TUnit -> False; _ -> True } ]
+                ++ [ ProcedureSeman "discard" [] [] | case ty of { TBoxSubtype _ -> False; _ -> True } ]))
           _ -> throwError $ annotateError (getLocation pann) $ ETestComponentConnectionInvalidGlobal sid accessTy
       TAccessPort ifaceTy@(TInterface _ iface) -> do
         -- | Get the interface definition

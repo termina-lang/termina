@@ -1,0 +1,19 @@
+struct TMPacket {
+    service : u8;
+    subtype : u8;
+};
+
+test class CTests {
+    tms : access TestChannelAccess<box TMPacket>;
+
+    case drops(&mut self) {
+        self->tms.discard();
+        return;
+    }
+};
+
+channel tms : TestChannel<box TMPacket, 4>;
+
+test tests : CTests = {
+    tms <-> tms
+};

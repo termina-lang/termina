@@ -1,0 +1,15 @@
+test class CTests {
+    ticks : access TestChannelAccess<unit>;
+
+    case takes(&mut self) {
+        var v : Option<u32> = None;
+        self->ticks.take(&mut v);
+        return;
+    }
+};
+
+channel ticks : TestChannel<unit, 4>;
+
+test tests : CTests = {
+    ticks <-> ticks
+};
