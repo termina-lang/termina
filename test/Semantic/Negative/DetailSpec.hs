@@ -295,6 +295,16 @@ seMonadicResultError =
 seMonadicStatus =
   "function f() -> Status<i32> {\n    var b : bool = false;\n    var s : Status<i32> = Failure(b);\n    return s;\n}\n"
 
+-- Fields b and c; the unknown field a sorts before b
+seFieldsStruct :: String
+seFieldsStruct = "struct S {\n    b : u32;\n    c : u32;\n};\n\n"
+
+seFieldsUnknown, seFieldsMissing :: String
+seFieldsUnknown = seFieldsStruct ++
+  "function f() -> u32 {\n    var s : S = { a = 0, b = 0 };\n    return s.b;\n}\n"
+seFieldsMissing = seFieldsStruct ++
+  "function f() -> u32 {\n    var s : S = { c = 0 };\n    return s.c;\n}\n"
+
 spec :: Spec
 spec = do
   describe "Semantic: detailed SE error assertions (constructor + arguments)" $ do
@@ -367,6 +377,14 @@ spec = do
        `shouldSatisfy`
         isEResourceClassOutPort "output_msg"
 
+  describe "SE-119 and SE-120: the fields named in a field assignment expression" $ do
+    it "an unknown field is reported as unknown, and not as a missing field" $
+      runNegativeTestTypeCheck seFieldsUnknown
+        `shouldSatisfy` isEFieldValueAssignmentUnknownFields ["a"]
+    it "a missing field is reported by its name" $
+      runNegativeTestTypeCheck seFieldsMissing
+        `shouldSatisfy` isEFieldValueAssignmentMissingFields ["b"]
+
   describe "SE-188: monadic variant parameter type mismatch (every variant)" $ do
     it "Option Some with a wrong payload type" $
       runNegativeTestTypeCheck seMonadicOption
@@ -382,6 +400,12 @@ spec = do
         `shouldSatisfy` isEMonadicVariantParameterTypeMismatch TInt32 TBool
 
   where
+
+    isEFieldValueAssignmentUnknownFields :: [Identifier] -> Maybe Error -> Bool
+    isEFieldValueAssignmentUnknownFields inFields = \case Just (EFieldValueAssignmentUnknownFields _ fields) -> (inFields == fields); _ -> False
+
+    isEFieldValueAssignmentMissingFields :: [Identifier] -> Maybe Error -> Bool
+    isEFieldValueAssignmentMissingFields inFields = \case Just (EFieldValueAssignmentMissingFields _ fields) -> (inFields == fields); _ -> False
 
     isEInvalidArrayIndexing :: TerminaType SemanticAnn -> Maybe Error -> Bool
     isEInvalidArrayIndexing inTy = \case Just (EInvalidArrayIndexing ty) -> (inTy == ty); _ -> False

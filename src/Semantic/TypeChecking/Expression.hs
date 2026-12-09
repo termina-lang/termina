@@ -1893,7 +1893,10 @@ typeFieldAssignments
   -> [SAST.FieldDefinition SemanticAnn]
   -> [FieldAssignment ParserAnn]
   -> SemanticMonad [SAST.FieldAssignment SemanticAnn]
-typeFieldAssignments faLoc tyDef typeObj fds fas = checkSortedFields sorted_fds sorted_fas []
+typeFieldAssignments faLoc tyDef typeObj fds fas
+  | not (null unknown) = tError (EFieldValueAssignmentUnknownFields tyDef unknown)
+  | not (null missing) = tError (EFieldValueAssignmentMissingFields tyDef missing)
+  | otherwise = checkSortedFields sorted_fds sorted_fas []
   where
     tError = throwError . annotateError faLoc
     getFid = \case {
@@ -1901,6 +1904,9 @@ typeFieldAssignments faLoc tyDef typeObj fds fas = checkSortedFields sorted_fds 
       FieldAddressAssignment fid _ _ -> fid;
       FieldPortConnection _ fid _ _ -> fid;
     }
+    -- A misspelt field is both unknown and missing, and is reported as unknown
+    unknown = filter (`notElem` map fieldIdentifier fds) (map getFid fas)
+    missing = filter (`notElem` map getFid fas) (map fieldIdentifier fds)
     sorted_fds = Data.List.sortOn fieldIdentifier fds
     sorted_fas = Data.List.sortOn getFid fas
     -- Same length monadic Zipwith
