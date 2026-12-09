@@ -22,7 +22,7 @@ getPlatformInitialGlobalEnv _ POSIXGCC =
     interruptGlobalEnv POSIXGCC ++
     -- | SystemAPI interface. This interface extends all the system interfaces.
     -- Each target platform should declare its own SystemAPI interface.
-    [builtinType (Interface SystemInterface "SystemAPI" ["SysTime", "SysPrint", "SysGetChar"] [] [])]
+    [builtinType (Interface SystemInterface "SystemAPI" ["SysTime", "SysPrint", "SysGetChar", "SysFile"] [] [])]
 getPlatformInitialGlobalEnv _ RTEMS5LEON3SFNEXYSA7 =
     interruptGlobalEnv RTEMS5LEON3SFNEXYSA7 ++
     -- | SystemAPI interface. This interface extends all the system interfaces.
@@ -50,7 +50,7 @@ getPlatformInitialGlobalEnv _ TestPlatform =
     -- to the program architecture.
     [builtinEmitter "test_irq" "Interrupt",
     -- The SystemAPI of posix, so the tests reach system_entry
-     builtinType (Interface SystemInterface "SystemAPI" ["SysTime", "SysPrint", "SysGetChar"] [] [])]
+     builtinType (Interface SystemInterface "SystemAPI" ["SysTime", "SysPrint", "SysGetChar", "SysFile"] [] [])]
 
 getPlatformInitialProgram :: TerminaConfig -> Platform -> TerminaProgArch SemanticAnn
 getPlatformInitialProgram _ TestPlatform = emptyTerminaProgArch

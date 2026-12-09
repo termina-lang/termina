@@ -33,6 +33,16 @@ spec = describe "Makefile: project configuration" $ do
       , "CFLAGS+=-DTERMINA__SYS_READ__INPUT_BUFFER_SIZE=64\n"
       ]
 
+  it "passes the sizes of the path and of the data of sys_file as flags" $ do
+    let config = (defaultConfig "test" TestPlatform) {
+            sysFilePathSize = 128,
+            sysFileBufferSize = 1024
+          }
+    mapM_ (\line -> makefileFor config `shouldContain` line)
+      [ "CFLAGS+=-DTERMINA__SYS_FILE__PATH_SIZE=128\n"
+      , "CFLAGS+=-DTERMINA__SYS_FILE__BUFFER_SIZE=1024\n"
+      ]
+
   it "names the files of the project relative to its folder in the debugging information" $
     mapM_ (\line -> makefileFor (defaultConfig "test" TestPlatform) { outputFolder = "output/tests/hk/posix-gcc" } `shouldContain` line)
       [ "TERMINA_PROJECT_DIR:=$(abspath $R/../../../..)\n"

@@ -197,14 +197,18 @@ genMakefile params loweredProject externs unitTest =
             "R", "TERMINA_OSAL_DIR", "TERMINA_PROJECT_DIR", "CC", "AS", "LD", "OBJCOPY", "NM", "OBJDUMP",
             "TERMINA_EXTERN_LIBC", "CFLAGS", "CPPFLAGS", "ASMFLAGS", "LDFLAGS", "SRCS", "DEPS"]
 
-        -- | The buffer sizes of sys_print and sys_read appear in the headers of
+        -- | The buffer sizes of sys_print, sys_read and sys_file appear in the headers of
         -- the OSAL API, so every module sees them. They belong to the project
         -- and go as flags, not in config.h, which belongs to the deployment.
         bufferSizeFlags = case
                 [MVariable MAppend "CFLAGS" [MFragment $ "-DTERMINA__SYS_PRINT__OUTPUT_BUFFER_SIZE=" ++ show (sysPrintOutputBufferSize params)]
                     | sysPrintOutputBufferSize params /= defaultSysPrintOutputBufferSize]
                 ++ [MVariable MAppend "CFLAGS" [MFragment $ "-DTERMINA__SYS_READ__INPUT_BUFFER_SIZE=" ++ show (sysReadInputBufferSize params)]
-                    | sysReadInputBufferSize params /= defaultSysReadInputBufferSize] of
+                    | sysReadInputBufferSize params /= defaultSysReadInputBufferSize]
+                ++ [MVariable MAppend "CFLAGS" [MFragment $ "-DTERMINA__SYS_FILE__PATH_SIZE=" ++ show (sysFilePathSize params)]
+                    | sysFilePathSize params /= defaultSysFilePathSize]
+                ++ [MVariable MAppend "CFLAGS" [MFragment $ "-DTERMINA__SYS_FILE__BUFFER_SIZE=" ++ show (sysFileBufferSize params)]
+                    | sysFileBufferSize params /= defaultSysFileBufferSize] of
             [] -> []
             flags -> [MakeBlock flags]
 

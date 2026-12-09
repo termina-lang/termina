@@ -20,6 +20,8 @@ module Configuration.Configuration (
     isTestBuild,
     defaultSysPrintOutputBufferSize,
     defaultSysReadInputBufferSize,
+    defaultSysFilePathSize,
+    defaultSysFileBufferSize,
     defaultMicrosecondsPerTick,
     defaultTestLogSize,
     appFolder,
@@ -112,6 +114,12 @@ defaultSysPrintOutputBufferSize, defaultSysReadInputBufferSize :: Integer
 defaultSysPrintOutputBufferSize = 256
 defaultSysReadInputBufferSize = 256
 
+-- | Size of the path, with its final '\0', and of the data of the operations
+-- of SysFile.
+defaultSysFilePathSize, defaultSysFileBufferSize :: Integer
+defaultSysFilePathSize = 256
+defaultSysFileBufferSize = 4096
+
 -- | Length of the tick of the system clock in microseconds. The runtime
 -- derives the ticks per second as 1000000 divided by it, so it has to divide
 -- 1000000 exactly.
@@ -159,6 +167,8 @@ data TerminaConfig =
     profile :: !ProjectProfile,
     sysPrintOutputBufferSize :: !Integer,
     sysReadInputBufferSize :: !Integer,
+    sysFilePathSize :: !Integer,
+    sysFileBufferSize :: !Integer,
     microsecondsPerTick :: !Integer,
     deploymentKind :: !DeploymentKind,
     -- | Bytes of the record area of a test, its test-log-size
@@ -207,6 +217,8 @@ defaultConfig projectName plt = TerminaConfig {
     profile = Release,
     sysPrintOutputBufferSize = defaultSysPrintOutputBufferSize,
     sysReadInputBufferSize = defaultSysReadInputBufferSize,
+    sysFilePathSize = defaultSysFilePathSize,
+    sysFileBufferSize = defaultSysFileBufferSize,
     microsecondsPerTick = defaultMicrosecondsPerTick,
     deploymentKind = ApplicationBuild,
     recordCapacity = defaultTestLogSize,
