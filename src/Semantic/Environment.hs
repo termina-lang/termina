@@ -115,7 +115,7 @@ stdlibGlobalEnv config =
     builtinType (Enum (internalBinderIdent "SysPrintBase") [internalVariant "Decimal" [], internalVariant "Hexadecimal" []] []),
     builtinType (Enum (internalBinderIdent "SysFileError") [internalVariant "NotFound" [], internalVariant "NotRegular" [],
       internalVariant "AccessDenied" [], internalVariant "InvalidPath" [], internalVariant "InvalidOffset" [],
-      internalVariant "InvalidSize" [], internalVariant "IOError" []] []),
+      internalVariant "InvalidNumOfBytes" [], internalVariant "IOError" []] []),
     builtinType (Enum (internalBinderIdent "MutexProtocol") [internalVariant "Ceiling" [TUInt32]] []),
     builtinType (Enum (internalBinderIdent "Exception") [
       -- | Error sending a message to a message queue
@@ -253,6 +253,7 @@ stdlibGlobalEnv config =
       InterfaceProcedure Mutable (internalBinderIdent "read_file") [
           path, builtinParameter "offset" TUSize,
           builtinParameter "data" (TReference Mutable (sizedArray TUInt8 fileBufSize)),
+          builtinParameter "num_of_bytes" TUSize,
           builtinParameter "read_bytes" (TReference Mutable TUSize), status]
         [] (buildExpAnn (undocumented Internal) TUnit),
       InterfaceProcedure Mutable (internalBinderIdent "create_file") [path, status] [] (buildExpAnn (undocumented Internal) TUnit),
