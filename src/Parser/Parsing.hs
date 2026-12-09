@@ -535,55 +535,19 @@ structInitializerParser = do
     StructInitializer assignments typeSpecifier . located current startpos <$> getPosition
     where
 
+      -- | A field of the initializer, with its operator and its value or port
       fieldAssignmentParser :: TerminaParser (FieldAssignment ParserAnn)
       fieldAssignmentParser = do
-        try fieldValueParser <|> try fieldAddressParser <|> try fieldAccessPortConnectionParser
-            <|> try fieldInboundPortConnectionParser <|> fieldOutboundPortConnectionParser
-
-      fieldValueParser :: TerminaParser (FieldAssignment ParserAnn)
-      fieldValueParser = do
         current <- getState
         startPos <- getPosition
         identifier <- identifierParser
-        _ <- reservedOp "="
-        expr <- expressionParser
-        FieldValueAssignment identifier expr . located current startPos <$> getPosition
-
-      fieldAddressParser :: TerminaParser (FieldAssignment ParserAnn)
-      fieldAddressParser = do
-        current <- getState
-        startPos <- getPosition
-        identifier <- identifierParser
-        _ <- reservedOp "@"
-        addr <- expressionParser
-        FieldAddressAssignment identifier addr . located current startPos <$> getPosition
-
-      fieldAccessPortConnectionParser :: TerminaParser (FieldAssignment ParserAnn)
-      fieldAccessPortConnectionParser = do
-        current <- getState
-        startPos <- getPosition
-        identifier <- identifierParser
-        _ <- reservedOp "<->"
-        port <- identifierParser
-        FieldPortConnection AccessPortConnection identifier port . located current startPos <$> getPosition
-
-      fieldInboundPortConnectionParser :: TerminaParser (FieldAssignment ParserAnn)
-      fieldInboundPortConnectionParser = do
-        current <- getState
-        startPos <- getPosition
-        identifier <- identifierParser
-        _ <- reservedOp "<-"
-        port <- identifierParser
-        FieldPortConnection InboundPortConnection identifier port . located current startPos <$> getPosition
-
-      fieldOutboundPortConnectionParser :: TerminaParser (FieldAssignment ParserAnn)
-      fieldOutboundPortConnectionParser = do
-        current <- getState
-        startPos <- getPosition
-        identifier <- identifierParser
-        _ <- reservedOp "->"
-        port <- identifierParser
-        FieldPortConnection OutboundPortConnection identifier port . located current startPos <$> getPosition
+        assignment <- choice
+          [ reservedOp "=" >> FieldValueAssignment identifier <$> expressionParser
+          , reservedOp "@" >> FieldAddressAssignment identifier <$> expressionParser
+          , reservedOp "<->" >> FieldPortConnection AccessPortConnection identifier <$> identifierParser
+          , reservedOp "<-" >> FieldPortConnection InboundPortConnection identifier <$> identifierParser
+          , reservedOp "->" >> FieldPortConnection OutboundPortConnection identifier <$> identifierParser ]
+        assignment . located current startPos <$> getPosition
 
 -- | Parser for an element modifier
 -- A modifier is of the form:

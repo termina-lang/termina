@@ -196,6 +196,16 @@ plainErrorAt src =
       _ -> Nothing
     Right _ -> Nothing
 
+-- | Initializers with a parse error in the value of a field, each with the
+-- position of the error.
+errorsInInitializers :: [(String, [String], (Int, Int))]
+errorsInInitializers =
+  [ ("a field of a resource", ["resource r : C = {", "    a = 1 +,", "    b = 0", "};"], (2, 12))
+  , ("a field of a struct inside a field", ["resource r : C = {", "    a = { x = 0, y 0 } : S,", "    b = 0", "};"], (2, 20))
+  , ("a struct filling an array", ["resource r : C = {", "    a = [{", "        x = 0,", "        y 0", "    } : S; 4],", "    b = 0", "};"], (4, 11))
+  , ("an unknown operator after a field", ["resource r : C = {", "    a : 0", "};"], (2, 7))
+  ]
+
 -- | One module per kind of documented element with a parse error inside it,
 -- with the position of the error.
 errorsInDocumented :: [(String, [String], (Int, Int))]
@@ -226,6 +236,8 @@ spec :: Spec
 spec = describe "Parser stage: error detail" $ do
   describe "PE-001 points at the error inside a documented element" $
     mapM_ (\(what, src, expected) -> it ("for " ++ what) $ plainErrorAt src `shouldBe` Just expected) errorsInDocumented
+  describe "PE-001 points at the error inside the value of a field" $
+    mapM_ (\(what, src, expected) -> it ("for " ++ what) $ plainErrorAt src `shouldBe` Just expected) errorsInInitializers
   describe "A documented element fails as it does without its comment" $
     mapM_ (\(what, src, _) -> it ("for " ++ what) $ plainErrorAt src `shouldBe` plainErrorAt (withoutDocs src)) errorsInDocumented
   describe "PE-011 and PE-012 point at the tag" $
