@@ -210,6 +210,8 @@ typeLibrary manifest plt deps = typeProject deps (makeInitialGlobalEnv (Just con
     config = (defaultConfig (T.unpack (projectName (manifestProject manifest))) plt) {
         sysPrintOutputBufferSize = manifestPrintBufSize manifest,
         sysReadInputBufferSize = manifestReadBufSize manifest,
+        sysFilePathSize = manifestFilePathSize manifest,
+        sysFileBufferSize = manifestFileBufSize manifest,
         deploymentKind = TestBuild (T.pack "library")
       }
 

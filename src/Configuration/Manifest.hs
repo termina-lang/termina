@@ -70,6 +70,8 @@ data Manifest = Manifest {
     manifestOverrides :: ![GitDependency],
     manifestPrintBufSize :: !Integer,
     manifestReadBufSize :: !Integer,
+    manifestFilePathSize :: !Integer,
+    manifestFileBufSize :: !Integer,
     manifestExtern :: !ExternConfig,
     manifestTests :: !(M.Map T.Text TestEntry),
     manifestCoverage :: !CoverageSettings
@@ -226,7 +228,8 @@ isSnakeCase [] = False
 manifestParser :: Value -> Parser Manifest
 manifestParser = withObject "manifest" $ \o -> do
     onlyFields ["project", "exports", "dependencies", "overrides",
-        "sys-print-output-buffer-size", "sys-read-input-buffer-size", "extern", "app", "tests", "coverage"] o
+        "sys-print-output-buffer-size", "sys-read-input-buffer-size", "sys-file-path-size",
+        "sys-file-buffer-size", "extern", "app", "tests", "coverage"] o
     project <- explicitParseField projectParser o "project"
     mExports <- o .:? "exports" :: Parser (Maybe Value)
     mApp <- o .:? "app" :: Parser (Maybe Value)
@@ -240,6 +243,8 @@ manifestParser = withObject "manifest" $ \o -> do
         <*> (explicitParseFieldMaybe (listOf gitDependencyParser) o "overrides" .!= [])
         <*> (explicitParseFieldMaybe positive o "sys-print-output-buffer-size" .!= defaultSysPrintOutputBufferSize)
         <*> (explicitParseFieldMaybe positive o "sys-read-input-buffer-size" .!= defaultSysReadInputBufferSize)
+        <*> (explicitParseFieldMaybe positive o "sys-file-path-size" .!= defaultSysFilePathSize)
+        <*> (explicitParseFieldMaybe positive o "sys-file-buffer-size" .!= defaultSysFileBufferSize)
         <*> (explicitParseFieldMaybe externParser o "extern" .!= emptyExternConfig)
         <*> (explicitParseFieldMaybe testsParser o "tests" .!= M.empty)
         <*> (explicitParseFieldMaybe coverageParser o "coverage" .!= CoverageSettings Nothing)
@@ -628,6 +633,8 @@ configFor manifest kind plt prf tick = TerminaConfig {
     profile = prf,
     sysPrintOutputBufferSize = manifestPrintBufSize manifest,
     sysReadInputBufferSize = manifestReadBufSize manifest,
+    sysFilePathSize = manifestFilePathSize manifest,
+    sysFileBufferSize = manifestFileBufSize manifest,
     microsecondsPerTick = fromMaybe defaultMicrosecondsPerTick tick,
     deploymentKind = kind,
     recordCapacity = defaultTestLogSize,
