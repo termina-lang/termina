@@ -193,6 +193,8 @@ elabExpr :: Decide -> LAST.Expression SemanticAnn -> ElaborationM (Expression Se
 elabExpr d e = case e of
   LAST.AccessObject obj -> AccessObject <$> object obj
   LAST.Literal c ann -> pure (Literal c ann)
+  LAST.ConstExprName ident _ ->
+    error ("Internal error: constexpr " ++ ident ++ " left by the constant folding")
   LAST.BinOp op left right ann -> do
     unchecked <- d (expressionChecks e)
     (if unchecked then UncheckedBinOp else CheckedBinOp) op

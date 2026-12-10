@@ -1263,14 +1263,14 @@ typeExpression ::
 typeExpression expectedType typeObj (AccessObject obj) = do
   case obj of 
     Name ident loc -> do
-      -- | This is the case of a single variable access.
-      -- | We need to check if the variable name refers to a constexpression or not
+      -- | A name on its own is either the name of a constexpr or an object.
+      -- The name of a constexpr keeps the type of its initializer.
       glb <- ST.gets global
       case M.lookup ident glb of
         Just (GlobalDeclaration (ConstExpr _ _ty expr _ _)) -> do
           exprType <- getExprType expr
           checkExpectedTy (getLocation loc) expectedType exprType
-          return expr
+          return $ SAST.ConstExprName ident (buildExpAnn loc exprType)
         _ -> typeObjExpression
     _ -> typeObjExpression
 

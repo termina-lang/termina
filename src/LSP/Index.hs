@@ -256,6 +256,8 @@ stmtRefs locals (SAST.RebootStmt _) = (locals, [])
 exprRefs :: Locals -> SAST.Expression SemanticAnn -> [Entry]
 exprRefs locals (SAST.AccessObject obj) = objRefs locals obj
 exprRefs _ (SAST.Literal _ _) = []
+exprRefs _ (SAST.ConstExprName ident ann) =
+    Ref (getLocation ann) (TopLevel ident) : exprTypeOf ann
 exprRefs locals (SAST.BinOp _ lhs rhs _) = exprRefs locals lhs ++ exprRefs locals rhs
 exprRefs locals (SAST.ReferenceExpression _ obj _) = objRefs locals obj
 exprRefs locals (SAST.Casting e _ _) = exprRefs locals e
@@ -336,6 +338,13 @@ typeOf :: SemanticAnn -> [Entry]
 typeOf ann =
     case getObjectSAnns ann of
         Just (_, ty) -> [Ty (getLocation ann) (showText ty)]
+        Nothing -> []
+
+-- | The type the checker gave an expression that is not an object.
+exprTypeOf :: SemanticAnn -> [Entry]
+exprTypeOf ann =
+    case getResultingType (getSemanticAnn ann) of
+        Just ty -> [Ty (getLocation ann) (showText ty)]
         Nothing -> []
 
 -- | What the name at a position refers to, which is the use with the smallest

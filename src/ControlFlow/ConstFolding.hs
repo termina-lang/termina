@@ -89,6 +89,8 @@ evalConstExpression :: Expression SemanticAnn -> ConstFoldMonad (Lit SemanticAnn
 evalConstExpression (AccessObject obj) = do
   evalConstObject obj
 evalConstExpression (Literal c _) = return c
+evalConstExpression (ConstExprName ident ann) =
+  constExprValue ident ann >>= evalConstExpression
 evalConstExpression expr@(BinOp op lhs rhs ann) = do
   lhs' <- evalConstExpression lhs
   rhs' <- evalConstExpression rhs
@@ -384,6 +386,10 @@ foldExpression (AccessObject obj) = do
           return $ Literal value (buildExpAnn (sourceOf (getAnnotation obj')) ty)
         else return $ AccessObject obj'
     _ -> return $ AccessObject obj'
+-- | The name of a constexpr is replaced by its value.
+foldExpression (ConstExprName ident ann) = do
+  ann' <- foldAnnotation ann
+  constExprValue ident ann'
 -- | Two constant operands are folded into the constant they produce.
 foldExpression e@(BinOp op (Literal lConst@(I {}) _) (Literal rConst@(I {}) _) ann) = do
   ann' <- foldAnnotation ann
@@ -816,18 +822,15 @@ foldGlobal (Const identifier ty expr mods ann) = do
   ann' <- foldAnnotation ann
   ty' <- foldType glbLoc ty
   expr' <- foldConstInitializer ty' expr
-  -- | Record the constant in the environment so that later elements (and
-  -- later modules, since the environment is threaded across them) can resolve
-  -- references to it.
-  let scalar = withoutConst ty'
-      entry = case expr' of
-        Literal value _ ->
-          if intTy scalar || boolTy scalar
-            then ConstValue value
-            else ConstInitializer expr'
-        _ -> ConstInitializer expr'
-  ST.modify $ \st -> st { constEnv = M.insert identifier entry (constEnv st) }
+  recordConstant identifier ty' expr'
   return $ Const identifier ty' expr' mods ann'
+foldGlobal (ConstExpr identifier ty expr mods ann) = do
+  let glbLoc = getLocation ann
+  ann' <- foldAnnotation ann
+  ty' <- foldType glbLoc ty
+  expr' <- foldConstInitializer ty' expr
+  recordConstant identifier ty' expr'
+  return $ ConstExpr identifier ty' expr' mods ann'
 foldGlobal (Channel ident ty mInitExpr mods ann) = do
   let glbLoc = getLocation ann
   ann' <- foldAnnotation ann
@@ -866,6 +869,34 @@ foldGlobal (Emitter ident ty mInitExpr mods ann) = do
           _ -> throwError $ annotateError Internal EInvalidTimerPeriod
         _ -> throwError $ annotateError Internal EInvalidTimerPeriod
 foldGlobal g = return g -- This should not happen
+
+-- | Records the folded initializer of a const or a constexpr in the
+-- environment, so that later elements, and later modules, since the
+-- environment is threaded across them, can resolve references to it.
+recordConstant :: Identifier -> TerminaType SemanticAnn -> Expression SemanticAnn -> ConstFoldMonad ()
+recordConstant identifier ty expr =
+  ST.modify $ \st -> st { constEnv = M.insert identifier entry (constEnv st) }
+
+  where
+
+    scalar = withoutConst ty
+    entry = case expr of
+      Literal value _ ->
+        if intTy scalar || boolTy scalar
+          then ConstValue value
+          else ConstInitializer expr
+      _ -> ConstInitializer expr
+
+-- | The value of a constexpr at one of its uses: a literal with the location
+-- of the use, or the folded initializer of an aggregate.
+constExprValue :: Identifier -> SemanticAnn -> ConstFoldMonad (Expression SemanticAnn)
+constExprValue ident ann = do
+  globalEnv <- ST.gets constEnv
+  case M.lookup ident globalEnv of
+    Just (ConstValue value) -> return $ Literal value ann
+    Just (ConstInitializer (Literal value _)) -> return $ Literal value ann
+    Just (ConstInitializer initializer) -> return initializer
+    Nothing -> throwError $ annotateError Internal (EUnknownIdentifier ident)
 
 -- | The initializer of a global constant, worked out down to each scalar it
 -- holds, since C only admits a constant expression as the initializer of an
@@ -941,6 +972,7 @@ foldConstComponent expr = do
 -- its folded initializer.
 substituteConstants :: Expression SemanticAnn -> ConstFoldMonad (Expression SemanticAnn)
 substituteConstants (AccessObject obj) = constInitializerOf obj
+substituteConstants (ConstExprName ident ann) = constExprValue ident ann
 substituteConstants expr = rewriteExpression (Rewriter substituteConstants return return) expr
 
 -- | Replaces the argument of a modifier by the value it folds to, so the

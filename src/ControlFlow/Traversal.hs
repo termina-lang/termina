@@ -93,6 +93,7 @@ rewriteExpression :: Applicative f => Rewriter f a -> Expression a -> f (Express
 rewriteExpression r expr = case expr of
   AccessObject obj -> AccessObject <$> onObject r obj
   Literal c ann -> Literal c <$> onAnnotation r ann
+  ConstExprName ident ann -> ConstExprName ident <$> onAnnotation r ann
   StringInitializer str ann -> StringInitializer str <$> onAnnotation r ann
   BinOp op left right ann ->
     (\ann' left' right' -> BinOp op left' right' ann')
