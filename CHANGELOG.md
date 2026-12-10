@@ -13,6 +13,23 @@ Patch versions on either side are interchangeable.
 
 ## [Unreleased]
 
+### Changed
+
+- The constant folding replaces each use of a `constexpr` by its value, so
+  an error found while folding it, such as an overflow, points at the use
+  instead of at the declaration. The initializer of a `constexpr` is folded
+  at its declaration, and one that overflows is rejected even if no code
+  uses it. A `constexpr` of a struct or array type whose initializer reads a
+  `const` gives its value in the C, `{ .b0 = 3U, .b1 = 4U }`, instead of a
+  read of the `const`.
+- SE-181 says that a field or an element of a `constexpr` cannot be read,
+  and that a `const` is the declaration that allows it.
+
+### Fixed
+
+- The editor finds the declaration of a `constexpr` from its uses, lists the
+  uses among its references, and shows their type on hover.
+
 ## [0.8.0] - 2026-11-27
 
 ### Added

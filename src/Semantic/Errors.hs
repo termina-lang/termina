@@ -933,7 +933,9 @@ instance Diagnosable Error where
              "A constant holds a number, a boolean or a character, or an array, a struct, an enumeration, an option, a status or a result built from them.")
     describe (EInvalidAccessToConstExpr ident) =
         diagnostic "SE-181" "invalid access to a constant expression"
-            ("Constant expression " <> emph (T.pack ident) <> " cannot be accessed in this context.\n")
+            ("Constant expression " <> emph (T.pack ident) <> " cannot be accessed in this context.\n" <>
+             "A constexpr is a value without storage: it cannot be referenced or assigned, and its fields and elements cannot be read. " <>
+             "To read them, declare " <> emph (T.pack ident) <> " as a const.")
     describe (EInvalidResultType ty) =
         diagnostic "SE-182" "invalid type for result"
             ("The type " <> emph (showText ty) <> " is not a valid type for a result.")
