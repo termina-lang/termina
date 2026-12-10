@@ -25,7 +25,7 @@ parsedCases = programCases classOf
 
     where
 
-        classOf (TSDefinedType cls []) = Just cls
+        classOf (TSDefinedType cls []) = Just (identName cls)
         classOf _ = Nothing
 
 -- | The numbered cases of a program after type checking, where the type of a

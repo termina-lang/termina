@@ -142,9 +142,27 @@ data Modifier' expr a = Modifier Identifier (Maybe (expr a))
 -- | Identifiers as `String`
 type Identifier = String
 
+-- | A name written in the source, with the annotation of the place it is
+-- written. Two of them are equal when their names are, wherever they are
+-- written.
+data Ident a = Ident {
+  identName :: Identifier
+  , identAnnotation :: a
+} deriving (Show, Functor, Foldable)
+
+instance Eq (Ident a) where
+  lhs == rhs = identName lhs == identName rhs
+
+instance Ord (Ident a) where
+  compare lhs rhs = compare (identName lhs) (identName rhs)
+
+instance Annotated Ident where
+  getAnnotation = identAnnotation
+  updateAnnotation ident a = ident { identAnnotation = a }
+
 data TypeParameter' expr a =
   -- | Identifier that might be a defined type or a constant
-  TypeParamIdentifier Identifier
+  TypeParamIdentifier (Ident a)
   | TypeParamTypeSpec (TypeSpecifier' expr a)
   | TypeParamSize (expr a)
   deriving (Show, Ord, Eq, Functor, Foldable)
@@ -153,7 +171,7 @@ data TypeSpecifier' expr a
   = TSUInt8 | TSUInt16 | TSUInt32 | TSUInt64
   | TSInt8 | TSInt16 | TSInt32 | TSInt64 | TSUSize
   | TSBool | TSChar | TSFloat32 | TSFloat64
-  | TSDefinedType Identifier [TypeParameter' expr a]
+  | TSDefinedType (Ident a) [TypeParameter' expr a]
   | TSArray (TypeSpecifier' expr a) (expr a)
   -- Non-primitive types
   | TSReference AccessKind (TypeSpecifier' expr a)
@@ -162,8 +180,8 @@ data TypeSpecifier' expr a
   | TSLocation (TypeSpecifier' expr a)
   -- | Port types
   | TSAccessPort (TypeSpecifier' expr a)
-  | TSSinkPort (TypeSpecifier' expr a) Identifier
-  | TSInPort (TypeSpecifier' expr a) Identifier
+  | TSSinkPort (TypeSpecifier' expr a) (Ident a)
+  | TSInPort (TypeSpecifier' expr a) (Ident a)
   | TSOutPort (TypeSpecifier' expr a)
   | TSUnit
   deriving (Show, Ord, Eq, Functor, Foldable)
@@ -495,8 +513,8 @@ instance Annotated (Global' ty expr) where
 data TypeDef' ty expr blk a
   = Struct Identifier [FieldDefinition' ty a]  [Modifier' expr a]
   | Enum Identifier [EnumVariant' ty a] [Modifier' expr a]
-  | Class ClassKind Identifier [ClassMember' ty blk a] [Identifier] [Modifier' expr a]
-  | Interface InterfaceKind Identifier [Identifier] [InterfaceMember' ty expr a] [Modifier' expr a]
+  | Class ClassKind Identifier [ClassMember' ty blk a] [Ident a] [Modifier' expr a]
+  | Interface InterfaceKind Identifier [Ident a] [InterfaceMember' ty expr a] [Modifier' expr a]
   deriving (Show, Functor, Foldable)
 
 instance ShowText (TypeDef' ty expr blk a) where

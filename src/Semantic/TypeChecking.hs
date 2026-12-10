@@ -75,7 +75,7 @@ typeElement (TypeDefinition tydef ann) = do
     -- The interfaces it provides and the ones they extend, from which its
     -- procedures inherit their comments
     Class ResourceClass _ _ provides _ ->
-      buildResourceClassAnn ann <$> collectProvidedInterfaces (getLocation ann) provides
+      buildResourceClassAnn ann <$> collectProvidedInterfaces (getLocation ann) (map identName provides)
     _ -> return (buildTypeAnn ann)
 
 -- | Add a typed element to the global environment, as its declaration.

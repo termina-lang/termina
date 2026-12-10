@@ -96,6 +96,14 @@ data ConnectionSeman a =
     (TerminaType a)
   deriving (Show, Functor)
 
+-- | What an identifier written in the source is: a reference to something
+-- declared.
+data IdentSeman
+  -- | A reference to a top-level element: a type, a function, a global or a
+  -- constant
+  = TopLevelRef
+  deriving Show
+
 -- | Semantic elements
 -- we have three different semantic elements:
 data SemanticElems a
@@ -114,6 +122,8 @@ data SemanticElems a
   | VTy
   -- | Function type
   | FnTy (FunctionSeman a)
+  -- | Identifiers written in the source
+  | ITy IdentSeman
   deriving Show
 
 -- | Semantic annotations: what the type checker knows of an element, and the
@@ -266,6 +276,15 @@ buildGlobalAnn src ty = SemanticAnn (GTy ty) src
 buildTypeAnn :: ParserAnn -> SemanticAnn
 buildTypeAnn = SemanticAnn (TTy SimpleTypeDef)
 
+-- | An identifier written in the source that refers to a top-level element.
+topLevelRefIdent :: Ident ParserAnn -> Ident SemanticAnn
+topLevelRefIdent (Ident ident src) = Ident ident (SemanticAnn (ITy TopLevelRef) src)
+
+-- | An identifier that refers to a top-level element, in an element that the
+-- transpiler builds by hand.
+internalTopLevelRefIdent :: Identifier -> Ident SemanticAnn
+internalTopLevelRefIdent ident = topLevelRefIdent (Ident ident (undocumented Internal))
+
 buildResourceClassAnn :: ParserAnn -> [GlobalDecl SemanticAnn] -> SemanticAnn
 buildResourceClassAnn ann ifaces = SemanticAnn (TTy (ResourceClassTypeDef ifaces)) ann
 
@@ -284,7 +303,7 @@ internalVariant ident params = EnumVariant ident params (buildEnumVariantAnn (un
 -- it names, that declares exactly its procedures, without comments.
 internalTypeDefinition :: TypeDef SemanticAnn -> AnnASTElement SemanticAnn
 internalTypeDefinition tydef@(Class ResourceClass _ members provides _) =
-  TypeDefinition tydef (buildResourceClassAnn (undocumented Internal) [ internalInterface iface | iface <- take 1 provides ])
+  TypeDefinition tydef (buildResourceClassAnn (undocumented Internal) [ internalInterface (identName iface) | iface <- take 1 provides ])
 
   where
 

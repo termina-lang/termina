@@ -365,8 +365,8 @@ collectExtendedInterfaces loc ident = do
         -- If the global type is an interface, we return the procedures.
         (TypeDefinition (Interface _ _ extends _ _) _) -> (do
           -- If the interface is well-typed, this should not fail:
-          extendedTree <- concat <$> traverse (collectExtendedInterfaces loc) extends
-          return $ extends ++ extendedTree);
+          extendedTree <- concat <$> traverse (collectExtendedInterfaces loc) (map identName extends)
+          return $ map identName extends ++ extendedTree);
         -- If the global type is not an interface, we throw an error.
         _ -> throwError $ annotateError loc (EGlobalNotInterface ident)
     }
@@ -394,7 +394,7 @@ collectProvidedInterfaces loc = fmap reverse . foldM visit []
           catchError (getGlobalTypeDef loc ident)
             -- If the interface does not exist, we throw an error.
             (\_ -> throwError $ annotateError loc (EInterfaceNotFound ident)) >>= \case {
-              iface@(TypeDefinition (Interface _ _ extends _ _) _) -> foldM visit (iface : acc) extends;
+              iface@(TypeDefinition (Interface _ _ extends _ _) _) -> foldM visit (iface : acc) (map identName extends);
               -- If the global type is not an interface, we throw an error.
               _ -> throwError $ annotateError loc (EGlobalNotInterface ident)
             }
@@ -575,7 +575,7 @@ typeMemberFunctionCall ann ak obj_ty ident args =
         getGlobalTypeDef (getLocation ann) dident >>=
           \case {
             TypeDefinition (Interface _ _identTy extends members _mods) _ -> (do
-              extendedProcedures <- concat <$> traverse (fmap M.elems . collectInterfaceProcedures (getLocation ann)) extends
+              extendedProcedures <- concat <$> traverse (fmap M.elems . collectInterfaceProcedures (getLocation ann)) (map identName extends)
               case findInterfaceProcedure ident (members ++ extendedProcedures) of
                 Nothing -> throwError $ annotateError (getLocation ann) (EUnknownProcedure ident)
                 Just (ak', ps, procAnn) -> do
@@ -819,7 +819,7 @@ typeSizeParam :: Location
   -> PAST.TypeSpecifier ParserAnn
   -> TypeParameter ParserAnn
   -> SemanticMonad (SAST.Expression SemanticAnn)
-typeSizeParam loc typeObj _ (TypeParamIdentifier ident) = typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Name ident (undocumented loc)))
+typeSizeParam loc typeObj _ (TypeParamIdentifier ident) = typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Name (identName ident) (undocumented loc)))
 typeSizeParam _loc typeObj _ (TypeParamSize s) = typeExpression (Just (TConstSubtype TUSize)) typeObj s
 typeSizeParam loc _ ts _ = throwError $ annotateError loc (EInvalidTypeSpecifier ts)
 
@@ -828,47 +828,47 @@ typeTypeSpecifier :: Location
   -> (Object ParserAnn -> SemanticMonad (SAST.Object SemanticAnn))
   -> PAST.TypeSpecifier ParserAnn 
   -> SemanticMonad (SAST.TerminaType SemanticAnn)
-typeTypeSpecifier loc typeObj ts@(TSDefinedType "Allocator" [typeParam]) = 
+typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "Allocator" _) [typeParam]) = 
   case typeParam of
     TypeParamIdentifier ident -> TAllocator <$> typeTypeSpecifier loc typeObj (TSDefinedType ident [])
     TypeParamTypeSpec ts' -> TAllocator <$> typeTypeSpecifier loc typeObj ts'
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
-typeTypeSpecifier loc typeObj ts@(TSDefinedType "AtomicAccess" [typeParam]) =
+typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "AtomicAccess" _) [typeParam]) =
   case typeParam of
     TypeParamIdentifier ident -> TAtomicAccess <$> typeTypeSpecifier loc typeObj (TSDefinedType ident [])
     TypeParamTypeSpec ts' -> TAtomicAccess <$> typeTypeSpecifier loc typeObj ts'
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
-typeTypeSpecifier loc typeObj ts@(TSDefinedType "AtomicArrayAccess" [typeParam, sizeParam]) = do
+typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "AtomicArrayAccess" _) [typeParam, sizeParam]) = do
   tyTypeParam <- case typeParam of
     TypeParamIdentifier ident -> typeTypeSpecifier loc typeObj (TSDefinedType ident [])
     TypeParamTypeSpec ts' -> typeTypeSpecifier loc typeObj ts'
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
   tySizeParam <- case sizeParam of
-    TypeParamIdentifier ident ->  typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Name ident (undocumented loc)))
+    TypeParamIdentifier ident ->  typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Name (identName ident) (undocumented loc)))
     TypeParamSize s -> typeExpression (Just (TConstSubtype TUSize)) typeObj s
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
   return $ TAtomicArrayAccess tyTypeParam tySizeParam
-typeTypeSpecifier loc typeObj ts@(TSDefinedType "Atomic" [typeParam]) = 
+typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "Atomic" _) [typeParam]) = 
   case typeParam of
     TypeParamIdentifier ident -> TAtomic <$> typeTypeSpecifier loc typeObj (TSDefinedType ident [])
     TypeParamTypeSpec ts' -> TAtomic <$> typeTypeSpecifier loc typeObj ts'
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
-typeTypeSpecifier loc typeObj ts@(TSDefinedType "AtomicArray" [typeParam, sizeParam]) = do
+typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "AtomicArray" _) [typeParam, sizeParam]) = do
   tyTypeParam <- case typeParam of
     TypeParamIdentifier ident -> typeTypeSpecifier loc typeObj (TSDefinedType ident [])
     TypeParamTypeSpec ts' -> typeTypeSpecifier loc typeObj ts'
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
   tySizeParam <- case sizeParam of
-    TypeParamIdentifier ident ->  typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Name ident (undocumented loc)))
+    TypeParamIdentifier ident ->  typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Name (identName ident) (undocumented loc)))
     TypeParamSize s -> typeExpression (Just (TConstSubtype TUSize)) typeObj s
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
   return $ TAtomicArray tyTypeParam tySizeParam
-typeTypeSpecifier loc typeObj ts@(TSDefinedType "Option" [typeParam]) = 
+typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "Option" _) [typeParam]) = 
   case typeParam of
     TypeParamIdentifier ident -> TOption <$> typeTypeSpecifier loc typeObj (TSDefinedType ident [])
     TypeParamTypeSpec ts' -> TOption <$> typeTypeSpecifier loc typeObj ts'
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
-typeTypeSpecifier loc typeObj ts@(TSDefinedType "Result" [typeParamOk, typeParamError]) = do
+typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "Result" _) [typeParamOk, typeParamError]) = do
   tyOk <- case typeParamOk of
     TypeParamIdentifier ident -> typeTypeSpecifier loc typeObj (TSDefinedType ident [])
     TypeParamTypeSpec ts' -> typeTypeSpecifier loc typeObj ts'
@@ -878,61 +878,61 @@ typeTypeSpecifier loc typeObj ts@(TSDefinedType "Result" [typeParamOk, typeParam
     TypeParamTypeSpec ts' -> typeTypeSpecifier loc typeObj ts'
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
   return $ TResult tyOk tyError  
-typeTypeSpecifier loc _ ts@(TSDefinedType "Result" _) =
+typeTypeSpecifier loc _ ts@(TSDefinedType (Ident "Result" _) _) =
   throwError $ annotateError loc (EInvalidResultTypeSpecifier ts)
-typeTypeSpecifier loc typeObj ts@(TSDefinedType "Status" [typeParam]) = 
+typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "Status" _) [typeParam]) = 
   case typeParam of
     TypeParamIdentifier ident -> TStatus <$> typeTypeSpecifier loc typeObj (TSDefinedType ident [])
     TypeParamTypeSpec ts' -> TStatus <$> typeTypeSpecifier loc typeObj ts'
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
-typeTypeSpecifier loc typeObj ts@(TSDefinedType "MsgQueue" [typeParam, sizeParam]) = do
+typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "MsgQueue" _) [typeParam, sizeParam]) = do
   tyTypeParam <- case typeParam of
     TypeParamIdentifier ident -> typeTypeSpecifier loc typeObj (TSDefinedType ident [])
     TypeParamTypeSpec ts' -> typeTypeSpecifier loc typeObj ts'
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
   tySizeParam <- case sizeParam of
-    TypeParamIdentifier ident ->  typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Name ident (undocumented loc)))
+    TypeParamIdentifier ident ->  typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Name (identName ident) (undocumented loc)))
     TypeParamSize s -> typeExpression (Just (TConstSubtype TUSize)) typeObj s
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
   return $ TMsgQueue tyTypeParam tySizeParam
-typeTypeSpecifier loc typeObj ts@(TSDefinedType "Pool" [typeParam, sizeParam]) = do
+typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "Pool" _) [typeParam, sizeParam]) = do
   tyTypeParam <- case typeParam of
     TypeParamIdentifier ident -> typeTypeSpecifier loc typeObj (TSDefinedType ident [])
     TypeParamTypeSpec ts' -> typeTypeSpecifier loc typeObj ts'
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
   tySizeParam <- case sizeParam of
-    TypeParamIdentifier ident ->  typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Name ident (undocumented loc)))
+    TypeParamIdentifier ident ->  typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Name (identName ident) (undocumented loc)))
     TypeParamSize s -> typeExpression (Just (TConstSubtype TUSize)) typeObj s
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
   return $ TPool tyTypeParam tySizeParam
-typeTypeSpecifier loc typeObj ts@(TSDefinedType "Deque" [typeParam, sizeParam]) = do
+typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "Deque" _) [typeParam, sizeParam]) = do
   tyTypeParam <- case typeParam of
     TypeParamIdentifier ident -> typeTypeSpecifier loc typeObj (TSDefinedType ident [])
     TypeParamTypeSpec ts' -> typeTypeSpecifier loc typeObj ts'
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
   tySizeParam <- case sizeParam of
-    TypeParamIdentifier ident ->  typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Name ident (undocumented loc)))
+    TypeParamIdentifier ident ->  typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Name (identName ident) (undocumented loc)))
     TypeParamSize s -> typeExpression (Just (TConstSubtype TUSize)) typeObj s
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
   return $ TDeque tyTypeParam tySizeParam
-typeTypeSpecifier loc typeObj ts@(TSDefinedType "DequeAccess" [typeParam]) =
+typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "DequeAccess" _) [typeParam]) =
   case typeParam of
     TypeParamIdentifier ident -> TDequeAccess <$> typeTypeSpecifier loc typeObj (TSDefinedType ident [])
     TypeParamTypeSpec ts' -> TDequeAccess <$> typeTypeSpecifier loc typeObj ts'
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
-typeTypeSpecifier loc typeObj ts@(TSDefinedType "TestEmitter" [typeParam]) =
+typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "TestEmitter" _) [typeParam]) =
   onlyInTest loc "TestEmitter" >>
   TTestEmitter <$> typeTypeParam loc typeObj ts typeParam
-typeTypeSpecifier loc typeObj ts@(TSDefinedType "TestEmitterAccess" [typeParam]) =
+typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "TestEmitterAccess" _) [typeParam]) =
   onlyInTest loc "TestEmitterAccess" >>
   TTestEmitterAccess <$> typeTypeParam loc typeObj ts typeParam
-typeTypeSpecifier loc typeObj ts@(TSDefinedType "TestChannelAccess" [typeParam]) =
+typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "TestChannelAccess" _) [typeParam]) =
   onlyInTest loc "TestChannelAccess" >>
   TTestChannelAccess <$> typeTypeParam loc typeObj ts typeParam
-typeTypeSpecifier loc typeObj ts@(TSDefinedType "TestChannel" [typeParam, sizeParam]) =
+typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "TestChannel" _) [typeParam, sizeParam]) =
   onlyInTest loc "TestChannel" >>
   TTestChannel <$> typeTypeParam loc typeObj ts typeParam <*> typeSizeParam loc typeObj ts sizeParam
-typeTypeSpecifier loc typeObj ts@(TSDefinedType "TestPool" [typeParam, sizeParam]) =
+typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "TestPool" _) [typeParam, sizeParam]) =
   onlyInTest loc "TestPool" >>
   TTestPool <$> typeTypeParam loc typeObj ts typeParam <*> typeSizeParam loc typeObj ts sizeParam
 typeTypeSpecifier loc typeObj (TSArray ts s) = do
@@ -940,7 +940,7 @@ typeTypeSpecifier loc typeObj (TSArray ts s) = do
   arraySize <- catchMismatch loc EArrayIndexNotUSize 
       (typeExpression (Just (TConstSubtype TUSize)) typeObj s)
   return $ TArray ty arraySize
-typeTypeSpecifier loc _typeObj (TSDefinedType ident []) = do
+typeTypeSpecifier loc _typeObj (TSDefinedType (Ident ident _) []) = do
   -- Check that the type was defined
   glbTypeDecl <- getGlobalTypeDef loc ident
   let loc' = getLocation (getAnnotation glbTypeDecl)
@@ -974,9 +974,9 @@ typeTypeSpecifier loc typeObj (TSLocation ts) =
 typeTypeSpecifier loc typeObj (TSAccessPort ty) =
   TAccessPort <$> typeTypeSpecifier loc typeObj ty
 typeTypeSpecifier loc typeObj (TSSinkPort ty action) =
-  TSinkPort <$> typeTypeSpecifier loc typeObj ty <*> pure action
+  TSinkPort <$> typeTypeSpecifier loc typeObj ty <*> pure (identName action)
 typeTypeSpecifier loc typeObj (TSInPort ty action) = 
-  TInPort <$> typeTypeSpecifier loc typeObj ty <*> pure action
+  TInPort <$> typeTypeSpecifier loc typeObj ty <*> pure (identName action)
 typeTypeSpecifier loc typeObj (TSOutPort ty) = 
   TOutPort <$> typeTypeSpecifier loc typeObj ty
 -- This is explicit just in case
@@ -1851,7 +1851,7 @@ typeFieldAssignment tyDef _ (FieldDefinition fid fty fann) (FieldPortConnection 
           \case {
             TypeDefinition (Interface _ _ extends members _) _ -> (do
               -- Collect the procedures of the interface
-              extendedMembers <- concat <$> traverse (fmap M.elems . collectInterfaceProcedures (getLocation pann)) extends
+              extendedMembers <- concat <$> traverse (fmap M.elems . collectInterfaceProcedures (getLocation pann)) (map identName extends)
               let procs = [ProcedureSeman procid params ms | (InterfaceProcedure _ak procid params ms _) <- members ++ extendedMembers]
               -- Check that the resource provides the interface
               (rts, provided) <- providedInterfaces gentry
@@ -1879,8 +1879,8 @@ typeFieldAssignment tyDef _ (FieldDefinition fid fty fann) (FieldPortConnection 
           getGlobalTypeDef (getLocation pann) clsId >>=
           \case {
               TypeDefinition (Class _ _ _ provides _) _ -> (do
-                extendedProvides <- concat <$> traverse (collectExtendedInterfaces (getLocation pann)) provides
-                return (rts, provides ++ extendedProvides));
+                extendedProvides <- concat <$> traverse (collectExtendedInterfaces (getLocation pann)) (map identName provides)
+                return (rts, map identName provides ++ extendedProvides));
               _ -> throwError $ annotateError Internal EExpectedInterfaceType
           }
         -- | A pool of a unit test provides TestPoolAccess

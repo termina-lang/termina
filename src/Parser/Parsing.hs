@@ -393,6 +393,14 @@ identifierParser = do
   startPos <- getPosition
   lexeme (Tok.identifier lexer) >>= checkUnderscores startPos
 
+-- | An identifier with the location of its characters.
+identParser :: TerminaParser (Ident ParserAnn)
+identParser = do
+  current <- getState
+  startPos <- getPosition
+  ident <- identifierParser
+  return $ Ident ident (located current startPos (incSourceColumn startPos (length ident)))
+
 -- | Checks that an identifier does not contain two consecutive underscores.
 checkUnderscores :: SourcePos -> Identifier -> TerminaParser Identifier
 checkUnderscores startPos ident = do
@@ -463,13 +471,13 @@ floatParser = try (flip TFloat FPScientific <$> scientific)
 
 typeParamParser :: TerminaParser (TypeParameter ParserAnn)
 typeParamParser = do
-  TypeParamIdentifier <$> identifierParser
+  TypeParamIdentifier <$> identParser
   <|> TypeParamTypeSpec <$> typeSpecifierParser
   <|> TypeParamSize <$> expressionTermParser
 
 definedTypeParser :: TerminaParser (TypeSpecifier ParserAnn)
 definedTypeParser = do
-  name <- identifierParser
+  name <- identParser
   typeParams <- option [] (angles (sepBy (wspcs *> typeParamParser <* wspcs) typeParamSeparator))
   return $ TSDefinedType name typeParams
 
@@ -594,7 +602,7 @@ sinkPortParser = do
   _ <- reserved "sink"
   ts <- typeSpecifierParser
   _ <- reserved "triggers"
-  TSSinkPort ts <$> identifierParser
+  TSSinkPort ts <$> identParser
 
 accessPortParser :: TerminaParser (TypeSpecifier ParserAnn)
 accessPortParser = reservedOp "access" >> TSAccessPort <$> typeSpecifierParser
@@ -607,7 +615,7 @@ inPortParser = do
   _ <- reserved "in"
   ts <- typeSpecifierParser
   _ <- reserved "triggers"
-  TSInPort ts <$> identifierParser
+  TSInPort ts <$> identParser
 
 -- Expression TerminaParser
 expressionParser' :: TerminaParser (Expression ParserAnn)
@@ -1539,7 +1547,7 @@ interfaceDefinitionParser = do
   startPos <- getPosition
   reserved "interface"
   identifier <- identifierParser
-  extends <- option [] (reserved "extends" >> sepBy identifierParser comma)
+  extends <- option [] (reserved "extends" >> sepBy identParser comma)
   procedures <- braces (many1 (documented interfaceProcedureParser))
   endPos <- getPosition
   _ <- semi
@@ -1553,7 +1561,7 @@ classDefinitionParser = do
   classKind <- classKindParser
   reserved "class"
   identifier <- identifierParser
-  provides <- option [] (reserved "provides" >> sepBy identifierParser comma)
+  provides <- option [] (reserved "provides" >> sepBy identParser comma)
   fields <-
     braces (many1 $ documented (classMethodParser
       <|> classViewerParser

@@ -235,6 +235,7 @@ foldAnnotation (SemanticAnn (TTy (ResourceClassTypeDef ifaces)) src) = do
       return $ TypeDefinition (Interface kind iface extends procs' mods) ann
     foldInterface decl = return decl
 foldAnnotation ann@(SemanticAnn VTy _) = return ann
+foldAnnotation ann@(SemanticAnn (ITy _) _) = return ann
 foldAnnotation (SemanticAnn (FnTy (FunctionSeman params rty mode)) src) = do
   rty' <- foldType (getLocation src) rty
   params' <- mapM (foldParam (getLocation src)) params

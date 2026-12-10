@@ -311,7 +311,7 @@ data Block a
 type TypeParameter = TypeParameter' Expression
 
 instance ShowText (TypeParameter a) where
-    showText (TypeParamIdentifier ident) = T.pack ident
+    showText (TypeParamIdentifier ident) = T.pack (identName ident)
     showText (TypeParamTypeSpec ts) = showText ts
     showText (TypeParamSize size) = showText size
 
@@ -335,12 +335,12 @@ instance ShowText (TypeSpecifier a) where
     showText (TSBoxSubtype ts) = "box " <> showText ts
     showText (TSLocation ts) = "loc " <> showText ts
     showText (TSAccessPort ts) = "access " <> showText ts
-    showText (TSSinkPort ts ident) = "sink " <> showText ts <> " triggers " <> T.pack ident
-    showText (TSInPort ts ident) = "in " <> showText ts <> " triggers " <> T.pack ident
+    showText (TSSinkPort ts ident) = "sink " <> showText ts <> " triggers " <> T.pack (identName ident)
+    showText (TSInPort ts ident) = "in " <> showText ts <> " triggers " <> T.pack (identName ident)
     showText (TSOutPort ts) = "out " <> showText ts
     showText (TSReference ak ts) = "&" <> showText ak <> showText ts
-    showText (TSDefinedType ident []) = T.pack ident
-    showText (TSDefinedType ident tsps) = T.pack ident <> "<" <> T.intercalate ", " (map showText tsps) <> ">"
+    showText (TSDefinedType ident []) = T.pack (identName ident)
+    showText (TSDefinedType ident tsps) = T.pack (identName ident) <> "<" <> T.intercalate ", " (map showText tsps) <> ">"
     showText TSUnit = "unit"
 
 type Parameter = Parameter' TypeSpecifier

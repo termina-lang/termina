@@ -116,7 +116,7 @@ typeTypeDefinition ann (Interface RegularInterface ident extends members mds_ts)
   -- Check that the interface is not empty
   when (null members) (throwError $ annotateError ann (EInterfaceEmpty ident))
   -- Check that there are no repeated extended interfaces
-  checkNoDuplicatedExtendedInterfaces extends
+  checkNoDuplicatedExtendedInterfaces (map identName extends)
   -- Check procedure names are unique
   checkUniqueNames ann
     EInterfaceNotUniqueProcedure
@@ -124,11 +124,11 @@ typeTypeDefinition ann (Interface RegularInterface ident extends members mds_ts)
   -- Check that every procedure is well-defined
   procedures <- mapM typeInterfaceProcedure members
   -- Check that the name of the procedures is not repeated in the extended interfaces
-  checkNoDuplicatedExtendedProcedures extends
+  checkNoDuplicatedExtendedProcedures (map identName extends)
   -- Type the modifiers
   mds_ty <- typeModifiers ann InterfaceDeclaration typeGlobalObject mds_ts
   -- If everything is fine, return the same definition.
-  return (Interface RegularInterface ident extends procedures mds_ty)
+  return (Interface RegularInterface ident (map topLevelRefIdent extends) procedures mds_ty)
 
   where
 
@@ -288,7 +288,7 @@ typeTypeDefinition ann (Class kind ident members provides mds_ts) =
         ClassField (FieldDefinition fid fty@(TAccessPort accessTy) fieldAnn)
           | testAccess accessTy -> throwError $ annotateError (getLocation fieldAnn) (ETestAccessOutsideTestClass (ident, ann) fid fty)
         _ -> return ()
-    checkClassKind ann ident kind (ty_fls, prcs, acts, mths, vws, cases) provides
+    checkClassKind ann ident kind (ty_fls, prcs, acts, mths, vws, cases) (map identName provides)
 
     -- Map from ClassNames to their definition (usefull after sorting by name and dep)
     let nameClassMap = M.fromList (map (\e -> (className e, e)) elements)
@@ -320,7 +320,7 @@ typeTypeDefinition ann (Class kind ident members provides mds_ts) =
                   -- Function |kClassMember| /erases/ body of methods.
                   -- When typing, we do not need them
                   (Data.List.map kClassMember (ty_fls ++ prevMembers))
-                  provides mds_ty in
+                  (map topLevelRefIdent provides) mds_ty in
         localScope $ do
           insertGlobalTy ann clsType
           -- Now analyze new member.
@@ -393,7 +393,7 @@ typeTypeDefinition ann (Class kind ident members provides mds_ts) =
     -- checked. The methods, procedures, viewers and actions are reverse-sorted
     -- to math the order of the topological sort (they are inserted in reverse
     -- order).
-    return (SAST.Class kind ident (ty_fls ++ reverse fnChecked) provides mds_ty)
+    return (SAST.Class kind ident (ty_fls ++ reverse fnChecked) (map topLevelRefIdent provides) mds_ty)
 
   where 
 

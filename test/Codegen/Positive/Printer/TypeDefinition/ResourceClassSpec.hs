@@ -24,7 +24,7 @@ classWithOneProcedureAndZeroFields = internalTypeDefinition (Class ResourceClass
       builtinParameter "param6" TInt32,
       builtinParameter "param7" TInt64
     ] (Block [ReturnStmt Nothing undefined] stmtSemAnn) internalProcedureAnn
-  ] ["Interface0"] [])
+  ] [internalTopLevelRefIdent "Interface0"] [])
 
 classWithTwoProceduresAndZeroFields :: AnnASTElement SemanticAnn
 classWithTwoProceduresAndZeroFields = internalTypeDefinition (Class ResourceClass "Class0" [
@@ -36,12 +36,12 @@ classWithTwoProceduresAndZeroFields = internalTypeDefinition (Class ResourceClas
       builtinParameter "param0" TUInt8,
       builtinParameter "param1" (TReference Mutable (TArray TUInt8 (buildConstExprTUSize 32)))
     ] (Block [ReturnStmt Nothing undefined] stmtSemAnn) internalProcedureAnn
-  ] ["Interface0"] [])
+  ] [internalTopLevelRefIdent "Interface0"] [])
 
 noHandlerClassWithoutOneProcedureAndZeroFields :: AnnASTElement SemanticAnn
 noHandlerClassWithoutOneProcedureAndZeroFields = internalTypeDefinition (Class ResourceClass "Class0" [
     ClassProcedure Mutable "procedure0" [] (Block [ReturnStmt Nothing undefined] stmtSemAnn) internalProcedureAnn
-  ] ["Interface0"] [])
+  ] [internalTopLevelRefIdent "Interface0"] [])
 
 classWithOneProcedureAndTwoFields :: AnnASTElement SemanticAnn
 classWithOneProcedureAndTwoFields = internalTypeDefinition
@@ -49,7 +49,7 @@ classWithOneProcedureAndTwoFields = internalTypeDefinition
     ClassField (internalField "field0" TUInt8),
     ClassField (internalField "field1" (TArray TUInt64 (buildConstExprTUSize 24))),
     ClassProcedure Mutable "procedure0" [] (Block [ReturnStmt Nothing undefined] stmtSemAnn) internalProcedureAnn
-  ] ["Interface0"] [])
+  ] [internalTopLevelRefIdent "Interface0"] [])
 
 noHandlerClassWithOneEmptyProcedure :: AnnASTElement SemanticAnn
 noHandlerClassWithOneEmptyProcedure = internalTypeDefinition
@@ -57,7 +57,7 @@ noHandlerClassWithOneEmptyProcedure = internalTypeDefinition
     ClassField (internalField "field0" TUInt8),
     ClassField (internalField "field1" (TArray TUInt64 (buildConstExprTUSize 24))),
     ClassProcedure Mutable "procedure0" [] (Block [ReturnStmt Nothing undefined] stmtSemAnn) internalProcedureAnn
-  ] ["Interface0"] [Modifier "no_handler" Nothing])
+  ] [internalTopLevelRefIdent "Interface0"] [Modifier "no_handler" Nothing])
 
 packedClass :: AnnASTElement SemanticAnn
 packedClass = internalTypeDefinition
@@ -69,7 +69,7 @@ packedClass = internalTypeDefinition
       builtinParameter "param0" TChar,
       builtinParameter "param1" (TReference Mutable (TArray TUInt8 (buildConstExprTUSize 16)))
     ] (Block [ReturnStmt Nothing undefined] stmtSemAnn) internalProcedureAnn
-  ] ["Interface0"] [Modifier "packed" Nothing])
+  ] [internalTopLevelRefIdent "Interface0"] [Modifier "packed" Nothing])
 
 classWithFixedLocationField :: AnnASTElement SemanticAnn
 classWithFixedLocationField = internalTypeDefinition
@@ -79,7 +79,7 @@ classWithFixedLocationField = internalTypeDefinition
     ClassField (internalField "field2" (TFixedLocation (TArray TUInt32 (buildConstExprTUSize 32)))),
     ClassField (internalField "field3" (TFixedLocation (TArray (TArray TUInt32 (buildConstExprTUSize 32)) (buildConstExprTUSize 8)))),
     ClassProcedure Mutable "procedure0" [] (Block [ReturnStmt Nothing undefined] stmtSemAnn) internalProcedureAnn
-  ] ["Interface0"] [])
+  ] [internalTopLevelRefIdent "Interface0"] [])
 
 classWithAccessPortField :: AnnASTElement SemanticAnn
 classWithAccessPortField = internalTypeDefinition
@@ -88,7 +88,7 @@ classWithAccessPortField = internalTypeDefinition
     ClassField (internalAccessPortField "field1" (TAccessPort (TInterface RegularInterface "Interface1"))
       (M.fromList [("test0", InterfaceProcedure Mutable "test0" [] [] (buildExpAnn (undocumented Internal) TUnit))])),
     ClassProcedure Mutable "procedure0" [] (Block [ReturnStmt Nothing undefined] stmtSemAnn) internalProcedureAnn
-  ] ["Interface0"] [])
+  ] [internalTopLevelRefIdent "Interface0"] [])
 
 spec :: Spec
 spec = do

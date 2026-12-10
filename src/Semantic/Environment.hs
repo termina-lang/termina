@@ -256,7 +256,7 @@ sysExceptGlobalEnv =
 
 systemEntryGlobalEnv :: [GlobalDecl SemanticAnn]
 systemEntryGlobalEnv =
-  [builtinType (Class ResourceClass "SystemEntry" [] ["SystemAPI"] []),
+  [builtinType (Class ResourceClass "SystemEntry" [] [internalTopLevelRefIdent "SystemAPI"] []),
     builtinResource "system_entry" "SystemEntry"
   ]
 
@@ -274,18 +274,18 @@ testGlobalEnv =
       ++ [ procedure "check_elapsed" [builtinParameter "t0" (TStruct "TimeVal"), builtinParameter "max" (TStruct "TimeVal")],
            procedure "fail" [],
            procedure "step" [builtinParameter "n" TUSize] ]) []),
-   builtinType (Class ResourceClass "TestChecksEntry" [] ["TestChecks"] []),
+   builtinType (Class ResourceClass "TestChecksEntry" [] [internalTopLevelRefIdent "TestChecks"] []),
    builtinResource "test_checks" "TestChecksEntry",
    -- | Only a test class reaches the clock
    builtinType (Interface TestInterface "TestClock" [] [
       procedure "advance" [builtinParameter "dt" (TStruct "TimeVal")]
    ] []),
-   builtinType (Class ResourceClass "TestClockEntry" [] ["TestClock"] []),
+   builtinType (Class ResourceClass "TestClockEntry" [] [internalTopLevelRefIdent "TestClock"] []),
    builtinResource "test_clock" "TestClockEntry",
    builtinType (Interface SystemInterface "TestScenario" [] [
       procedure "finish" []
    ] []),
-   builtinType (Class ResourceClass "TestScenarioEntry" [] ["TestScenario"] []),
+   builtinType (Class ResourceClass "TestScenarioEntry" [] [internalTopLevelRefIdent "TestScenario"] []),
    builtinResource "test_scenario" "TestScenarioEntry",
    -- | The interface that a TestPool provides to a case, beside the
    -- Allocator<T> through which the unit reaches it

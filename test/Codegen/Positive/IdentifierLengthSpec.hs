@@ -18,7 +18,7 @@ import Generator.CodeGen.Common (checkIdentifierLengths, generatedIdentifiers, i
 ann :: CAnns
 ann = internalAnn CGenericAnn
 
-longLocal :: Ident
+longLocal :: CIdent
 longLocal = "this_local_variable_name_is_deliberately_long"  -- 45 chars
 
 -- | A function whose body declares a parameter and two block-scope locals, one
