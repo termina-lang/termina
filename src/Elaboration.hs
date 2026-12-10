@@ -18,7 +18,7 @@ import Elaboration.AST
 import Elaboration.Obligations
 import Semantic.Types
 import Core.Utils (arrayOf)
-import Utils.Annotations (getAnnotation)
+import Utils.Annotations (getAnnotation, getLocation)
 
 import Control.Monad.Writer
 import qualified Data.Map.Strict as M
@@ -193,8 +193,8 @@ elabExpr :: Decide -> LAST.Expression SemanticAnn -> ElaborationM (Expression Se
 elabExpr d e = case e of
   LAST.AccessObject obj -> AccessObject <$> object obj
   LAST.Literal c ann -> pure (Literal c ann)
-  LAST.ConstExprName ident _ ->
-    error ("Internal error: constexpr " ++ ident ++ " left by the constant folding")
+  LAST.ConstExprName ident ann ->
+    error ("Internal error: constexpr " ++ ident ++ " left by the constant folding at " ++ show (getLocation ann))
   LAST.BinOp op left right ann -> do
     unchecked <- d (expressionChecks e)
     (if unchecked then UncheckedBinOp else CheckedBinOp) op

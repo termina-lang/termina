@@ -817,6 +817,12 @@ foldGlobal (Handler ident ty mInitExpr mods ann) = do
   ty' <- foldType glbLoc ty
   mInitExpr' <- mapM foldExpression mInitExpr
   return $ Handler ident ty' mInitExpr' mods ann'
+foldGlobal (Test ident ty mInitExpr mods ann) = do
+  let glbLoc = getLocation ann
+  ann' <- foldAnnotation ann
+  ty' <- foldType glbLoc ty
+  mInitExpr' <- mapM foldExpression mInitExpr
+  return $ Test ident ty' mInitExpr' mods ann'
 foldGlobal (Const identifier ty expr mods ann) = do
   let glbLoc = getLocation ann
   ann' <- foldAnnotation ann
@@ -868,7 +874,6 @@ foldGlobal (Emitter ident ty mInitExpr mods ann) = do
           I (TInteger value _) _ -> return value
           _ -> throwError $ annotateError Internal EInvalidTimerPeriod
         _ -> throwError $ annotateError Internal EInvalidTimerPeriod
-foldGlobal g = return g -- This should not happen
 
 -- | Records the folded initializer of a const or a constexpr in the
 -- environment, so that later elements, and later modules, since the
