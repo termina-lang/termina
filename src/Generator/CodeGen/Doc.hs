@@ -132,7 +132,7 @@ withProvides ifaces (Just doc) = do
 
 -- | A fact of an instance of the deployment as a line of the comment of its
 -- declaration.
-factInlines :: DocFact SemanticAnn -> [DocInline' Ident]
+factInlines :: DocFact SemanticAnn -> [DocInline' CIdent]
 factInlines fact = case fact of
     InstanceOf kind cls -> [text ("Instance of " ++ classKind kind ++ " class "), code cls, text "."]
     Priority p -> [text ("Priority " ++ integer p ++ ".")]
@@ -199,7 +199,7 @@ factInlines fact = case fact of
             [] -> Nothing
 
 -- | Inline elements separated by commas, each one made of several.
-commas :: [[DocInline' Ident]] -> [DocInline' Ident]
+commas :: [[DocInline' CIdent]] -> [DocInline' CIdent]
 commas = intercalate [textInline ", "]
 
 -- | A comment with the parameters that the generator adds, before the ones
@@ -214,24 +214,24 @@ eventParamDoc = CDocParam CParamIn eventParam
 
 -- | The parameter of the instance of a class on which a member function runs,
 -- given its name, its direction, the class and the text after the class.
-instanceParamDoc :: Ident -> CParamDirection -> Ident -> String -> CDocTag
+instanceParamDoc :: CIdent -> CParamDirection -> CIdent -> String -> CDocTag
 instanceParamDoc name dir cls after = CDocParam dir name
     [DPara [DText "Instance of ", DCode (T.pack cls), DText (T.pack after)]]
 
 -- | A brief written by the generator, for what has no element of Termina
 -- behind it.
-generatedDoc :: [DocInline' Ident] -> CDoc
+generatedDoc :: [DocInline' CIdent] -> CDoc
 generatedDoc brief = CDoc brief [] []
 
 -- | A piece of the text that the generator writes, and a name in it as code.
-textInline, codeInline :: String -> DocInline' Ident
+textInline, codeInline :: String -> DocInline' CIdent
 textInline = DText . T.pack
 codeInline = DCode . T.pack
 
 -- | A comment with the facts that the transpiler derives from the program,
 -- one per item, in a section of their own after the rest. An element without
 -- a comment gets one with the facts alone.
-withFacts :: [[DocInline' Ident]] -> Maybe CDoc -> Maybe CDoc
+withFacts :: [[DocInline' CIdent]] -> Maybe CDoc -> Maybe CDoc
 withFacts [] doc = doc
 withFacts facts doc = Just base { cdocTags = cdocTags base ++ [factsSection] }
 
@@ -295,5 +295,5 @@ cDoc params (DocModel summary body tags _) =
                 _ -> CParamIn
 
 -- | The C identifier of a name of Termina, not resolved yet.
-cName :: DocRef -> Ident
+cName :: DocRef -> CIdent
 cName (DocRef parts) = intercalate "__" (map T.unpack parts)

@@ -13,7 +13,7 @@ data CNameScope = CGlobalName | CLocalName
 -- | Name declared by the generated C, with its scope and its source location.
 data DeclaredName = DeclaredName
   {
-    declaredIdent :: Ident
+    declaredIdent :: CIdent
   , declaredScope :: CNameScope
   , declaredLocation :: Location
   }

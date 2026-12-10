@@ -91,19 +91,19 @@ type CGenerator = ExceptT CGeneratorError (ST.State CGeneratorEnv)
 -- against a single per-platform bound, which is conservative; a linkage-aware
 -- split (external vs internal) is left as a future refinement. Struct/union
 -- member names are not collected (a separate namespace, rarely long).
-generatedIdentifiers :: CFile -> [Ident]
+generatedIdentifiers :: CFile -> [CIdent]
 generatedIdentifiers file = concatMap itemIdents (fileItems file)
   where
     fileItems (CSourceFile _ its) = its
     fileItems (CHeaderFile _ its) = its
 
-    itemIdents :: CFileItem -> [Ident]
+    itemIdents :: CFileItem -> [CIdent]
     itemIdents (CFunctionDef _ (CFunction _ ident params body) _) =
         ident : paramIdents params ++ stmtIdents body
     itemIdents (CExtDecl ed _) = extDeclIdents ed
     itemIdents (CPPDirective d _) = ppIdents d
 
-    extDeclIdents :: CExternalDeclaration -> [Ident]
+    extDeclIdents :: CExternalDeclaration -> [CIdent]
     extDeclIdents (CEDVariable _ (CDecl _ mid _)) = maybeToList mid
     extDeclIdents (CEDMacroVariable _ (CDecl _ mid _)) = maybeToList mid
     extDeclIdents (CEDFunction _ _ _ ident params) = ident : paramIdents params
@@ -111,14 +111,14 @@ generatedIdentifiers file = concatMap itemIdents (fileItems file)
     extDeclIdents (CEDStructUnion mid _) = maybeToList mid
     extDeclIdents (CEDTypeDef ident _) = [ident]
 
-    ppIdents :: CPreprocessorDirective -> [Ident]
+    ppIdents :: CPreprocessorDirective -> [CIdent]
     ppIdents (CPPDefine ident _) = [ident]
     ppIdents _ = []
 
-    paramIdents :: [CDeclaration] -> [Ident]
+    paramIdents :: [CDeclaration] -> [CIdent]
     paramIdents = concatMap (\(CDecl _ mid _) -> maybeToList mid)
 
-    stmtIdents :: CStatement -> [Ident]
+    stmtIdents :: CStatement -> [CIdent]
     stmtIdents (CSCompound items _)         = concatMap blockItemIdents items
     stmtIdents (CSIfThenElse _ s1 ms2 _)    = stmtIdents s1 ++ maybe [] stmtIdents ms2
     stmtIdents (CSFor initPart _ _ body _)  = forInitIdents initPart ++ stmtIdents body
@@ -127,11 +127,11 @@ generatedIdentifiers file = concatMap itemIdents (fileItems file)
     stmtIdents (CSSwitch _ s _)             = stmtIdents s
     stmtIdents _                            = []
 
-    blockItemIdents :: CCompoundBlockItem -> [Ident]
+    blockItemIdents :: CCompoundBlockItem -> [CIdent]
     blockItemIdents (CBlockStmt s)              = stmtIdents s
     blockItemIdents (CBlockDecl (CDecl _ mid _) _) = maybeToList mid
 
-    forInitIdents :: Either (Maybe CExpression) CDeclaration -> [Ident]
+    forInitIdents :: Either (Maybe CExpression) CDeclaration -> [CIdent]
     forInitIdents (Right (CDecl _ mid _)) = maybeToList mid
     forInitIdents (Left _)                = []
 

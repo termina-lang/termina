@@ -34,10 +34,10 @@ import Utils.Annotations
 class TypeElement a b where
     (@:) :: a -> CType -> b
 
-instance TypeElement Ident CObject where
+instance TypeElement CIdent CObject where
     (@:) = CVar
 
-instance TypeElement Ident CExpression where
+instance TypeElement CIdent CExpression where
     (@:) ident cType =
         let cAnn = internalAnn CGenericAnn in
         CExprValOf (CVar ident cType) cType cAnn
@@ -96,20 +96,20 @@ instance TypeElement BinOp CExpression where
 
 -- | A designated initializer list { .f0 = e0, .f1 = e1, ... } of the given
 -- type.
-(@.:) :: [(Ident, CExpression)] -> CType -> CExpression
+(@.:) :: [(CIdent, CExpression)] -> CType -> CExpression
 (@.:) fields cType =
     let cAnn = internalAnn CGenericAnn in
     CExprDesignatedInitializer fields cType cAnn
 
 -- | A field of a designated initializer list, .f = e.
-(@.=) :: Ident -> CExpression -> (Ident, CExpression)
+(@.=) :: CIdent -> CExpression -> (CIdent, CExpression)
 (@.=) = (,)
 
 data ObjField =
-    ObjField CObject Ident
+    ObjField CObject CIdent
     deriving Show
 
-(@.) :: CObject -> Ident -> ObjField
+(@.) :: CObject -> CIdent -> ObjField
 (@.) = ObjField
 
 instance TypeElement ObjField CObject where
@@ -188,7 +188,7 @@ char = CTChar noqual
 size_t :: CType
 size_t = CTSizeT noqual
 
-typeDef :: Ident -> CType
+typeDef :: CIdent -> CType
 typeDef ident = CTTypeDef ident noqual
 
 _sizeOfType :: CType -> CExpression
@@ -207,7 +207,7 @@ class Pointer a where
 instance Pointer CType where
     ptr cType = CTPointer cType noqual
 
-instance Pointer Ident where
+instance Pointer CIdent where
     ptr ident = CTPointer (CTTypeDef ident noqual) noqual
 
 class ConstType a where
@@ -229,7 +229,7 @@ instance ConstType CType where
     _const (CTFloat sz qual) = CTFloat sz qual{qual_const = True}
     _const (CTTypeDef ident qual) = CTTypeDef ident qual{qual_const = True}
 
-instance ConstType Ident where
+instance ConstType CIdent where
     _const ident = CTTypeDef ident constqual
 
 uint8_t, uint16_t, uint32_t, uint64_t :: CType
@@ -465,13 +465,13 @@ instance ForDeclaration CDeclaration where
         ForLoop (Right decl) (Just expr2) (Just expr3) 
 
 data Declaration =
-    Declaration Ident CTerminaType
+    Declaration CIdent CTerminaType
     deriving Show
 
-var :: Ident -> CType -> Declaration
+var :: CIdent -> CType -> Declaration
 var ident cType = Declaration ident (CTypeSpec cType)
 
-field :: Ident -> CType -> CDeclaration
+field :: CIdent -> CType -> CDeclaration
 field ident cType = CDecl (CTypeSpec cType) (Just ident) Nothing
 
 instance Alignment Declaration CCompoundBlockItem where
@@ -489,15 +489,15 @@ instance Alignment CDeclaration CCompoundBlockItem where
     no_cr decl = CBlockDecl decl (internalAnn (CLocalDeclarationAnn False Nothing))
 
 data FunctionPrototype = 
-    FunctionPrototype Ident [Declaration]
-    | StaticFunctionPrototype Ident [Declaration]
+    FunctionPrototype CIdent [Declaration]
+    | StaticFunctionPrototype CIdent [Declaration]
     deriving Show
 
 data FunctionDeclaration = 
     FunctionDeclaration FunctionPrototype CType
     deriving Show
 
-function, static_function :: Ident -> [Declaration] -> FunctionPrototype
+function, static_function :: CIdent -> [Declaration] -> FunctionPrototype
 function = FunctionPrototype
 static_function = StaticFunctionPrototype
 
@@ -532,7 +532,7 @@ instance GlobalDecl CDeclaration where
 data Function = Function FunctionDeclaration CStatement
     deriving Show
 
-instance TypeElement Ident Declaration where
+instance TypeElement CIdent Declaration where
     (@:) ident cType = Declaration ident (CTypeSpec cType)
 
 
@@ -582,15 +582,15 @@ _include :: Bool -> FilePath -> CFileItem
 _include system filePath =
     CPPDirective (CPPInclude system filePath) (internalAnn (CPPDirectiveAnn False Nothing))
 
-_define :: Ident -> Maybe [String] -> CFileItem
+_define :: CIdent -> Maybe [String] -> CFileItem
 _define ident maybeValues =
     CPPDirective (CPPDefine ident maybeValues) (internalAnn (CPPDirectiveAnn False Nothing))
 
-_ifdef :: Ident -> CFileItem
+_ifdef :: CIdent -> CFileItem
 _ifdef ident =
     CPPDirective (CPPIfDef ident) (internalAnn (CPPDirectiveAnn False Nothing))
 
-_ifndef :: Ident -> CFileItem
+_ifndef :: CIdent -> CFileItem
 _ifndef ident =
     CPPDirective (CPPIfNDef ident) (internalAnn (CPPDirectiveAnn False Nothing))
 
@@ -598,13 +598,13 @@ _endif :: CFileItem
 _endif =
     CPPDirective CPPEndif (internalAnn (CPPDirectiveAnn False Nothing))
 
-struct :: Ident 
+struct :: CIdent 
     -> [CDeclaration]  -- member declarations
     -> [CAttribute] -> CFileItem
 struct ident flds = documentedStruct ident (map undocumentedMember flds)
 
 -- | A struct whose members carry their own documentation comments.
-documentedStruct :: Ident -> [CMember] -> [CAttribute] -> CFileItem
+documentedStruct :: CIdent -> [CMember] -> [CAttribute] -> CFileItem
 documentedStruct ident members attrs = CExtDecl (CEDStructUnion (Just ident) (CStruct CStructTag Nothing members attrs)) (internalAnn (CDeclarationAnn False Nothing))
 
 -- | A member of a struct or a union with a documentation comment.
@@ -616,9 +616,9 @@ undocumentedMember :: CDeclaration -> CMember
 undocumentedMember = documentedMember Nothing
 
 -- | An enumerator without a value and with a documentation comment.
-documentedEnumerator :: Maybe CDoc -> Ident -> CEnumerator
+documentedEnumerator :: Maybe CDoc -> CIdent -> CEnumerator
 documentedEnumerator doc ident = CEnumerator ident Nothing (internalAnn (CMemberAnn doc))
 
 -- | An enumerator without a value and without a documentation comment.
-undocumentedEnumerator :: Ident -> CEnumerator
+undocumentedEnumerator :: CIdent -> CEnumerator
 undocumentedEnumerator = documentedEnumerator Nothing

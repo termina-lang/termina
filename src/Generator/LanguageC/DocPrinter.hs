@@ -106,7 +106,7 @@ tagLines width tag = case tag of
 
 -- | Blocks after a prefix on their first line, with the lines below indented
 -- by its width.
-hanging :: Int -> Text -> [DocBlock' Ident] -> [Text]
+hanging :: Int -> Text -> [DocBlock' CIdent] -> [Text]
 hanging width prefix bs =
     case concatMap (blockLines (max 20 (width - T.length prefix))) bs of
         first : rest -> (prefix <> first) : map (\l -> if T.null l then l else indentation <> l) rest
@@ -117,7 +117,7 @@ hanging width prefix bs =
         indentation = T.replicate (T.length prefix) " "
 
 -- | The lines of a block of Markdown.
-blockLines :: Int -> DocBlock' Ident -> [Text]
+blockLines :: Int -> DocBlock' CIdent -> [Text]
 blockLines width block = case block of
     DPara is -> wrapText width (inlineText is)
     DHeading _ is -> hanging width "@par " [DPara is]
@@ -139,7 +139,7 @@ blockLines width block = case block of
 
 -- | The text of inline elements in Markdown for Doxygen. The spaces where a
 -- line cannot be broken are 'unbreakable'.
-inlineText :: [DocInline' Ident] -> Text
+inlineText :: [DocInline' CIdent] -> Text
 inlineText = T.concat . map one
 
     where

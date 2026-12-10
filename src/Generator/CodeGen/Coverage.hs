@@ -32,15 +32,15 @@ import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 
 -- | The array of the flags of the statements of a module.
-statementsArrayName :: QualifiedName -> Ident
+statementsArrayName :: QualifiedName -> CIdent
 statementsArrayName mName = "termina__cov_stmt__" ++ intercalate "__" (splitDirectories mName)
 
 -- | The array of the witnesses of a module, a row of two flags each.
-witnessesArrayName :: QualifiedName -> Ident
+witnessesArrayName :: QualifiedName -> CIdent
 witnessesArrayName mName = "termina__cov_cond__" ++ intercalate "__" (splitDirectories mName)
 
 -- | The name of the function that sets the flag of the value of a witness.
-witnessName :: Ident
+witnessName :: CIdent
 witnessName = "termina__cov__w"
 
 flagType :: CType
@@ -121,7 +121,7 @@ coverageItems = do
 
     where
 
-        placementMacro :: Ident
+        placementMacro :: CIdent
         placementMacro = "TERMINA__COVERAGE__PLACEMENT"
 
 -- | The map of a module, given the version of termina, its source and the

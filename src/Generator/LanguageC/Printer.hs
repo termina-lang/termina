@@ -393,7 +393,7 @@ indentTab = indent 4
 pprintCParameter :: CParameter -> CPrinter
 pprintCParameter (CParameter ident ty) = pprintCTypeDecl ident ty
 
-pprintCTypeDecl :: Ident -> CType -> CPrinter
+pprintCTypeDecl :: CIdent -> CType -> CPrinter
 pprintCTypeDecl ident ty =
     case ty of
         CTArray {} -> do

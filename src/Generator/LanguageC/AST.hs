@@ -8,7 +8,7 @@ import qualified Data.Text as T
 import Utils.Annotations
 import Doc.Model (DocInline', DocBlock')
 
-type Ident = String
+type CIdent = String
 
 -- | The comment of a statement inside a body, printed as an ordinary block
 -- comment: its lines as the author wrote them.
@@ -18,24 +18,24 @@ newtype CComment = CComment [T.Text]
 -- | The documentation comment of a C declaration, printed as a Doxygen block:
 -- its brief, its body and its tags. Its links name C identifiers.
 data CDoc = CDoc
-  { cdocBrief :: [DocInline' Ident]
-  , cdocBody :: [DocBlock' Ident]
+  { cdocBrief :: [DocInline' CIdent]
+  , cdocBody :: [DocBlock' CIdent]
   , cdocTags :: [CDocTag]
   } deriving Show
 
 -- | A tag of a Doxygen comment and its text.
 data CDocTag
-  = CDocParam CParamDirection Ident [DocBlock' Ident]
-  | CDocReturn [DocBlock' Ident]
-  | CDocPre [DocBlock' Ident]
-  | CDocPost [DocBlock' Ident]
-  | CDocInvariant [DocBlock' Ident]
-  | CDocNote [DocBlock' Ident]
-  | CDocWarning [DocBlock' Ident]
-  | CDocSee [DocBlock' Ident]
-  | CDocDeprecated [DocBlock' Ident]
-  | CDocSince [DocBlock' Ident]
-  | CDocSection T.Text [DocBlock' Ident] -- ^ A section with a title, printed @\@par@
+  = CDocParam CParamDirection CIdent [DocBlock' CIdent]
+  | CDocReturn [DocBlock' CIdent]
+  | CDocPre [DocBlock' CIdent]
+  | CDocPost [DocBlock' CIdent]
+  | CDocInvariant [DocBlock' CIdent]
+  | CDocNote [DocBlock' CIdent]
+  | CDocWarning [DocBlock' CIdent]
+  | CDocSee [DocBlock' CIdent]
+  | CDocDeprecated [DocBlock' CIdent]
+  | CDocSince [DocBlock' CIdent]
+  | CDocSection T.Text [DocBlock' CIdent] -- ^ A section with a title, printed @\@par@
   | CDocFile -- ^ The comment of a file, without which Doxygen lists none of its members
   | CDocInGroup String -- ^ The Doxygen group of the file, printed @\@ingroup@ after its @\@file@
   deriving Show
@@ -50,9 +50,9 @@ data CFile' a
 
 data CPreprocessorDirective
     = CPPInclude Bool FilePath
-    | CPPDefine Ident (Maybe [String])
-    | CPPIfDef Ident
-    | CPPIfNDef Ident
+    | CPPDefine CIdent (Maybe [String])
+    | CPPIfDef CIdent
+    | CPPIfNDef CIdent
     | CPPEndif
 
 data CFileItem' a
@@ -73,13 +73,13 @@ definesNothing file = all isInclude items
         isInclude (CPPDirective (CPPInclude _ _) _) = True
         isInclude _ = False
 
-data CAttribute' a = CAttr Ident [CExpression' a]
+data CAttribute' a = CAttr CIdent [CExpression' a]
     deriving Show
 
 data CStructureUnion' a
   = CStruct
     CStructTag
-    (Maybe Ident)      -- struct/union name (optional)
+    (Maybe CIdent)      -- struct/union name (optional)
     [CMember' a]       -- member declarations
     [CAttribute' a]    -- __attribute__s
     deriving Show
@@ -99,14 +99,14 @@ instance Pretty CStructTag where
 
 data CEnum' a =
     CEnum
-    (Maybe Ident) -- ^ enum name (optional)
+    (Maybe CIdent) -- ^ enum name (optional)
     [CEnumerator' a] -- ^ enumerators, one per variant
     [CAttribute' a] -- ^ __attribute__s
     deriving Show
 
 -- | An enumerator of an enum, its value if it has one, and its annotation,
 -- which holds its documentation comment.
-data CEnumerator' a = CEnumerator Ident (Maybe (CExpression' a)) a
+data CEnumerator' a = CEnumerator CIdent (Maybe (CExpression' a)) a
     deriving Show
 
 data CTerminaType' a = 
@@ -119,20 +119,20 @@ data CTerminaType' a =
     deriving Show
 
 data CDeclaration' a =
-    CDecl (CTerminaType' a) (Maybe Ident) (Maybe (CExpression' a))
+    CDecl (CTerminaType' a) (Maybe CIdent) (Maybe (CExpression' a))
     deriving Show
 
 data CExternalDeclaration' a
     = CEDVariable (Maybe CStorageSpecifier) (CDeclaration' a)
     -- | A variable preceded by a macro of the OSAL
-    | CEDMacroVariable Ident (CDeclaration' a)
-    | CEDFunction (Maybe CStorageSpecifier) [CFunctionSpecifier] CType Ident [CDeclaration' a]
-    | CEDEnum (Maybe Ident) (CEnum' a)
-    | CEDStructUnion (Maybe Ident) (CStructureUnion' a)
-    | CEDTypeDef Ident CType
+    | CEDMacroVariable CIdent (CDeclaration' a)
+    | CEDFunction (Maybe CStorageSpecifier) [CFunctionSpecifier] CType CIdent [CDeclaration' a]
+    | CEDEnum (Maybe CIdent) (CEnum' a)
+    | CEDStructUnion (Maybe CIdent) (CStructureUnion' a)
+    | CEDTypeDef CIdent CType
 
 data CFunction' a =
-    CFunction CType Ident [CDeclaration' a] (CStatement' a)
+    CFunction CType CIdent [CDeclaration' a] (CStatement' a)
 
 data CQualifier = CQualifier {
     qual_volatile :: Bool,
@@ -181,13 +181,13 @@ data CType =
     -- | TArray types
     | CTArray CType CExpression
     -- | Struct types
-    | CTStruct CStructTag Ident CQualifier
+    | CTStruct CStructTag CIdent CQualifier
     -- | Function type
     | CTFunction CType [CType]
     -- | Pointer to function
     | CTFunctionPointer CType [CParameter] CQualifier
     -- | Enumeration types
-    | CTEnum Ident CQualifier
+    | CTEnum CIdent CQualifier
     -- | size_t type 
     | CTSizeT CQualifier
     -- | _Bool type
@@ -195,12 +195,12 @@ data CType =
     -- | Floating-point types
     | CTFloat CFloatSize CQualifier
     -- | typedef name
-    | CTTypeDef Ident CQualifier
+    | CTTypeDef CIdent CQualifier
     deriving Show
 
 -- | A parameter of a function type that is declared, with the name that the
 -- prototype gives it.
-data CParameter = CParameter Ident CType
+data CParameter = CParameter CIdent CType
     deriving Show
 
 data CBinaryOp = 
@@ -308,8 +308,8 @@ data CConstant =
     deriving Show
 
 data CObject' a = 
-    CVar Ident CType
-    | CField (CObject' a) Ident CType
+    CVar CIdent CType
+    | CField (CObject' a) CIdent CType
     | CDeref (CObject' a) CType -- ^ pointer dereference (unary *)
     | CIndexOf (CObject' a) (CExpression' a) CType -- ^ array indexing
     | CObjCast (CObject' a) CType
@@ -330,9 +330,9 @@ data CExpression' a =
     | CExprAssign (CObject' a) (CExpression' a) CType a
     | CExprComma (CExpression' a) (CExpression' a) CType a -- ^ sequence expression r1, r2
     | CExprCall (CExpression' a) [CExpression' a] CType a
-    | CExprMember (CExpression' a) Ident CType a -- ^ member of a structure value that is not an object, f().m
+    | CExprMember (CExpression' a) CIdent CType a -- ^ member of a structure value that is not an object, f().m
     | CExprArrayInitializer [CExpression' a] CType a -- ^ array initializer list { e0, e1, ... }
-    | CExprDesignatedInitializer [(Ident, CExpression' a)] CType a -- ^ struct/union initializer { .f0 = e0, .f1 = e1 }
+    | CExprDesignatedInitializer [(CIdent, CExpression' a)] CType a -- ^ struct/union initializer { .f0 = e0, .f1 = e1 }
     | CExprCompoundLiteral (CExpression' a) CType a -- ^ compound literal (T){ ... }, the initializer being one of the two above
     deriving Show
 

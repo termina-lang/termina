@@ -115,7 +115,7 @@ termina__system_except_connection_t,
 termina__system_except_connection_t = typeDef "termina__system_except_connection_t"
 termina__system_except_action_t = typeDef "termina__system_except_action_t"
 
-timer_handler :: Ident -> Ident -> CExpression
+timer_handler :: CIdent -> CIdent -> CExpression
 timer_handler classId handler = (classId <::> handler) @:
     CTFunction void
         [
@@ -125,7 +125,7 @@ timer_handler classId handler = (classId <::> handler) @:
             _TimeVal
         ]
 
-system_init_handler :: Ident -> Ident -> CExpression
+system_init_handler :: CIdent -> CIdent -> CExpression
 system_init_handler classId handler = (classId <::> handler) @:
     CTFunction void
         [
