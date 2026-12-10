@@ -247,7 +247,7 @@ checkExpression expr = case expr of
   EnumVariantInitializer _ _ args _ -> mapM_ checkExpression args
   MonadicVariantInitializer mv _ -> checkMonadicVariant mv
   AccessObject obj -> mapM_ checkExpression (indexExpressions obj)
-  Constant _ _ -> return ()
+  Literal _ _ -> return ()
   StringInitializer _ _ -> return ()
   IsEnumVariantExpression value _ _ _ -> checkExpression value
   IsMonadicVariantExpression value _ _ -> checkExpression value

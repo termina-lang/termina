@@ -322,7 +322,7 @@ mustBeTy ty expression =
   where
     loc = getLocation (getAnnotation expression)
 
-getIntConst :: Const a -> SemanticMonad Integer
+getIntConst :: Lit a -> SemanticMonad Integer
 getIntConst (I (TInteger i _) _) = return i
 getIntConst _ = throwError $ annotateError Internal EExpectedIntConstant
 

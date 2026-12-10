@@ -658,15 +658,15 @@ instance Annotated (EnumVariant' ty) where
   getAnnotation = variantAnnotation
   updateAnnotation v a = v { variantAnnotation = a }
 
--- | Constant values:
+-- | Literal values:
 -- - Booleans
 -- - Integers
 -- - Characters
-data Const' ty a = B Bool | I TInteger (Maybe (ty a)) | F TFloat (Maybe (ty a)) | C Char | Null
+data Lit' ty a = B Bool | I TInteger (Maybe (ty a)) | F TFloat (Maybe (ty a)) | C Char | Null
   deriving (Show, Functor, Foldable)
 
 
-instance (ShowText (ty a)) => ShowText (Const' ty a) where
+instance (ShowText (ty a)) => ShowText (Lit' ty a) where
     showText (I i Nothing) = showText i
     showText (I i (Just ts)) = showText i <> " : " <> showText ts
     showText (F f Nothing) = showText f

@@ -8,8 +8,8 @@ import Semantic.Types
 import Semantic.AST
 
 castUInt32toUInt8, castUInt32toUInt16 :: Expression SemanticAnn
-castUInt32toUInt8 = Casting (Constant (I (TInteger 0xFFFF0000 HexRepr) (Just TUInt32)) uint32ExprSemAnn) TUInt8 uint8ExprSemAnn
-castUInt32toUInt16 = Casting (Constant (I (TInteger 0xFFFF0000 HexRepr) (Just TUInt32)) uint32ExprSemAnn) TUInt16 uint16ExprSemAnn
+castUInt32toUInt8 = Casting (Literal (I (TInteger 0xFFFF0000 HexRepr) (Just TUInt32)) uint32ExprSemAnn) TUInt8 uint8ExprSemAnn
+castUInt32toUInt16 = Casting (Literal (I (TInteger 0xFFFF0000 HexRepr) (Just TUInt32)) uint32ExprSemAnn) TUInt16 uint16ExprSemAnn
 
 var0 :: Expression SemanticAnn
 var0 = AccessObject (Variable "var0" (objSemAnn Mutable TUInt32))

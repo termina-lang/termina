@@ -15,8 +15,8 @@ unboxVar1 :: Expression SemanticAnn
 unboxVar1 = AccessObject (Unbox (Variable "var1" boxUInt16SemAnn) (objSemAnn Mutable TUInt16))
 
 constUInt8, constUInt16 :: Expression SemanticAnn
-constUInt8 = Constant (I (TInteger 0x08 HexRepr) (Just TUInt8)) (simpleTySemAnn (TConstSubtype TUInt8))
-constUInt16 = Constant (I (TInteger 1024 DecRepr) (Just TUInt16)) (simpleTySemAnn (TConstSubtype TUInt16))
+constUInt8 = Literal (I (TInteger 0x08 HexRepr) (Just TUInt8)) (simpleTySemAnn (TConstSubtype TUInt8))
+constUInt16 = Literal (I (TInteger 1024 DecRepr) (Just TUInt16)) (simpleTySemAnn (TConstSubtype TUInt16))
 
 var0LeftShiftConstant :: Expression SemanticAnn
 var0LeftShiftConstant = BinOp BitwiseLeftShift var0 constUInt8 uint16ExprSemAnn

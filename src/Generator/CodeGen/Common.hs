@@ -330,7 +330,7 @@ getObjType ann = throwError $ InternalError $ "invalid object annotation: " ++ s
 
 getExprType :: (MonadError CGeneratorError m) => Expression SemanticAnn -> m (TerminaType SemanticAnn)
 getExprType (AccessObject obj) = getObjType obj
-getExprType (Constant _ (SemanticAnn (ETy (SimpleType ts)) _)) = return ts
+getExprType (Literal _ (SemanticAnn (ETy (SimpleType ts)) _)) = return ts
 getExprType (MonadicVariantInitializer _ (SemanticAnn (ETy (SimpleType ts)) _)) = return ts
 getExprType (CheckedBinOp _ _ _ (SemanticAnn (ETy (SimpleType ts)) _)) = return ts
 getExprType (UncheckedBinOp _ _ _ (SemanticAnn (ETy (SimpleType ts)) _)) = return ts

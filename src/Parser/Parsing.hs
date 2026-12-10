@@ -1021,7 +1021,7 @@ externFunctionParser = do
   _ <- semi
   return $ ExternFunction name params typeSpec returnMode modifiers (located current startPos endPos)
 
-constLiteralParser :: TerminaParser (Const ParserAnn)
+constLiteralParser :: TerminaParser (Lit ParserAnn)
 constLiteralParser = try parseLitFloat <|> parseLitInteger <|> parseLitBool <|> parseLitChar <|> parseLitNull
   where
     parseLitFloat =
@@ -1043,7 +1043,7 @@ constantParser = do
   current <- getState
   startPos <- getPosition
   literal <- constLiteralParser
-  Constant literal . located current startPos <$> getPosition
+  Literal literal . located current startPos <$> getPosition
 
 integerParser :: TerminaParser TInteger
 integerParser = try hexParser <|> decParser

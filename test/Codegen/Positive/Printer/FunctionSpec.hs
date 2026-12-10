@@ -13,7 +13,7 @@ tmDescriptorTS = TStruct "TMDescriptor"
 
 constUInt32 :: Expression SemanticAnn
 -- | 1024 : u32
-constUInt32 = Constant (I (TInteger 1024 DecRepr) (Just TUInt32)) uint32ExprSemAnn
+constUInt32 = Literal (I (TInteger 1024 DecRepr) (Just TUInt32)) uint32ExprSemAnn
 
 arrayObjAnn :: SemanticAnn
 arrayObjAnn = arrayObjSemAnn Mutable TUInt32 (buildConstExprTUSize 10)
@@ -32,8 +32,8 @@ structAExprSemAnn = structExprSemAnn "StructA"
 tmDescriptorExprSemAnn = structExprSemAnn "TMDescriptor"
 
 uint32Const0, uint32Const0xFFFF0000 :: Expression SemanticAnn
-uint32Const0 = Constant (I (TInteger 0 DecRepr) (Just TUInt32)) uint32ExprSemAnn
-uint32Const0xFFFF0000 = Constant (I (TInteger 4294901760 DecRepr) (Just TUInt32)) uint32ExprSemAnn
+uint32Const0 = Literal (I (TInteger 0 DecRepr) (Just TUInt32)) uint32ExprSemAnn
+uint32Const0xFFFF0000 = Literal (I (TInteger 4294901760 DecRepr) (Just TUInt32)) uint32ExprSemAnn
 
 -- | Initialization expression:
 -- { field_a = 0 : u32, field_b = 0xFFFF0000 : u32 } : StructA

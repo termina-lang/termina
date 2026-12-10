@@ -255,7 +255,7 @@ stmtRefs locals (SAST.RebootStmt _) = (locals, [])
 
 exprRefs :: Locals -> SAST.Expression SemanticAnn -> [Entry]
 exprRefs locals (SAST.AccessObject obj) = objRefs locals obj
-exprRefs _ (SAST.Constant _ _) = []
+exprRefs _ (SAST.Literal _ _) = []
 exprRefs locals (SAST.BinOp _ lhs rhs _) = exprRefs locals lhs ++ exprRefs locals rhs
 exprRefs locals (SAST.ReferenceExpression _ obj _) = objRefs locals obj
 exprRefs locals (SAST.Casting e _ _) = exprRefs locals e

@@ -16,7 +16,7 @@ unboxVar1 = AccessObject (Unbox (Variable "var1" boxUInt16SemAnn) (objSemAnn Mut
 
 constUInt16 :: Expression SemanticAnn
 -- | 1024 : u16
-constUInt16 = Constant (I (TInteger 1024 DecRepr) (Just TUInt16)) uint16ExprSemAnn
+constUInt16 = Literal (I (TInteger 1024 DecRepr) (Just TUInt16)) uint16ExprSemAnn
 
 var0PlusConstant :: Expression SemanticAnn
 -- | var0 + 1024U : u16

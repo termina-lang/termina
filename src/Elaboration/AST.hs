@@ -33,7 +33,7 @@ data Object a
 
 data Expression a
   = AccessObject (Object a)
-  | Constant (Const' TerminaType a) a
+  | Literal (Lit' TerminaType a) a
   -- | A binary operation emitted with the check of its operator: the amount of
   -- a shift, the result of a signed operation or the divisor of an unsigned
   -- division or remainder.
@@ -70,7 +70,7 @@ elaboratedTree = Tree children node
 
     children e = case e of
       AccessObject obj -> [ChildObject obj]
-      Constant {} -> []
+      Literal {} -> []
       CheckedBinOp _ left right _ -> [ChildExpr left, ChildExpr right]
       UncheckedBinOp _ left right _ -> [ChildExpr left, ChildExpr right]
       ReferenceExpression ak obj _ -> [ChildReference ak obj]
@@ -126,7 +126,7 @@ instance Annotated Object where
 
 instance Annotated Expression where
   getAnnotation (AccessObject obj)                = getAnnotation obj
-  getAnnotation (Constant _ a)                    = a
+  getAnnotation (Literal _ a)                    = a
   getAnnotation (CheckedBinOp _ _ _ a)            = a
   getAnnotation (UncheckedBinOp _ _ _ a)          = a
   getAnnotation (ReferenceExpression _ _ a)       = a
@@ -147,7 +147,7 @@ instance Annotated Expression where
   getAnnotation (CheckedIndex _ _ a)              = a
 
   updateAnnotation (AccessObject obj) = AccessObject . updateAnnotation obj
-  updateAnnotation (Constant c _) = Constant c
+  updateAnnotation (Literal c _) = Literal c
   updateAnnotation (CheckedBinOp op e1 e2 _) = CheckedBinOp op e1 e2
   updateAnnotation (UncheckedBinOp op e1 e2 _) = UncheckedBinOp op e1 e2
   updateAnnotation (ReferenceExpression ak obj _) = ReferenceExpression ak obj
@@ -167,7 +167,7 @@ instance Annotated Expression where
   updateAnnotation (StringInitializer s _) = StringInitializer s
   updateAnnotation (CheckedIndex size index _) = CheckedIndex size index
 
-type Const = Const' TerminaType
+type Lit = Lit' TerminaType
 type Parameter = Parameter' TerminaType
 type Modifier = Modifier' Expression
 type FieldDefinition = FieldDefinition' TerminaType

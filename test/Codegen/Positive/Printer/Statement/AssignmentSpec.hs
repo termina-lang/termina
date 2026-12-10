@@ -62,8 +62,8 @@ tmDescriptorExprSemAnn = structExprSemAnn "TMDescriptor"
 messageExprSemAnn = structExprSemAnn "Message"
 
 uint32Const0, uint32Const0xFFFF0000 :: Expression SemanticAnn
-uint32Const0 = Constant (I (TInteger 0 DecRepr) (Just TUInt32)) uint32ExprSemAnn
-uint32Const0xFFFF0000 = Constant (I (TInteger 4294901760 DecRepr) (Just TUInt32)) uint32ExprSemAnn
+uint32Const0 = Literal (I (TInteger 0 DecRepr) (Just TUInt32)) uint32ExprSemAnn
+uint32Const0xFFFF0000 = Literal (I (TInteger 4294901760 DecRepr) (Just TUInt32)) uint32ExprSemAnn
 
 -- | Initialization expression:
 -- { field_a = 0 : u32, field_b = 0xFFFF0000 : u32 } : StructA
@@ -109,7 +109,7 @@ unboxVar0 = Unbox boxVar0 (objSemAnn Mutable TUInt32)
 
 unboxVar0AssignFoo1, unboxVar0AssignConst :: Statement SemanticAnn
 unboxVar0AssignFoo1 = AssignmentStmt unboxVar0 (AccessObject foo1) stmtSemAnn
-unboxVar0AssignConst = AssignmentStmt unboxVar0 (Constant (I (TInteger 1024 DecRepr) (Just TUInt32)) uint32ExprSemAnn) stmtSemAnn
+unboxVar0AssignConst = AssignmentStmt unboxVar0 (Literal (I (TInteger 1024 DecRepr) (Just TUInt32)) uint32ExprSemAnn) stmtSemAnn
 
 option0Assign, option1Assign :: Statement SemanticAnn
 option0Assign = AssignmentStmt option0 (MonadicVariantInitializer (Some (AccessObject boxVar0)) optionBoxUInt32ExprSemAnn) stmtSemAnn

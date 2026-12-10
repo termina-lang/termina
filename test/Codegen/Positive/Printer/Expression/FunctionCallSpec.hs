@@ -40,7 +40,7 @@ referenceArray0 :: Expression SemanticAnn
 referenceArray0 = ReferenceExpression Mutable array0 (refArraySemAnn TUInt32 (buildConstExprTUSize 10))
 
 uint16Const :: Expression SemanticAnn
-uint16Const = Constant (I (TInteger 1024 DecRepr) (Just TUInt16)) uint16ExprSemAnn
+uint16Const = Literal (I (TInteger 1024 DecRepr) (Just TUInt16)) uint16ExprSemAnn
 
 var0PlusConstant, var1PlusConstant :: Expression SemanticAnn
 var0PlusConstant = BinOp Addition (AccessObject var0) uint16Const uint16ExprSemAnn

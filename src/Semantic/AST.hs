@@ -49,7 +49,7 @@ instance ShowText (Object a) where
 data Expression
     a -- ^ Annotations
   = AccessObject (Object a)
-  | Constant (Const a) a -- ^ | 24 : i8|
+  | Literal (Lit a) a -- ^ | 24 : i8|
   | BinOp Op (Expression a) (Expression a) a
   | ReferenceExpression AccessKind (Object a) a
   | Casting (Expression a) (TerminaType a) a
@@ -90,7 +90,7 @@ data Expression
 
 instance ShowText (Expression a) where
     showText (AccessObject obj) = showText obj
-    showText (Constant c _) = showText c
+    showText (Literal c _) = showText c
     showText (BinOp op lhe rhe _) = showText lhe <> " " <> showText op <> " " <> showText rhe
     showText (ReferenceExpression ak obj _) = "&" <> showText ak <> " " <> showText obj
     showText (Casting e ty _) = "(" <> showText ty <> ") " <> showText e
@@ -127,7 +127,7 @@ semanticTree = Tree children node
 
     children e = case e of
       AccessObject obj -> [ChildObject obj]
-      Constant {} -> []
+      Literal {} -> []
       BinOp _ left right _ -> [ChildExpr left, ChildExpr right]
       ReferenceExpression ak obj _ -> [ChildReference ak obj]
       Casting inner _ _ -> [ChildExpr inner]
@@ -170,7 +170,7 @@ instance Annotated Object where
 
 instance Annotated Expression where
   getAnnotation (AccessObject obj)                = getAnnotation obj
-  getAnnotation (Constant _ a)                    = a
+  getAnnotation (Literal _ a)                    = a
   getAnnotation (BinOp _ _ _ a)                   = a
   getAnnotation (ReferenceExpression _ _ a)       = a
   getAnnotation (Casting _ _ a)                   = a
@@ -188,7 +188,7 @@ instance Annotated Expression where
   getAnnotation (StringInitializer _ a) = a
 
   updateAnnotation (AccessObject obj) = AccessObject . updateAnnotation obj
-  updateAnnotation (Constant c _) = Constant c
+  updateAnnotation (Literal c _) = Literal c
   updateAnnotation (BinOp op e1 e2 _) = BinOp op e1 e2
   updateAnnotation (ReferenceExpression ak obj _) = ReferenceExpression ak obj
   updateAnnotation (Casting e ty _) = Casting e ty
@@ -297,7 +297,7 @@ data Block a
 ----------------------------------------
 type TerminaType = TerminaType' Expression
 type Parameter = Parameter' TerminaType
-type Const = Const' TerminaType
+type Lit = Lit' TerminaType
 type Modifier = Modifier' Expression
 type FieldDefinition = FieldDefinition' TerminaType
 type EnumVariant = EnumVariant' TerminaType

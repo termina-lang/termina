@@ -31,7 +31,7 @@ mergePath newPath paths' = newPath : paths'
 
 -- | A loop bound, which the constant folding leaves as a literal.
 genConstExpression :: Expression STYPES.SemanticAnn -> ConstExpression GeneratorAnn
-genConstExpression (Constant (I tInt _) _) =
+genConstExpression (Literal (I tInt _) _) =
     ConstInt tInt Generated
 genConstExpression _ = error "Unsupported constant expression in ConstExpression generation"
 

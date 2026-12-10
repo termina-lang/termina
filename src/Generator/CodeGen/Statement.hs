@@ -146,7 +146,7 @@ genStringAssign loc before level cObj value = do
                             condExpr = cIteratorExpr @< cSize |>> loc
                             incrExpr = iterator @: size_t @= (cIteratorExpr @+ dec 1 @: size_t) @: size_t |>> loc
                         cObjArrayItemType <- getCArrayItemType cObjType
-                        let expr' = Constant (C '\0') (buildExpAnn (undocumented loc) TChar)
+                        let expr' = Literal (C '\0') (buildExpAnn (undocumented loc) TChar)
                         arrayInit <- genArrayAssign loc False (level' + 1) (cObj @$$ cIteratorExpr @: cObjArrayItemType) expr'
                         if before' then
                             return [pre_cr (_for_let initDecl condExpr incrExpr (block arrayInit)) |>> loc]
@@ -176,7 +176,7 @@ genStringAssign loc before level cObj value = do
                         condExpr = cIteratorExpr @< cArraySize |>> loc
                         incrExpr = iterator @: size_t @= (cIteratorExpr @+ dec 1 @: size_t) @: size_t |>> loc
                     cObjArrayItemType <- getCArrayItemType cObjType
-                    let expr' = Constant (C '\0') (buildExpAnn (undocumented loc) TChar)
+                    let expr' = Literal (C '\0') (buildExpAnn (undocumented loc) TChar)
                     arrayInit <- genArrayAssign loc False (level' + 1) (cObj @$$ cIteratorExpr @: cObjArrayItemType) expr'
                     if before' then
                         return [pre_cr (_for_let initDecl condExpr incrExpr (block arrayInit)) |>> loc]
@@ -666,7 +666,7 @@ genBasicBlock (SendMessage obj arg ann) = do
     -- Generate the C code for the object
     case arg of
         -- | If the argument is null, we must call the send method with a null pointer
-        (Constant Null _) -> do
+        (Literal Null _) -> do
             mCall <- genMsgQueueSendNULLExpr cObj cAnn
             return [pre_cr mCall |>> getLocation ann]
         -- | If the argument is an access object, we can use it directly

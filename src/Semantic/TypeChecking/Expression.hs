@@ -43,7 +43,7 @@ checkObjectNotMoved loc obj = do
     Nothing -> return obj
     Just movedLocation -> throwError $ annotateError loc (EObjectPreviouslyMoved movedLocation)
 
-checkConstant :: Location -> SAST.TerminaType SemanticAnn -> SAST.Const SemanticAnn -> SemanticMonad ()
+checkConstant :: Location -> SAST.TerminaType SemanticAnn -> SAST.Lit SemanticAnn -> SemanticMonad ()
 checkConstant loc expected_type (I ti (Just type_c)) =
   -- |type_c| is correct
   checkTerminaType loc type_c >>
@@ -786,8 +786,8 @@ typeModifier _loc typeObj (Modifier ident (Just expr)) = do
 
 typeConstant :: Location 
   -> (Object ParserAnn -> SemanticMonad (SAST.Object SemanticAnn))
-  -> Const ParserAnn
-  -> SemanticMonad (SAST.Const SemanticAnn)
+  -> Lit ParserAnn
+  -> SemanticMonad (SAST.Lit SemanticAnn)
 typeConstant _loc _typeObj (I tInt Nothing) = return $ SAST.I tInt Nothing
 typeConstant loc typeObj (I tInt (Just ts)) = do
   ty <- typeTypeSpecifier loc typeObj ts
@@ -1144,7 +1144,7 @@ typeAssignmentExpression expectedType typeObj (ArrayExprListInitializer exprs pa
           _ -> throwError err)) exprs
       -- We will check the size of the array when we are performing the const propagation.
       -- The size of the expression list initializer will be the number of its elements
-      let typed_init_size = SAST.Constant 
+      let typed_init_size = SAST.Literal 
             (SAST.I (TInteger (fromIntegral $ length typed_exprs) DecRepr) 
               (Just (TConstSubtype TUSize))) (buildExpAnn pann (TConstSubtype TUSize)) 
       return $ SAST.ArrayExprListInitializer typed_exprs (buildExpAnn pann (TArray ts typed_init_size))
@@ -1211,7 +1211,7 @@ typeAssignmentExpression expectedType _typeObj (StringInitializer value pann) = 
       -- We will check the size of the array when we are performing the const propagation.
       -- The size of the expression list initializer will be the number of its elements
       let typed_init_size = 
-            SAST.Constant (SAST.I (TInteger (fromIntegral $ length value) DecRepr) (Just (TConstSubtype TUSize)))
+            SAST.Literal (SAST.I (TInteger (fromIntegral $ length value) DecRepr) (Just (TConstSubtype TUSize)))
                 (buildExpAnn pann (TConstSubtype TUSize))
       return $ SAST.StringInitializer value (buildExpAnn pann (TArray TChar typed_init_size))
     ty -> throwError $ annotateError (getLocation pann) (EStringInitializerNotArrayOfChars ty)
@@ -1301,58 +1301,58 @@ typeExpression expectedType typeObj (AccessObject obj) = do
           return $ SAST.AccessObject (unBox typed_obj)
         (Nothing, _) ->
           return $ SAST.AccessObject typed_obj
--- | Constant literals with an expected type.
-typeExpression (Just (TConstSubtype expectedType)) typeObj (Constant c pann) = do
+-- | Literals with an expected type.
+typeExpression (Just (TConstSubtype expectedType)) typeObj (Literal c pann) = do
   typed_c <- typeConstant (getLocation pann) typeObj c
   -- | Call the function that checks that the constant is of the expected type.
   checkConstant (getLocation pann) expectedType typed_c
-  return $ SAST.Constant typed_c (buildExpAnn pann (TConstSubtype expectedType))
-typeExpression (Just expectedType) typeObj (Constant c pann) = do
+  return $ SAST.Literal typed_c (buildExpAnn pann (TConstSubtype expectedType))
+typeExpression (Just expectedType) typeObj (Literal c pann) = do
   typed_c <- typeConstant (getLocation pann) typeObj c
   -- | Call the function that checks that the constant is of the expected type.
   checkConstant (getLocation pann) expectedType typed_c
-  return $ SAST.Constant typed_c (buildExpAnn pann (TConstSubtype expectedType))
+  return $ SAST.Literal typed_c (buildExpAnn pann (TConstSubtype expectedType))
 -- | Integer literals without an expected type but with a known type.
-typeExpression Nothing typeObj (Constant c@(I _ (Just ts)) pann) = do
+typeExpression Nothing typeObj (Literal c@(I _ (Just ts)) pann) = do
   typed_c <- typeConstant (getLocation pann) typeObj c
   typedTS <- typeTypeSpecifier (getLocation pann) typeObj ts
   case typedTS of
     TConstSubtype ty -> do
       checkConstant (getLocation pann) ty typed_c
-      return $ SAST.Constant typed_c (buildExpAnn pann (TConstSubtype ty))
+      return $ SAST.Literal typed_c (buildExpAnn pann (TConstSubtype ty))
     ty -> do
       checkConstant (getLocation pann) ty typed_c
-      return $ SAST.Constant typed_c (buildExpAnn pann (TConstSubtype ty))
+      return $ SAST.Literal typed_c (buildExpAnn pann (TConstSubtype ty))
 -- | Integer literals without an expected type and without a known type.
 -- This is an error, since we cannot infer the type of the constant.
-typeExpression Nothing _ (Constant (I tInt Nothing) pann) = do
+typeExpression Nothing _ (Literal (I tInt Nothing) pann) = do
   throwError $ annotateError (getLocation pann) $ EConstantWithoutKnownType (SAST.I tInt Nothing)
 -- | Float literals without an expected type but with a known type.
-typeExpression Nothing typeObj (Constant c@(F _ (Just ts)) pann) = do
+typeExpression Nothing typeObj (Literal c@(F _ (Just ts)) pann) = do
   typed_c <- typeConstant (getLocation pann) typeObj c
   typedTS <- typeTypeSpecifier (getLocation pann) typeObj ts
   case typedTS of
     TConstSubtype ty -> do
       checkConstant (getLocation pann) ty typed_c
-      return $ SAST.Constant typed_c (buildExpAnn pann (TConstSubtype ty))
+      return $ SAST.Literal typed_c (buildExpAnn pann (TConstSubtype ty))
     ty -> do
       checkConstant (getLocation pann) ty typed_c
-      return $ SAST.Constant typed_c (buildExpAnn pann (TConstSubtype ty))
+      return $ SAST.Literal typed_c (buildExpAnn pann (TConstSubtype ty))
 -- | Float literals without an expected type and without a known type.
 -- This is an error, since we cannot infer the type of the constant.
-typeExpression Nothing _ (Constant (F tFloat Nothing) pann) = do
+typeExpression Nothing _ (Literal (F tFloat Nothing) pann) = do
   throwError $ annotateError (getLocation pann) $ EConstantWithoutKnownType (SAST.F tFloat Nothing)
 -- | Boolean literals without an expected type.
-typeExpression Nothing typeObj (Constant c@(B {}) pann) = do
+typeExpression Nothing typeObj (Literal c@(B {}) pann) = do
   typed_c <- typeConstant (getLocation pann) typeObj c
-  return $ SAST.Constant typed_c (buildExpAnn pann (TConstSubtype TBool))
+  return $ SAST.Literal typed_c (buildExpAnn pann (TConstSubtype TBool))
 -- | Character literals without an expected type.
-typeExpression Nothing typeObj (Constant c@(C {}) pann) = do
+typeExpression Nothing typeObj (Literal c@(C {}) pann) = do
   typed_c <- typeConstant (getLocation pann) typeObj c
-  return $ SAST.Constant typed_c (buildExpAnn pann (TConstSubtype TChar))
-typeExpression Nothing typeObj (Constant c@Null pann) = do
+  return $ SAST.Literal typed_c (buildExpAnn pann (TConstSubtype TChar))
+typeExpression Nothing typeObj (Literal c@Null pann) = do
   typed_c <- typeConstant (getLocation pann) typeObj c
-  return $ SAST.Constant typed_c (buildExpAnn pann TUnit)
+  return $ SAST.Literal typed_c (buildExpAnn pann TUnit)
 typeExpression expectedType typeObj (Casting e nts pann) = do
   nty <- typeTypeSpecifier (getLocation pann) typeObj nts
   -- | Casting Expressions.

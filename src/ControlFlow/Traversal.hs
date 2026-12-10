@@ -92,7 +92,7 @@ rewriteObject r obj = case obj of
 rewriteExpression :: Applicative f => Rewriter f a -> Expression a -> f (Expression a)
 rewriteExpression r expr = case expr of
   AccessObject obj -> AccessObject <$> onObject r obj
-  Constant c ann -> Constant c <$> onAnnotation r ann
+  Literal c ann -> Literal c <$> onAnnotation r ann
   StringInitializer str ann -> StringInitializer str <$> onAnnotation r ann
   BinOp op left right ann ->
     (\ann' left' right' -> BinOp op left' right' ann')

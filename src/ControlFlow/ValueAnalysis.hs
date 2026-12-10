@@ -79,7 +79,7 @@ valueLimit = 8
 -- name alone, since the type of the variable already fixes which enumeration
 -- the name belongs to.
 data Value =
-    Scalar (Const SemanticAnn)
+    Scalar (Lit SemanticAnn)
   | Variant Identifier
   deriving Show
 
@@ -289,7 +289,7 @@ type ValueAnalysisMonad = DataflowM ValueAnalysisPath ValueAnalysisGlobal ValueA
 -- | The one value a variable holds, when the path pins it to one. A set of
 -- several values and an interval answer nothing, which leaves the pass where
 -- it would be with the variable unknown.
-singleValue :: Known -> Maybe (Const SemanticAnn)
+singleValue :: Known -> Maybe (Lit SemanticAnn)
 singleValue entry = case varValues entry of
   Discrete values | [Scalar value] <- S.toList values -> Just value
   _ -> Nothing
@@ -310,7 +310,7 @@ evaluate ::
   -> M.Map Identifier ConstEntry
   -> ValueAnalysisPath
   -> Expression SemanticAnn
-  -> Maybe (Const SemanticAnn)
+  -> Maybe (Lit SemanticAnn)
 evaluate plt consts locals expr =
   case runConstFolding env (evalConstExpression expr) of
     Left _ -> Nothing
@@ -332,7 +332,7 @@ evaluate plt consts locals expr =
       M.fromList [ (ident, entry)
                  | (Cell ident [], entry) <- M.toList (known path) ]
 
-valueOf :: Expression SemanticAnn -> ValueAnalysisMonad (Maybe (Const SemanticAnn))
+valueOf :: Expression SemanticAnn -> ValueAnalysisMonad (Maybe (Lit SemanticAnn))
 valueOf expr = do
   global <- getGlobal
   locals <- getPath
@@ -359,7 +359,7 @@ setValue ::
   Cell
   -> Maybe (Integer, Integer)
   -> Origin
-  -> Maybe (Const SemanticAnn)
+  -> Maybe (Lit SemanticAnn)
   -> ValueAnalysisMonad ()
 setValue cell range origin mValue =
   setValues cell range origin
@@ -390,7 +390,7 @@ setValues cell range origin mValues = modifyPath $ \p -> ValueAnalysisPath $
 
 -- | The values the lattice follows, which are the booleans and the integers.
 -- Every other value leaves the variable unknown.
-scalar :: Const SemanticAnn -> Maybe Value
+scalar :: Lit SemanticAnn -> Maybe Value
 scalar value@(B _) = Just (Scalar value)
 scalar value@(I _ _) = Just (Scalar value)
 scalar _ = Nothing
@@ -911,7 +911,7 @@ seedIterator loopLoc ident ty initE endE = do
 
     value v = Scalar (I (TInteger v DecRepr) Nothing)
 
-integerOfConst :: Const SemanticAnn -> Maybe Integer
+integerOfConst :: Lit SemanticAnn -> Maybe Integer
 integerOfConst (I (TInteger value _) _) = Just value
 integerOfConst _ = Nothing
 
@@ -1224,7 +1224,7 @@ abstractValue ::
   ValueAnalysisGlobal
   -> ValueAnalysisPath
   -> Expression SemanticAnn
-  -> Maybe (Const SemanticAnn)
+  -> Maybe (Lit SemanticAnn)
 abstractValue global locals (BinOp op left right _) = do
   leftValues <- operandOf global locals left
   rightValues <- operandOf global locals right

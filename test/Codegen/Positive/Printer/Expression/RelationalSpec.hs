@@ -8,7 +8,7 @@ import Data.Text
 import Semantic.Types
 
 uint16Const1024 :: Expression SemanticAnn
-uint16Const1024 = Constant (I (TInteger 1024 DecRepr) (Just TUInt16)) uint16ExprSemAnn
+uint16Const1024 = Literal (I (TInteger 1024 DecRepr) (Just TUInt16)) uint16ExprSemAnn
 
 var0, var1 :: Object SemanticAnn
 var0 = Variable "var0" (objSemAnn Mutable TUInt16)
@@ -18,8 +18,8 @@ unboxVar1 :: Object SemanticAnn
 unboxVar1 = Unbox var1 (objSemAnn Mutable TUInt16)
 
 trueBool, falseBool :: Expression SemanticAnn
-trueBool = Constant (B True) boolExprSemAnn
-falseBool = Constant (B False) boolExprSemAnn
+trueBool = Literal (B True) boolExprSemAnn
+falseBool = Literal (B False) boolExprSemAnn
 
 var0EqConstant, constantEqVar0, var1EqConstant, 
   constantEqVar1, var0EqVar1 :: Expression SemanticAnn

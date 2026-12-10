@@ -39,8 +39,8 @@ getObjType (DereferenceMemberAccess {}) = throwError $ annotateError Internal EI
 -- function will throw an error.
 getExprType :: (MonadError ConstFoldError m) => Expression SemanticAnn -> m (TerminaType SemanticAnn)
 getExprType (AccessObject obj) = getObjType obj
-getExprType (Constant _ (SemanticAnn (ETy (SimpleType ts)) _)) = return ts
-getExprType (Constant {}) = throwError $ annotateError Internal EInvalidExprTypeAnnotation
+getExprType (Literal _ (SemanticAnn (ETy (SimpleType ts)) _)) = return ts
+getExprType (Literal {}) = throwError $ annotateError Internal EInvalidExprTypeAnnotation
 getExprType (MonadicVariantInitializer _ (SemanticAnn (ETy (SimpleType ts)) _)) = return ts
 getExprType (MonadicVariantInitializer {}) = throwError $ annotateError Internal EInvalidExprTypeAnnotation
 getExprType (BinOp _ _ _ (SemanticAnn (ETy (SimpleType ts)) _)) = return ts
@@ -119,9 +119,9 @@ intReprBinOp _ HexRepr = HexRepr
 intReprBinOp HexRepr _ = HexRepr
 
 evalBinOp :: (MonadError ConstFoldError m) => Platform -> Location
-  -> Op -> Const SemanticAnn
-  -> Const SemanticAnn
-  -> TerminaType SemanticAnn -> m (Const SemanticAnn)
+  -> Op -> Lit SemanticAnn
+  -> Lit SemanticAnn
+  -> TerminaType SemanticAnn -> m (Lit SemanticAnn)
 evalBinOp plt loc Multiplication (I (TInteger lhs lhsRepr) _) (I (TInteger rhs rhsRepr) _) ty =
   let result = lhs * rhs in
   if memberIntCons plt result ty then

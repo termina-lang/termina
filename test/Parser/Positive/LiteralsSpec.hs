@@ -11,9 +11,9 @@ import Parser.Types (ParserAnn)
 import Test.Hspec
 
 -- | The literal a constant fragment parses to (unwrapping the annotation).
-lit :: String -> Maybe (Const ParserAnn)
+lit :: String -> Maybe (Lit ParserAnn)
 lit s = case parseWith constantParser s of
-  Right (Constant c _) -> Just c
+  Right (Literal c _) -> Just c
   _ -> Nothing
 
 spec :: Spec

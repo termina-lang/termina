@@ -36,7 +36,7 @@ data Origin =
 -- know about.
 data Holds =
     -- | A single value, which is what a condition read outright gives.
-    OneValue (Const SemanticAnn)
+    OneValue (Lit SemanticAnn)
     -- | A handful of values, none of which the paths rule out. Never empty and
     -- never of one element, which is 'OneValue'.
   | OneOf [Integer]
@@ -74,7 +74,7 @@ data Failure =
 data Error =
     -- | Condition with the same value on every evaluation, with what the pass
     -- knows of each name it reads (VAE-001)
-    EInvariantCondition (Const SemanticAnn) [Reason]
+    EInvariantCondition (Lit SemanticAnn) [Reason]
     -- | Case of a match the object it discriminates on can never hold, with
     -- the name of the variant and what the pass knows of that object (VAE-002)
   | EUnreachableCase Identifier [Reason]
@@ -85,7 +85,7 @@ data Error =
   | EEmptyLoop Integer Integer
     -- | Comparison that is not a whole condition, with the same value on
     -- every evaluation and what the pass knows of each name it reads (VAE-005)
-  | EInvariantComparison (Const SemanticAnn) [Reason]
+  | EInvariantComparison (Lit SemanticAnn) [Reason]
   deriving Show
 
 type ValueAnalysisError = AnnotatedError Error Location

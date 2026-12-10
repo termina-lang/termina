@@ -210,8 +210,8 @@ stdlibGlobalEnv outBufSize inBufSize =
     -- | SysPrint interface
     builtinType (Interface SystemInterface "SysPrint" [] [
       -- | procedure clock_get_uptime (&mut self, current_time : &mut TimeVal)
-      InterfaceProcedure Mutable "print" [builtinParameter "str" (TReference Immutable (TArray TChar (Constant (I (TInteger outBufSize DecRepr) (Just (TConstSubtype TUSize))) (buildExpAnn (undocumented Internal) (TConstSubtype TUSize)))))] [] (buildExpAnn (undocumented Internal) TUnit),
-      InterfaceProcedure Mutable "println" [builtinParameter "str" (TReference Immutable (TArray TChar (Constant (I (TInteger outBufSize DecRepr) (Just (TConstSubtype TUSize))) (buildExpAnn (undocumented Internal) (TConstSubtype TUSize)))))] [] (buildExpAnn (undocumented Internal) TUnit),
+      InterfaceProcedure Mutable "print" [builtinParameter "str" (TReference Immutable (TArray TChar (Literal (I (TInteger outBufSize DecRepr) (Just (TConstSubtype TUSize))) (buildExpAnn (undocumented Internal) (TConstSubtype TUSize)))))] [] (buildExpAnn (undocumented Internal) TUnit),
+      InterfaceProcedure Mutable "println" [builtinParameter "str" (TReference Immutable (TArray TChar (Literal (I (TInteger outBufSize DecRepr) (Just (TConstSubtype TUSize))) (buildExpAnn (undocumented Internal) (TConstSubtype TUSize)))))] [] (buildExpAnn (undocumented Internal) TUnit),
       InterfaceProcedure Mutable "print_char" [builtinParameter "value" TChar] [] (buildExpAnn (undocumented Internal) TUnit),
       InterfaceProcedure Mutable "println_char" [builtinParameter "value" TChar] [] (buildExpAnn (undocumented Internal) TUnit),
       InterfaceProcedure Mutable "print_u8" [builtinParameter "value" TUInt8, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
@@ -239,7 +239,7 @@ stdlibGlobalEnv outBufSize inBufSize =
     ] []),
     builtinType (Interface SystemInterface "SysGetChar" [] [
       InterfaceProcedure Mutable "read" [ 
-          builtinParameter "str" (TReference Mutable (TArray TChar (Constant (I (TInteger inBufSize DecRepr) (Just (TConstSubtype TUSize))) (buildExpAnn (undocumented Internal) (TConstSubtype TUSize))))),
+          builtinParameter "str" (TReference Mutable (TArray TChar (Literal (I (TInteger inBufSize DecRepr) (Just (TConstSubtype TUSize))) (buildExpAnn (undocumented Internal) (TConstSubtype TUSize))))),
           builtinParameter "read_bytes" (TReference Mutable TUSize)] [] (buildExpAnn (undocumented Internal) TUnit)
     ] [])
   ]

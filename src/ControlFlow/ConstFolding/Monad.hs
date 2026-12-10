@@ -13,11 +13,11 @@ import qualified Control.Monad.State as ST
 -- which the initializer of another constant copies in place of a reference to
 -- it.
 data ConstEntry =
-  ConstValue (Const SemanticAnn)
+  ConstValue (Lit SemanticAnn)
   | ConstInitializer (Expression SemanticAnn)
 
 -- | The value of a name that holds one.
-constValueOf :: ConstEntry -> Maybe (Const SemanticAnn)
+constValueOf :: ConstEntry -> Maybe (Lit SemanticAnn)
 constValueOf (ConstValue value) = Just value
 constValueOf (ConstInitializer _) = Nothing
 

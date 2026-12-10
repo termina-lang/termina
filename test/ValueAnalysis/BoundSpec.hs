@@ -9,7 +9,7 @@
 module ValueAnalysis.BoundSpec (spec) where
 
 import ControlFlow.ValueAnalysis (Bound(..), Value(..), Values(..), boundOf, narrow)
-import Core.AST (Const'(..), IntRepr(..), Op(..), TInteger(..))
+import Core.AST (Lit'(..), IntRepr(..), Op(..), TInteger(..))
 
 import qualified Data.Set as S
 import Control.Monad (forM_)

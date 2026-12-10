@@ -24,9 +24,9 @@ pArray0 :: Object SemanticAnn
 pArray0 = Variable "p_array0" refArrayAnn
 
 usizeIndex3, usizeIndex4, usizeConst0x8 :: Expression SemanticAnn
-usizeIndex3 = Constant (I (TInteger 3 DecRepr) (Just TUSize)) (simpleTySemAnn (TConstSubtype TUSize))
-usizeIndex4 = Constant (I (TInteger 4 DecRepr) (Just TUSize)) (simpleTySemAnn (TConstSubtype TUSize))
-usizeConst0x8 = Constant (I (TInteger 8 DecRepr) (Just TUSize)) (simpleTySemAnn (TConstSubtype TUSize))
+usizeIndex3 = Literal (I (TInteger 3 DecRepr) (Just TUSize)) (simpleTySemAnn (TConstSubtype TUSize))
+usizeIndex4 = Literal (I (TInteger 4 DecRepr) (Just TUSize)) (simpleTySemAnn (TConstSubtype TUSize))
+usizeConst0x8 = Literal (I (TInteger 8 DecRepr) (Just TUSize)) (simpleTySemAnn (TConstSubtype TUSize))
 
 boxArray0 :: Object SemanticAnn
 boxArray0 = Variable "box_array0" boxArrayObjAnn

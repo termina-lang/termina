@@ -73,7 +73,7 @@ getSinkPortMessageQueues progArchitecture = return $ foldr (\glb acc ->
                 let tpClass = taskClasses progArchitecture M.! classId in
                 foldr (\portId acc' ->
                     let (ts, _) = sinkPorts tpClass M.! portId in
-                    OSALSinkPortMsgQueue identifier classId portId ts (Constant (I (TInteger 1 DecRepr) Nothing) (buildExpAnn (undocumented Internal) (TConstSubtype TUSize))) : acc'
+                    OSALSinkPortMsgQueue identifier classId portId ts (Literal (I (TInteger 1 DecRepr) Nothing) (buildExpAnn (undocumented Internal) (TConstSubtype TUSize))) : acc'
                 ) acc (M.keys sinkPConns)
     ) [] (tasks progArchitecture)
 
@@ -132,7 +132,7 @@ msgQueueElements (OSALTestChannelMsgQueue _ TUnit _) = return Nothing
 msgQueueElements (OSALTestChannelMsgQueue _ ty size) = Just . (size,) <$> genType noqual ty
 msgQueueElements (OSALTestEventMsgQueue _ size) = return $ Just (size, termina__event_t)
 msgQueueElements OSALTestHarnessMsgQueue =
-    return $ Just (Constant (I (TInteger 1 DecRepr) Nothing) (buildExpAnn (undocumented Internal) (TConstSubtype TUSize)), uint8_t)
+    return $ Just (Literal (I (TInteger 1 DecRepr) Nothing) (buildExpAnn (undocumented Internal) (TConstSubtype TUSize)), uint8_t)
 
 -- | The queue of the messages and the queue of the events of each TestChannel
 getTestChannelsMessageQueues :: TerminaProgArch SemanticAnn -> [OSALMsgQueue]

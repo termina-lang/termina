@@ -60,7 +60,7 @@ instance ShowText (Object a) where
 data Expression
     a -- ^ Annotations
   = AccessObject (Object a)
-  | Constant (Const a) a -- ^ | 24 : i8|
+  | Literal (Lit a) a -- ^ | 24 : i8|
   | BinOp Op (Expression a) (Expression a) a
   | ReferenceExpression AccessKind (Object a) a
   | Casting (Expression a) (TypeSpecifier a) a
@@ -100,7 +100,7 @@ data Expression
 
 instance ShowText (Expression a) where
     showText (AccessObject obj) = showText obj
-    showText (Constant c _) = showText c
+    showText (Literal c _) = showText c
     showText (BinOp op lhe rhe _) = showText lhe <> " " <> showText op <> " " <> showText rhe
     showText (ReferenceExpression ak obj _) = "&" <> showText ak <> " " <> showText obj
     showText (Casting e ty _) = "(" <> showText ty <> ") " <> showText e
@@ -146,7 +146,7 @@ instance Annotated Object where
 
 instance Annotated Expression where
   getAnnotation (AccessObject obj)                = getAnnotation obj
-  getAnnotation (Constant _ a)                    = a
+  getAnnotation (Literal _ a)                    = a
   getAnnotation (BinOp _ _ _ a)                   = a
   getAnnotation (ReferenceExpression _ _ a)       = a
   getAnnotation (Casting _ _ a)                   = a
@@ -163,7 +163,7 @@ instance Annotated Expression where
   getAnnotation (IsMonadicVariantExpression _ _ a) = a
 
   updateAnnotation (AccessObject obj)             = AccessObject . updateAnnotation obj
-  updateAnnotation (Constant c _)                 = Constant c
+  updateAnnotation (Literal c _)                 = Literal c
   updateAnnotation (BinOp op e1 e2 _)             = BinOp op e1 e2
   updateAnnotation (ReferenceExpression k obj _)  = ReferenceExpression k obj
   updateAnnotation (Casting e ty _)               = Casting e ty
@@ -344,7 +344,7 @@ instance ShowText (TypeSpecifier a) where
     showText TSUnit = "unit"
 
 type Parameter = Parameter' TypeSpecifier
-type Const = Const' TypeSpecifier
+type Lit = Lit' TypeSpecifier
 type Modifier = Modifier' Expression
 type FieldDefinition = FieldDefinition' TypeSpecifier
 type EnumVariant = EnumVariant' TypeSpecifier

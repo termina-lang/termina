@@ -45,7 +45,7 @@ constInitializerOf obj@(Variable ident ann) = do
   case M.lookup ident globalEnv of
     Just (ConstValue value) -> do
       ty <- getObjType obj
-      return $ Constant value (buildExpAnn (sourceOf ann) ty)
+      return $ Literal value (buildExpAnn (sourceOf ann) ty)
     Just (ConstInitializer initializer) -> return initializer
     Nothing -> throwError $ annotateError Internal (EUnknownIdentifier ident)
 constInitializerOf (MemberAccess obj field _) = do
@@ -78,17 +78,17 @@ constInitializerOf (ArrayIndexExpression obj index ann) = do
         throwError $ annotateError (getLocation ann) (EArrayIndexOutOfBounds size i)
 constInitializerOf _ = throwError $ annotateError Internal ENotConstant
 
-evalConstObject :: Object SemanticAnn -> ConstFoldMonad (Const SemanticAnn)
+evalConstObject :: Object SemanticAnn -> ConstFoldMonad (Lit SemanticAnn)
 evalConstObject obj = do
   initializer <- constInitializerOf obj
   case initializer of
-    Constant value _ -> return value
+    Literal value _ -> return value
     _ -> throwError $ annotateError Internal ENotConstant
 
-evalConstExpression :: Expression SemanticAnn -> ConstFoldMonad (Const SemanticAnn)
+evalConstExpression :: Expression SemanticAnn -> ConstFoldMonad (Lit SemanticAnn)
 evalConstExpression (AccessObject obj) = do
   evalConstObject obj
-evalConstExpression (Constant c _) = return c
+evalConstExpression (Literal c _) = return c
 evalConstExpression expr@(BinOp op lhs rhs ann) = do
   lhs' <- evalConstExpression lhs
   rhs' <- evalConstExpression rhs
@@ -135,17 +135,17 @@ foldType :: Location -> TerminaType SemanticAnn -> ConstFoldMonad (TerminaType S
 foldType loc (TArray ty arraySize)= do
   arraySizeValue <- evalConstExpression arraySize
   ty' <- foldType loc ty
-  return (TArray ty' (Constant arraySizeValue (buildExpAnn (undocumented loc) TUSize)))
+  return (TArray ty' (Literal arraySizeValue (buildExpAnn (undocumented loc) TUSize)))
 foldType loc (TAtomicArray ty arraySize) = do
   arraySizeValue <- evalConstExpression arraySize
-  return (TAtomicArray ty (Constant arraySizeValue (buildExpAnn (undocumented loc) TUSize)))
+  return (TAtomicArray ty (Literal arraySizeValue (buildExpAnn (undocumented loc) TUSize)))
 foldType loc (TDeque ty capacity) = do
   capacityValue <- evalConstExpression capacity
-  return (TDeque ty (Constant capacityValue (buildExpAnn (undocumented loc) TUSize)))
+  return (TDeque ty (Literal capacityValue (buildExpAnn (undocumented loc) TUSize)))
 foldType loc (TFixedLocation (TArray ty arraySize)) = do
   arraySizeValue <- evalConstExpression arraySize
   ty' <- foldType loc ty
-  return (TFixedLocation (TArray ty' (Constant arraySizeValue (buildExpAnn (undocumented loc) TUSize))))
+  return (TFixedLocation (TArray ty' (Literal arraySizeValue (buildExpAnn (undocumented loc) TUSize))))
 foldType loc (TConstSubtype ty) = TConstSubtype <$> foldType loc ty
 foldType loc (TReference ak ty) = TReference ak <$> foldType loc ty
 foldType _ ty = return ty
@@ -197,8 +197,8 @@ foldAnnotation (SemanticAnn (STy (PortConnection (APAtomicArrayConnTy ty arrSize
   ty' <- foldType (getLocation src) ty
   arraySizeValue <- evalConstExpression arrSize
   arrayPortSizeValue <- evalConstExpression arrPortSize
-  let arrSizeConst = Constant arraySizeValue (buildExpAnn (undocumented (getLocation src)) TUSize)
-      arrPortSizeValue = Constant arrayPortSizeValue (buildExpAnn (undocumented (getLocation src)) TUSize)
+  let arrSizeConst = Literal arraySizeValue (buildExpAnn (undocumented (getLocation src)) TUSize)
+      arrPortSizeValue = Literal arrayPortSizeValue (buildExpAnn (undocumented (getLocation src)) TUSize)
   return $ SemanticAnn (STy (PortConnection (APAtomicArrayConnTy ty' arrSizeConst arrPortSizeValue))) src
 foldAnnotation (SemanticAnn (STy (PortConnection (APPoolConnTy ty))) src) = do
   ty' <- foldType (getLocation src) ty
@@ -257,7 +257,7 @@ foldFieldValueAssignment (FieldPortConnection kind id1 id2 ann) = do
   case ann' of
     (SemanticAnn (STy (PortConnection (APAtomicArrayConnTy _ portSize glbSize))) _) -> do
       case (portSize, glbSize) of
-        (Constant (I (TInteger portSizeValue _) _) _, Constant (I (TInteger glbSizeValue _) _) _) -> do
+        (Literal (I (TInteger portSizeValue _) _) _, Literal (I (TInteger glbSizeValue _) _) _) -> do
           if portSizeValue == glbSizeValue then
             return ()
           else
@@ -269,7 +269,7 @@ foldFieldValueAssignment (FieldPortConnection kind id1 id2 ann) = do
 getArraySizeValue :: TerminaType SemanticAnn -> ConstFoldMonad Integer
 getArraySizeValue (TArray _ arraySize) = do
   case arraySize of
-    Constant (I (TInteger lhs _) _) _ -> return lhs
+    Literal (I (TInteger lhs _) _) _ -> return lhs
     _ -> throwError $ annotateError Internal EInvalidConstantEvaluation
 getArraySizeValue (TConstSubtype ty) = getArraySizeValue ty
 getArraySizeValue _ = throwError $ annotateError Internal EInvalidConstantEvaluation
@@ -282,7 +282,7 @@ checkType loc array@(TArray ty _) initExpr@(ArrayInitializer assignmentExpr _ _)
   initExprType <- getExprType initExpr
   initExprSizeValue <- case initExprType of
     (TArray _ initExprSize) -> case initExprSize of
-      Constant (I (TInteger rhs _) _) _ -> return rhs
+      Literal (I (TInteger rhs _) _) _ -> return rhs
       _ -> throwError $ annotateError Internal EInvalidConstantEvaluation
     _ -> throwError $ annotateError Internal EInvalidConstantEvaluation
   if arraySizeValue == initExprSizeValue then
@@ -295,7 +295,7 @@ checkType loc array@(TArray ty _) initExpr@(ArrayExprListInitializer assignmentE
   initExprType <- getExprType initExpr
   initExprSizeValue <- case initExprType of
     (TArray _ initExprSize) -> case initExprSize of
-      Constant (I (TInteger rhs _) _) _ -> return rhs
+      Literal (I (TInteger rhs _) _) _ -> return rhs
       _ -> throwError $ annotateError Internal EInvalidConstantEvaluation
     _ -> throwError $ annotateError Internal EInvalidConstantEvaluation
   if arraySizeValue == initExprSizeValue then
@@ -308,7 +308,7 @@ checkType loc array@(TArray _ _) initExpr@(StringInitializer {}) = do
   initExprType <- getExprType initExpr
   initExprSizeValue <- case initExprType of
     (TArray _ initExprSize) -> case initExprSize of
-      Constant (I (TInteger rhs _) _) _ -> return rhs
+      Literal (I (TInteger rhs _) _) _ -> return rhs
       _ -> throwError $ annotateError Internal EInvalidConstantEvaluation
     _ -> throwError $ annotateError Internal EInvalidConstantEvaluation
   if arraySizeValue >= initExprSizeValue then
@@ -381,39 +381,39 @@ foldExpression (AccessObject obj) = do
       if intTy scalar || boolTy scalar
         then do
           value <- evalConstObject obj'
-          return $ Constant value (buildExpAnn (sourceOf (getAnnotation obj')) ty)
+          return $ Literal value (buildExpAnn (sourceOf (getAnnotation obj')) ty)
         else return $ AccessObject obj'
     _ -> return $ AccessObject obj'
 -- | Two constant operands are folded into the constant they produce.
-foldExpression e@(BinOp op (Constant lConst@(I {}) _) (Constant rConst@(I {}) _) ann) = do
+foldExpression e@(BinOp op (Literal lConst@(I {}) _) (Literal rConst@(I {}) _) ann) = do
   ann' <- foldAnnotation ann
   ty <- getExprType e
   plt <- ST.gets targetPlatform
   fConst <- evalBinOp plt (getLocation ann) op lConst rConst ty
-  return $ Constant fConst ann'
+  return $ Literal fConst ann'
 foldExpression e@(BinOp op lhs rhs ann) = do
   ann' <- foldAnnotation ann
   lhs' <- foldExpression lhs
   rhs' <- foldExpression rhs
   case (lhs', rhs') of
-    (Constant lConst@(I {}) _, Constant rConst@(I {}) _) -> do
+    (Literal lConst@(I {}) _, Literal rConst@(I {}) _) -> do
       ty <- getExprType e
       plt <- ST.gets targetPlatform
       fConst <- evalBinOp plt (getLocation ann) op lConst rConst ty
-      return $ Constant fConst ann'
+      return $ Literal fConst ann'
     _ -> do
       let folded = BinOp op lhs' rhs' ann'
           checks = expressionChecks folded
       case (op, rhs') of
-        (BitwiseLeftShift, Constant (I (TInteger k _) _) _)  -> checkShiftAmount k checks
-        (BitwiseRightShift, Constant (I (TInteger k _) _) _) -> checkShiftAmount k checks
+        (BitwiseLeftShift, Literal (I (TInteger k _) _) _)  -> checkShiftAmount k checks
+        (BitwiseRightShift, Literal (I (TInteger k _) _) _) -> checkShiftAmount k checks
         -- | A constant divisor of zero is rejected whatever the dividend.
-        (Division, Constant (I (TInteger 0 _) _) _) ->
+        (Division, Literal (I (TInteger 0 _) _) _) ->
           throwError $ annotateError (getLocation ann) EConstDivisionByZero
-        (Modulo, Constant (I (TInteger 0 _) _) _) ->
+        (Modulo, Literal (I (TInteger 0 _) _) _) ->
           throwError $ annotateError (getLocation ann) EConstDivisionByZero
-        (Division, Constant (I (TInteger k _) _) _) -> constantDivisor k checks
-        (Modulo, Constant (I (TInteger k _) _) _) -> constantDivisor k checks
+        (Division, Literal (I (TInteger k _) _) _) -> constantDivisor k checks
+        (Modulo, Literal (I (TInteger k _) _) _) -> constantDivisor k checks
         _ -> return ()
       return folded
   where
@@ -441,9 +441,9 @@ foldExpression (Casting expr ty ann) = do
     -- (int->float or float->int) is left for the C compiler, so we never
     -- compute a float value statically that could diverge from the target's
     -- IEEE-754 behaviour.
-    Constant (I (TInteger i repr) _) _ | intTy ty ->
+    Literal (I (TInteger i repr) _) _ | intTy ty ->
       if memberIntCons plt i ty then
-        return $ Constant (I (TInteger i repr) (Just ty)) ann'
+        return $ Literal (I (TInteger i repr) (Just ty)) ann'
       else
         throwError $ annotateError (getLocation ann) (EConstIntegerOverflow i ty)
     _ -> return $ Casting expr' ty ann'
@@ -569,8 +569,8 @@ foldBasicBlock (ForLoopBlock iter ty from_expr to_expr mWhile body_stmt ann) = d
   fromValue <- evalConstExpression from_expr
   toValue <- evalConstExpression to_expr
   -- | The bounds are written as the values they fold to.
-  let from_expr' = Constant fromValue (buildExpAnn (sourceOf (getAnnotation from_expr)) ty')
-      to_expr' = Constant toValue (buildExpAnn (sourceOf (getAnnotation to_expr)) ty')
+  let from_expr' = Literal fromValue (buildExpAnn (sourceOf (getAnnotation from_expr)) ty')
+      to_expr' = Literal toValue (buildExpAnn (sourceOf (getAnnotation to_expr)) ty')
   return $ ForLoopBlock iter ty' from_expr' to_expr' mWhile' body_stmt' ann'
 foldBasicBlock (MatchBlock expr cases mDefaultCase ann) = do
   expr' <- foldExpression expr
@@ -788,7 +788,7 @@ foldGlobal (Resource ident ty mInitExpr mods ann) = do
   ty' <- foldType glbLoc ty
   -- | A take leaves room for one box only if the deque can hold one
   case ty' of
-    TDeque _ (Constant (I (TInteger 0 _) _) _) ->
+    TDeque _ (Literal (I (TInteger 0 _) _) _) ->
       throwError $ annotateError glbLoc (EDequeWithoutCapacity ident)
     _ -> return ()
   mInitExpr' <- mapM foldExpression mInitExpr
@@ -800,7 +800,7 @@ foldGlobal (Task ident ty mInitExpr mods ann) = do
   mInitExpr' <- mapM foldExpression mInitExpr
   mods' <- mapM foldModifier mods
   forM_ mods' $ \case
-    Modifier "priority" (Just (Constant (I (TInteger priority _) _) _)) ->
+    Modifier "priority" (Just (Literal (I (TInteger priority _) _) _)) ->
       unless (minTaskPriority <= priority && priority <= maxTaskPriority) $
         throwError $ annotateError glbLoc (ETaskPriorityOutOfRange ident priority)
     _ -> return ()
@@ -821,7 +821,7 @@ foldGlobal (Const identifier ty expr mods ann) = do
   -- references to it.
   let scalar = withoutConst ty'
       entry = case expr' of
-        Constant value _ ->
+        Literal value _ ->
           if intTy scalar || boolTy scalar
             then ConstValue value
             else ConstInitializer expr'
@@ -912,7 +912,7 @@ foldConstInitializer ty expr = do
   if computed
     then do
       value <- evalConstExpression expr
-      return $ Constant value (buildExpAnn (sourceOf (getAnnotation expr)) ty)
+      return $ Literal value (buildExpAnn (sourceOf (getAnnotation expr)) ty)
     else foldExpression expr >>= substituteConstants
 
   where
@@ -949,7 +949,7 @@ substituteConstants expr = rewriteExpression (Rewriter substituteConstants retur
 foldModifier :: Modifier SemanticAnn -> ConstFoldMonad (Modifier SemanticAnn)
 foldModifier (Modifier ident (Just expr)) = do
   value <- evalConstExpression expr
-  return $ Modifier ident (Just (Constant value (getAnnotation expr)))
+  return $ Modifier ident (Just (Literal value (getAnnotation expr)))
 foldModifier modifier = return modifier
 
 foldElement :: AnnASTElement SemanticAnn -> ConstFoldMonad (AnnASTElement SemanticAnn)

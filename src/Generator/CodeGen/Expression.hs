@@ -495,7 +495,7 @@ boolComparison expr = case expr of
         | otherwise = Nothing
 
     isBool e = case e of
-        Constant (B _) _ -> True
+        Literal (B _) _ -> True
         _ -> False
 
 -- | Each operand of the && and || of a decision with its witness, also under == or != with true or false
@@ -549,8 +549,8 @@ genBinOp' checked op left right ann =
             -- source is the one of the shift, regardless of the value.
             let castShiftConstant =
                     case (op, left) of
-                        (BitwiseLeftShift, Constant {}) -> castToOwnType loc cLeft
-                        (BitwiseRightShift, Constant {}) -> castToOwnType loc cLeft
+                        (BitwiseLeftShift, Literal {}) -> castToOwnType loc cLeft
+                        (BitwiseRightShift, Literal {}) -> castToOwnType loc cLeft
                         _ -> return cLeft
             let boundShift = do
                     leftTy <- getExprType left
@@ -598,7 +598,7 @@ genExpression (AccessObject obj) = do
             return $ cObj @: getCObjType cObj |>> getLocation (getAnnotation obj)
 genExpression (CheckedBinOp op left right ann) = genBinOp True op left right ann
 genExpression (UncheckedBinOp op left right ann) = genBinOp False op left right ann
-genExpression e@(Constant c ann) = do
+genExpression e@(Literal c ann) = do
     cType <- getExprType e >>= genType noqual
     case c of
         (I i _) ->

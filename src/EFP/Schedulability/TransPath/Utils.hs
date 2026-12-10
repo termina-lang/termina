@@ -92,7 +92,7 @@ evalConstExpression (ConstObject ident _ann) = do
     -- whose value the constant folding has left as a literal
     glbMap <- gets (globalConstants . progArch)
     case M.lookup ident glbMap of
-        Just (TPGlobalConstant _ _ (SAST.Constant (SAST.I val _) _) _) ->
+        Just (TPGlobalConstant _ _ (SAST.Literal (SAST.I val _) _) _) ->
             return $ ConstInt val (TRPExprTy TConstInt)
         _ -> throwError . annotateError Internal $ EUnknownConstant ident
 evalConstExpression (ConstBinOp op left right _ann) = do

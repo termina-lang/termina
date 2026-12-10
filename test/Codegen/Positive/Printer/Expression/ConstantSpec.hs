@@ -13,24 +13,24 @@ uint8Const0x8, uint16Const1024, uint32Const0xFFFF0000,
   charConsta, charConstHigh, charConstEsc, charConstLow, charConstQuote,
   charConstBackslash, charConstNewline, charConstNull,
   trueBool, falseBool :: Expression SemanticAnn
-uint8Const0x8 = Constant (I (TInteger 0x08 HexRepr) (Just TUInt8)) uint8ExprSemAnn
-uint16Const1024 = Constant (I (TInteger 1024 DecRepr) (Just TUInt16)) uint16ExprSemAnn
-uint32Const0xFFFF0000 = Constant (I (TInteger 0xFFFF0000 HexRepr) (Just TUInt32)) uint32ExprSemAnn
-uint64Const1800000000 = Constant (I (TInteger 1800000000 DecRepr) (Just TUInt64)) uint64ExprSemAnn
-int8ConstMinux128 = Constant (I (TInteger (-128) DecRepr) (Just TInt8)) int8ExprSemAnn
-int16Const1024 = Constant (I (TInteger 1024 DecRepr) (Just TInt16)) int16ExprSemAnn
-int32ConstMinux1024 = Constant (I (TInteger (-1024) DecRepr) (Just TInt32)) int32ExprSemAnn
-int64ConstMinux3000000000 = Constant (I (TInteger (-3000000000) DecRepr) (Just TInt64)) int64ExprSemAnn
-charConsta = Constant (C 'a') charExprSemAnn
-charConstHigh = Constant (C '\xC8') charExprSemAnn         -- a high byte (200); printer-level defensive case (source char literals are ASCII-capped by SE-211)
-charConstEsc = Constant (C '\ESC') charExprSemAnn          -- a control character (ESC, 0x1B)
-charConstLow = Constant (C '\x05') charExprSemAnn          -- a low value (0x05): exercises zero-padding of the hex escape to two digits
-charConstQuote = Constant (C '\'') charExprSemAnn
-charConstBackslash = Constant (C '\\') charExprSemAnn
-charConstNewline = Constant (C '\n') charExprSemAnn
-charConstNull = Constant (C '\0') charExprSemAnn
-trueBool = Constant (B True) boolExprSemAnn
-falseBool = Constant (B False) boolExprSemAnn
+uint8Const0x8 = Literal (I (TInteger 0x08 HexRepr) (Just TUInt8)) uint8ExprSemAnn
+uint16Const1024 = Literal (I (TInteger 1024 DecRepr) (Just TUInt16)) uint16ExprSemAnn
+uint32Const0xFFFF0000 = Literal (I (TInteger 0xFFFF0000 HexRepr) (Just TUInt32)) uint32ExprSemAnn
+uint64Const1800000000 = Literal (I (TInteger 1800000000 DecRepr) (Just TUInt64)) uint64ExprSemAnn
+int8ConstMinux128 = Literal (I (TInteger (-128) DecRepr) (Just TInt8)) int8ExprSemAnn
+int16Const1024 = Literal (I (TInteger 1024 DecRepr) (Just TInt16)) int16ExprSemAnn
+int32ConstMinux1024 = Literal (I (TInteger (-1024) DecRepr) (Just TInt32)) int32ExprSemAnn
+int64ConstMinux3000000000 = Literal (I (TInteger (-3000000000) DecRepr) (Just TInt64)) int64ExprSemAnn
+charConsta = Literal (C 'a') charExprSemAnn
+charConstHigh = Literal (C '\xC8') charExprSemAnn         -- a high byte (200); printer-level defensive case (source char literals are ASCII-capped by SE-211)
+charConstEsc = Literal (C '\ESC') charExprSemAnn          -- a control character (ESC, 0x1B)
+charConstLow = Literal (C '\x05') charExprSemAnn          -- a low value (0x05): exercises zero-padding of the hex escape to two digits
+charConstQuote = Literal (C '\'') charExprSemAnn
+charConstBackslash = Literal (C '\\') charExprSemAnn
+charConstNewline = Literal (C '\n') charExprSemAnn
+charConstNull = Literal (C '\0') charExprSemAnn
+trueBool = Literal (B True) boolExprSemAnn
+falseBool = Literal (B False) boolExprSemAnn
 
 spec :: Spec
 spec = do

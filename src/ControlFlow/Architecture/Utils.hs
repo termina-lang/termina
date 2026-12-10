@@ -448,8 +448,8 @@ getObjType (DereferenceMemberAccess {}) = throwError $ annotateError Internal EI
 -- function will throw an error.
 getExprType :: (MonadError ArchitectureError m) => Expression SemanticAnn -> m (TerminaType SemanticAnn)
 getExprType (AccessObject obj) = getObjType obj
-getExprType (Constant _ (SemanticAnn (ETy (SimpleType ts)) _)) = return ts
-getExprType (Constant {}) = throwError $ annotateError Internal EInvalidExprTypeAnnotation
+getExprType (Literal _ (SemanticAnn (ETy (SimpleType ts)) _)) = return ts
+getExprType (Literal {}) = throwError $ annotateError Internal EInvalidExprTypeAnnotation
 getExprType (MonadicVariantInitializer _ (SemanticAnn (ETy (SimpleType ts)) _)) = return ts
 getExprType (MonadicVariantInitializer {}) = throwError $ annotateError Internal EInvalidExprTypeAnnotation
 getExprType (BinOp _ _ _ (SemanticAnn (ETy (SimpleType ts)) _)) = return ts
@@ -589,7 +589,7 @@ getPriority = getPriority' . taskModifiers
 
     getPriority' :: [Modifier a] -> TInteger
     getPriority' [] = error "Internal error: task without a priority modifier"
-    getPriority' ((Modifier "priority" (Just (Constant (I priority _) _))) : _) = priority
+    getPriority' ((Modifier "priority" (Just (Literal (I priority _) _))) : _) = priority
     getPriority' ((Modifier "priority" _ ) : _) = error "Internal error: invalid priority modifier value"
     getPriority' (_ : modifiers) = getPriority' modifiers
 
@@ -603,7 +603,7 @@ getStackSize defaultSize = getStackSize' . taskModifiers
 
     getStackSize' :: [Modifier a] -> TInteger
     getStackSize' [] = TInteger defaultSize DecRepr
-    getStackSize' ((Modifier "stack_size" (Just (Constant (I stackSize _) _))) : _) = stackSize
+    getStackSize' ((Modifier "stack_size" (Just (Literal (I stackSize _) _))) : _) = stackSize
     getStackSize' ((Modifier "stack_size" _ ) : _) = error "Internal error: invalid stack_size modifier value"
     getStackSize' (_ : modifiers) = getStackSize' modifiers
 

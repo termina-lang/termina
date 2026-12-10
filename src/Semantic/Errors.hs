@@ -114,7 +114,7 @@ data Error
   | EAtomicConnectionTypeMismatch (TerminaType SemanticAnn) (TerminaType SemanticAnn) -- ^ Atomic connection type mismatch
   | EAtomicArrayConnectionTypeMismatch (TerminaType SemanticAnn) (TerminaType SemanticAnn) -- ^ Atomic array connection type mismatch
   | EInvalidDefaultCase -- ^ Invalid default case in match statement
-  | EConstantWithoutKnownType (Const SemanticAnn) -- ^ Constant without known type
+  | EConstantWithoutKnownType (Lit SemanticAnn) -- ^ Literal without known type
   | EStructInitializerInvalidUse -- ^ Invalid use of a struct initializer
   | EStructInitializerTypeMismatch (TerminaType SemanticAnn) (TerminaType SemanticAnn) -- ^ Struct initializer type mismatch
   | EEnumInitializerExpectedTypeMismatch (TerminaType SemanticAnn) (TerminaType SemanticAnn) -- ^ Enum initializer expected type mismatch
@@ -192,7 +192,7 @@ data Error
   | EMemberFunctionCallInvalidType (TerminaType SemanticAnn) -- ^ Invalid member function call type
   | EMemberAccessUnknownField (Identifier, Location) Identifier -- ^ Unknown field in member access
   | EInvalidProcedureCallInsideMemberFunction -- ^ Invalid procedure call inside member function
-  | EConstantOutRange (Const SemanticAnn) -- ^ Numeric constant out of range
+  | EConstantOutRange (Lit SemanticAnn) -- ^ Numeric constant out of range
   | EForIteratorInvalidType (TerminaType SemanticAnn) -- ^ Invalid for iterator type
   | EUsedTypeName Identifier Location -- ^ Type name already used
   | EUsedGlobalName Identifier Location -- ^ Global object name already used

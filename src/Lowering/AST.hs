@@ -12,7 +12,7 @@ module Lowering.AST (
   EnumVariant,
   Parameter,
   Modifier,
-  Const, TerminaType,
+  Lit, TerminaType,
   semanticTree
 ) where
 
@@ -28,7 +28,7 @@ import Semantic.AST (
   Expression,
   Object,
   Modifier,
-  Const, TerminaType,
+  Lit, TerminaType,
   semanticTree)
 import Utils.Annotations (QualifiedName)
 

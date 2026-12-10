@@ -29,7 +29,7 @@ import Data.Maybe (fromMaybe)
 import qualified Data.Text as T
 
 import ControlFlow.Architecture.Types (ResourceLock(..))
-import Core.AST (AccessKind(..), ClassKind(..), Const'(..), DocComment, FieldAssignment'(..), Identifier, Parameter'(..), TInteger(..), TerminaType'(..))
+import Core.AST (AccessKind(..), ClassKind(..), Lit'(..), DocComment, FieldAssignment'(..), Identifier, Parameter'(..), TInteger(..), TerminaType'(..))
 import Doc.Facts
 import Doc.Model
 import Generator.CodeGen.Common
@@ -185,7 +185,7 @@ factInlines fact = case fact of
         integer (TInteger n _) = show n
 
         -- A constant as its value, any other expression as Termina writes it
-        expression (Constant (I n _) _) = integer n
+        expression (Literal (I n _) _) = integer n
         expression e = T.unpack (showText e)
 
         -- A TimeVal in seconds and microseconds

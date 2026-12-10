@@ -192,7 +192,7 @@ elabObj d obj = case obj of
 elabExpr :: Decide -> LAST.Expression SemanticAnn -> ElaborationM (Expression SemanticAnn)
 elabExpr d e = case e of
   LAST.AccessObject obj -> AccessObject <$> object obj
-  LAST.Constant c ann -> pure (Constant c ann)
+  LAST.Literal c ann -> pure (Literal c ann)
   LAST.BinOp op left right ann -> do
     unchecked <- d (expressionChecks e)
     (if unchecked then UncheckedBinOp else CheckedBinOp) op

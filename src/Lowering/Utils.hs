@@ -35,7 +35,7 @@ getObjType ann = throwError $ InternalError $ "invalid object annotation: " ++ s
 -- function will throw an error.
 getExprType :: (MonadError LoweringError m) => SAST.Expression SemanticAnn -> m (SAST.TerminaType SemanticAnn)
 getExprType (SAST.AccessObject obj) = getObjType obj
-getExprType (SAST.Constant _ (SemanticAnn (ETy (SimpleType ts)) _)) = return ts
+getExprType (SAST.Literal _ (SemanticAnn (ETy (SimpleType ts)) _)) = return ts
 getExprType (SAST.MonadicVariantInitializer _ (SemanticAnn (ETy (SimpleType ts)) _)) = return ts
 getExprType (SAST.BinOp _ _ _ (SemanticAnn (ETy (SimpleType ts)) _)) = return ts
 getExprType (SAST.ReferenceExpression _ _ (SemanticAnn (ETy (SimpleType ts)) _)) = return ts

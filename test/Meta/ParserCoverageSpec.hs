@@ -22,7 +22,7 @@ import Test.Hspec
 grammarTypes :: [(String, FilePath)]
 grammarTypes =
   [ ("TypeSpecifier'",  "src/Core/AST.hs")
-  , ("Const'",          "src/Core/AST.hs")
+  , ("Lit'",          "src/Core/AST.hs")
   , ("Object",          "src/Parser/AST.hs")
   , ("Expression",      "src/Parser/AST.hs")
   , ("Statement",       "src/Parser/AST.hs")

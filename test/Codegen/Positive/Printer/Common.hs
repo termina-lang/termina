@@ -49,7 +49,7 @@ located row (SemanticAnn e _) =
   SemanticAnn e (undocumented (Position "test" (newPos "test" row 1) (newPos "test" row 2)))
 
 buildConstExprTUSize :: Integer -> Expression SemanticAnn
-buildConstExprTUSize i = Constant (I (TInteger i DecRepr) Nothing) (buildExpAnn (undocumented Internal) TUSize)
+buildConstExprTUSize i = Literal (I (TInteger i DecRepr) Nothing) (buildExpAnn (undocumented Internal) TUSize)
 
 unitSemAnn :: SemanticAnn
 unitSemAnn = simpleTySemAnn TUnit
