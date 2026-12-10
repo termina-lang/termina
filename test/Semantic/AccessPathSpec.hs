@@ -11,7 +11,7 @@ import Semantic.AST (Object(..), Expression(..))
 import Test.Hspec
 
 var :: String -> Object ()
-var x = Variable x ()
+var x = Name x ()
 
 fld :: Object () -> String -> Object ()
 fld o f = MemberAccess o f ()

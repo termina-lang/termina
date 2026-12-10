@@ -179,7 +179,7 @@ elabBasicBlock d bb = case bb of
 
 elabObj :: Decide -> LAST.Object SemanticAnn -> ElaborationM (Object SemanticAnn)
 elabObj d obj = case obj of
-  LAST.Variable ident ann -> pure (Variable ident ann)
+  LAST.Name ident ann -> pure (Name ident ann)
   LAST.ArrayIndexExpression inner index ann -> do
     unchecked <- d (objectChecks obj)
     (if unchecked then UncheckedArrayIndex else CheckedArrayIndex)

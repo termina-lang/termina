@@ -317,7 +317,7 @@ statusFailureTag = statusType <::> statusFailureVariant
 -- and that the semantic annotation is correct. If the object is not well-typed, the
 -- function will throw an error.
 getObjType :: (MonadError CGeneratorError m) => Object SemanticAnn -> m (TerminaType SemanticAnn)
-getObjType (Variable _ (SemanticAnn (ETy (ObjectType _ ts)) _))                  = return ts
+getObjType (Name _ (SemanticAnn (ETy (ObjectType _ ts)) _))                  = return ts
 getObjType (CheckedArrayIndex _ _ (SemanticAnn (ETy (ObjectType _ ts)) _))       = return ts
 getObjType (UncheckedArrayIndex _ _ (SemanticAnn (ETy (ObjectType _ ts)) _))     = return ts
 getObjType (MemberAccess _ _ (SemanticAnn (ETy (ObjectType _ ts)) _))            = return ts

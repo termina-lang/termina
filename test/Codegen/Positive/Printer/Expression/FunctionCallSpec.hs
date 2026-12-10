@@ -10,11 +10,11 @@ import Semantic.Environment (builtinParameter)
 
 var0, var1, pVar :: Object SemanticAnn
 -- | var0 : u16
-var0 = Variable "var0" (objSemAnn Mutable TUInt16)
+var0 = Name "var0" (objSemAnn Mutable TUInt16)
 -- | boxVar1 : 'box u16
-var1 = Variable "var1" boxUInt16SemAnn
+var1 = Name "var1" boxUInt16SemAnn
 -- | p_var : &u16
-pVar = Variable "p_var" refUInt16SemAnn
+pVar = Name "p_var" refUInt16SemAnn
 
 unboxVar1 :: Expression SemanticAnn
 unboxVar1 = AccessObject (Unbox var1 (objSemAnn Mutable TUInt16))
@@ -30,11 +30,11 @@ dereferencepVar :: Object SemanticAnn
 dereferencepVar = Dereference pVar (objSemAnn Mutable TUInt16)
 
 array0, boxArray0 :: Object SemanticAnn
-array0 = Variable "array0" (arrayObjSemAnn Mutable TUInt32 (buildConstExprTUSize 10))
-boxArray0 = Variable "boxArray0" (boxArrayObjSemAnn TUInt32 (buildConstExprTUSize 10))
+array0 = Name "array0" (arrayObjSemAnn Mutable TUInt32 (buildConstExprTUSize 10))
+boxArray0 = Name "boxArray0" (boxArrayObjSemAnn TUInt32 (buildConstExprTUSize 10))
 
 pArray1 :: Expression SemanticAnn
-pArray1 = AccessObject (Variable "p_array1" (refArraySemAnn TUInt32 (buildConstExprTUSize 10)))
+pArray1 = AccessObject (Name "p_array1" (refArraySemAnn TUInt32 (buildConstExprTUSize 10)))
 
 referenceArray0 :: Expression SemanticAnn
 referenceArray0 = ReferenceExpression Mutable array0 (refArraySemAnn TUInt32 (buildConstExprTUSize 10))

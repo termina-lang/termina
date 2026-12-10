@@ -18,19 +18,19 @@ refArrayAnn = refArraySemAnn TUInt32 (buildConstExprTUSize 10)
 refTwoDymArrayAnn = refTwoDymArraySemAnn TInt64 (buildConstExprTUSize 5) (buildConstExprTUSize 10)
 
 var0, array0, array1 :: Object SemanticAnn
-var0 = Variable "var0" (objSemAnn Mutable TUInt16)
-array0 = Variable "array0" arrayObjAnn
-array1 = Variable "array1" twoDymArrayObjAnn
+var0 = Name "var0" (objSemAnn Mutable TUInt16)
+array0 = Name "array0" arrayObjAnn
+array1 = Name "array1" twoDymArrayObjAnn
 
 boxVar0, boxArray0, boxArray1 :: Object SemanticAnn
-boxVar0 = Variable "box_var0" boxUInt16SemAnn
-boxArray0 = Variable "box_array0" boxArrayObjAnn
-boxArray1 = Variable "box_array1" boxTwoDymArrayObjAnn
+boxVar0 = Name "box_var0" boxUInt16SemAnn
+boxArray0 = Name "box_array0" boxArrayObjAnn
+boxArray1 = Name "box_array1" boxTwoDymArrayObjAnn
 
 pVar0, pArray0, pArray1 :: Object SemanticAnn
-pVar0 = Variable "p_var0" refUInt16SemAnn
-pArray0 = Variable "p_array0" refArrayAnn
-pArray1 = Variable "p_array1" refTwoDymArrayAnn
+pVar0 = Name "p_var0" refUInt16SemAnn
+pArray0 = Name "p_array0" refArrayAnn
+pArray1 = Name "p_array1" refTwoDymArrayAnn
 
 refVar0expr, refArray0expr, refArray1expr :: Expression SemanticAnn
 refVar0expr = ReferenceExpression Mutable var0 refUInt16SemAnn

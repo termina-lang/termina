@@ -72,7 +72,7 @@ spec = describe "Parser: expressions" $ do
 
   describe "objects (asserting the inner Object node)" $ do
     it "parses a bare variable" $
-      expr "x" `shouldSatisfy` \case Right (AccessObject (Variable "x" _)) -> True; _ -> False
+      expr "x" `shouldSatisfy` \case Right (AccessObject (Name "x" _)) -> True; _ -> False
     it "parses a member access" $
       expr "a.b" `shouldSatisfy` \case Right (AccessObject (MemberAccess _ "b" _)) -> True; _ -> False
     it "parses a dereferencing member access" $

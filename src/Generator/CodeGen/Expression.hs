@@ -165,7 +165,7 @@ genConstExpression :: LAST.Expression SemanticAnn -> CGenerator CExpression
 genConstExpression = genExpression . elaborateConstant
 
 genObject :: Object SemanticAnn -> CGenerator CObject
-genObject o@(Variable identifier _ann) = do
+genObject o@(Name identifier _ann) = do
     cType <- getObjType o >>= genType noqual
     -- Return the C identifier
     return (identifier @: cType)

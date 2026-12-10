@@ -107,7 +107,7 @@ selfFieldKey ident = "self->" ++ ident
 -- render alike, so that @(*obj).field@ and @obj->field@ share one key. Indices
 -- are not part of it either, so every element of an array shares one.
 objectKey :: Object SemanticAnn -> Identifier
-objectKey (Variable ident _) = ident
+objectKey (Name ident _) = ident
 objectKey (ArrayIndexExpression obj _ _) = objectKey obj ++ "[]"
 objectKey (MemberAccess obj ident _) = objectKey obj ++ "->" ++ ident
 objectKey (Dereference obj _) = objectKey obj
@@ -219,7 +219,7 @@ markWrittenObject obj = do
       isReference o || isReference inner || goesThroughReference inner
     goesThroughReference o@(Unbox inner _) =
       isReference o || goesThroughReference inner
-    goesThroughReference o@(Variable _ _) = isReference o
+    goesThroughReference o@(Name _ _) = isReference o
 
     isReference :: Object SemanticAnn -> Bool
     isReference o =
@@ -237,7 +237,7 @@ markWrittenObject obj = do
           Dereference inner _ -> isFixedLocation inner
           DereferenceMemberAccess inner _ _ -> isFixedLocation inner
           Unbox inner _ -> isFixedLocation inner
-          Variable _ _ -> False
+          Name _ _ -> False
 
     -- | Marks every name the access goes through, so that writing
     -- @self->registers.data@ uses both the field and the receiver.
@@ -261,8 +261,8 @@ readIndices = walkObject ObjectVisitor
 
 -- | Records a call to a member function of the class made through self.
 readSelfMemberFunction :: Object SemanticAnn -> Identifier -> VarUsageMonad ()
-readSelfMemberFunction (Variable "self" _) ident = markRead (memberFunctionKey ident)
-readSelfMemberFunction (Dereference (Variable "self" _) _) ident = markRead (memberFunctionKey ident)
+readSelfMemberFunction (Name "self" _) ident = markRead (memberFunctionKey ident)
+readSelfMemberFunction (Dereference (Name "self" _) _) ident = markRead (memberFunctionKey ident)
 readSelfMemberFunction _ _ = return ()
 
 -- | Taking a reference, either @&@ or @&mut@, counts as a read: the receiver
@@ -299,7 +299,7 @@ checkStatement (AssignmentStmt obj e ann) = do
   readExpression e
   case obj of
     -- | The whole object is assigned
-    Variable ident _ -> markAssigned ident >> markAssignment ident (getLocation ann)
+    Name ident _ -> markAssigned ident >> markAssignment ident (getLocation ann)
     -- | Only a part of it is
     _ -> checkPartialWrite obj (getLocation ann) >> markWrittenObject obj >> readIndices obj
 checkStatement (SingleExpStmt e _) = readExpression e

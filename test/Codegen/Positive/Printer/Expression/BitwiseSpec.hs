@@ -9,10 +9,10 @@ import Semantic.Types
 
 var0 :: Expression SemanticAnn
 -- | var0 : u16
-var0 = AccessObject (Variable "var0" (objSemAnn Mutable TUInt16))
+var0 = AccessObject (Name "var0" (objSemAnn Mutable TUInt16))
 
 unboxVar1 :: Expression SemanticAnn
-unboxVar1 = AccessObject (Unbox (Variable "var1" boxUInt16SemAnn) (objSemAnn Mutable TUInt16))
+unboxVar1 = AccessObject (Unbox (Name "var1" boxUInt16SemAnn) (objSemAnn Mutable TUInt16))
 
 constUInt8, constUInt16 :: Expression SemanticAnn
 constUInt8 = Literal (I (TInteger 0x08 HexRepr) (Just TUInt8)) (simpleTySemAnn (TConstSubtype TUInt8))

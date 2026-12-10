@@ -8,11 +8,11 @@ import Data.Text
 import Semantic.Types
 
 tmDescriptor0, tmDescriptor1 :: Object SemanticAnn
-tmDescriptor0 = Variable "tm_descriptor0" (structObjSemAnn Mutable "TMDescriptor")
-tmDescriptor1 = Variable "tm_descriptor1" (boxStructTypeSemAnn "TMDescriptor")
+tmDescriptor0 = Name "tm_descriptor0" (structObjSemAnn Mutable "TMDescriptor")
+tmDescriptor1 = Name "tm_descriptor1" (boxStructTypeSemAnn "TMDescriptor")
 
 pTMDescriptor0 :: Object SemanticAnn
-pTMDescriptor0 = Variable "p_tm_descriptor0" (refStructSemAnn "TMDescriptor")
+pTMDescriptor0 = Name "p_tm_descriptor0" (refStructSemAnn "TMDescriptor")
 
 unboxTMDescriptor1 :: Object SemanticAnn
 unboxTMDescriptor1 = Unbox tmDescriptor1 (structObjSemAnn Mutable "TMDescriptor")

@@ -14,14 +14,14 @@ boxTwoDymArrayObjAnn = boxTwoDymArrayObjSemAnn TInt64 (buildConstExprTUSize 5) (
 boxThreeDymArrayObjAnn = boxThreeDymArrayObjSemAnn TChar (buildConstExprTUSize 40) (buildConstExprTUSize 5) (buildConstExprTUSize 10)
 
 var0, array0, array1 :: Object SemanticAnn
-var0 = Variable "var0" (objSemAnn Mutable TUInt16)
-array0 = Variable "array0" arrayObjAnn
-array1 = Variable "array1" twoDymArrayObjAnn
+var0 = Name "var0" (objSemAnn Mutable TUInt16)
+array0 = Name "array0" arrayObjAnn
+array1 = Name "array1" twoDymArrayObjAnn
 
 boxVar0, boxArray1, boxArray2 :: Object SemanticAnn
-boxVar0 = Variable "box_var0" boxUInt16SemAnn
-boxArray1 = Variable "box_array1" boxTwoDymArrayObjAnn
-boxArray2 = Variable "box_array2" boxThreeDymArrayObjAnn
+boxVar0 = Name "box_var0" boxUInt16SemAnn
+boxArray1 = Name "box_array1" boxTwoDymArrayObjAnn
+boxArray2 = Name "box_array2" boxThreeDymArrayObjAnn
 
 spec :: Spec
 spec = do

@@ -11,17 +11,17 @@ arrayObjAnn :: SemanticAnn
 arrayObjAnn = arrayObjSemAnn Mutable TUInt32 (buildConstExprTUSize 10)
 
 array0 :: Object SemanticAnn
-array0 = Variable "array0" arrayObjAnn
+array0 = Name "array0" arrayObjAnn
 
 total, i :: Expression SemanticAnn
-total = AccessObject (Variable "total" (objSemAnn Mutable TUInt32))
-i = AccessObject (Variable "i" (objSemAnn Mutable TUSize))
+total = AccessObject (Name "total" (objSemAnn Mutable TUInt32))
+i = AccessObject (Name "i" (objSemAnn Mutable TUSize))
 
 array0IndexI:: Expression SemanticAnn
 array0IndexI = AccessObject (ArrayIndexExpression array0 i (objSemAnn Mutable TUInt32))
 
 forLoopBody :: Block SemanticAnn
-forLoopBody = Block [AssignmentStmt (Variable "total" (objSemAnn Mutable TUInt32)) (BinOp Addition total array0IndexI uint32ExprSemAnn) stmtSemAnn] stmtSemAnn
+forLoopBody = Block [AssignmentStmt (Name "total" (objSemAnn Mutable TUInt32)) (BinOp Addition total array0IndexI uint32ExprSemAnn) stmtSemAnn] stmtSemAnn
 
 breakCond :: Expression SemanticAnn
 breakCond = BinOp RelationalNotEqual i (Literal (I (TInteger 5 DecRepr) (Just TUSize)) uint32ExprSemAnn) boolExprSemAnn

@@ -38,7 +38,7 @@ import qualified Data.Set as S
 -- + Copying expressions, everything.
 useArguments :: Expression SemanticAnn -> BoxUsageM BoxUsageError ()
 -- If we are giving a variable of type box T, we moving it out.
-useArguments e@(AccessObject (Variable ident ann))
+useArguments e@(AccessObject (Name ident ann))
   = case getTypeSemAnn ann of
     Just (TBoxSubtype _) ->
       let loc = getLocation ann in
@@ -48,12 +48,12 @@ useArguments e@(AccessObject (Variable ident ann))
       allocOptionBox ident (getLocation ann)
     _ -> useExpression e
 -- | An option-box built in the argument moves the box it holds
-useArguments e@(MonadicVariantInitializer (Some (AccessObject (Variable ident ann))) _)
+useArguments e@(MonadicVariantInitializer (Some (AccessObject (Name ident ann))) _)
   = case getTypeSemAnn ann of
     Just (TBoxSubtype _) -> safeMoveBox ident (getLocation ann)
     _ -> useExpression e
 -- | A procedure fills the option-box it is given, as an alloc does
-useArguments (ReferenceExpression _ (Variable ident ann) _a) =
+useArguments (ReferenceExpression _ (Name ident ann) _a) =
   case getTypeSemAnn ann of
     Just (TOption (TBoxSubtype _)) -> allocOptionBox ident (getLocation ann)
     _ -> safeUseVariable ident
@@ -93,7 +93,7 @@ useExpression = mapM_ useChild . expressionChildren
 -- part of the computation.
 useChild :: Child SemanticAnn -> BoxUsageM BoxUsageError ()
 useChild (ChildObject obj) = useObject obj
-useChild (ChildReference _ (Variable ident _)) = safeUseVariable ident
+useChild (ChildReference _ (Name ident _)) = safeUseVariable ident
 useChild (ChildReference _ obj) = useObject obj
 useChild (ChildExpr e) = useExpression e
 useChild (ChildArg e) = useArguments e
@@ -126,25 +126,25 @@ checkStatement (AssignmentStmt obj e ann) = do
       case e of 
         MonadicVariantInitializer None _ ->
           case obj of
-            Variable ident _ -> initializeOptionBox ident (getLocation ann)
+            Name ident _ -> initializeOptionBox ident (getLocation ann)
             -- | Writing None into an option-box parameter fills it
-            Dereference (Variable ident _) _ -> allocOptionBox ident (getLocation ann)
+            Dereference (Name ident _) _ -> allocOptionBox ident (getLocation ann)
             _ -> throwError $ annotateError (getLocation ann) EBadOptionBoxAssignExpression
         MonadicVariantInitializer (Some boxObjExpr) _ -> do
           -- | We need to move the box object 
           case boxObjExpr of
-            AccessObject (Variable ident _) -> 
+            AccessObject (Name ident _) -> 
               let loc = getLocation ann in
               safeMoveBox ident loc
             _ -> throwError $ annotateError (getLocation ann) EBadOptionBoxAssignExpression
           -- | And update the option-box as allocated
           case obj of
-            Variable ident _ -> allocOptionBox ident (getLocation ann)
-            Dereference (Variable ident _) _ -> allocOptionBox ident (getLocation ann)
+            Name ident _ -> allocOptionBox ident (getLocation ann)
+            Dereference (Name ident _) _ -> allocOptionBox ident (getLocation ann)
             _ -> throwError $ annotateError (getLocation ann) EBadOptionBoxAssignExpression
         _ -> throwError $ annotateError (getLocation ann) EBadOptionBoxAssignExpression
     _ -> case obj of
-      Variable ident _ -> safeUseVariable ident >> useExpression e
+      Name ident _ -> safeUseVariable ident >> useExpression e
       _ -> useObject obj >> useExpression e
 checkStatement (SingleExpStmt e _ann)
   = useExpression e
@@ -221,7 +221,7 @@ checkBasicBlock (MatchBlock e mcase mDefaultCase ann) = do
   useExpression e
 checkBasicBlock (SendMessage obj arg ann) = useObject obj >>
   case arg of
-    AccessObject input_obj@(Variable var _) -> do
+    AccessObject input_obj@(Name var _) -> do
       input_obj_type <- withLocation (getLocation ann) (getObjType input_obj)
       case input_obj_type of
         (_, TBoxSubtype _) -> let loc = getLocation ann in
@@ -231,15 +231,15 @@ checkBasicBlock (SendMessage obj arg ann) = useObject obj >>
 checkBasicBlock (AllocBox obj arg ann) = useObject obj >>
   case arg of
     -- I don't think we can have expression computing variables here.
-    ReferenceExpression Mutable (Variable avar _anni) _ann ->
+    ReferenceExpression Mutable (Name avar _anni) _ann ->
       allocOptionBox avar (getLocation ann)
-    AccessObject (Variable avar _anni) ->
+    AccessObject (Name avar _anni) ->
       allocOptionBox avar (getLocation ann)
     _ -> throwError $ annotateError (getLocation ann) EBadAllocArg
 checkBasicBlock (FreeBox obj arg ann)
   = useObject obj >>
   case arg of
-    AccessObject (Variable var _anni) ->
+    AccessObject (Name var _anni) ->
       let loc = getLocation ann in
       safeMoveBox var loc
     _ -> withLocation (getLocation ann) (throwError EBadFreeArg)
@@ -258,16 +258,16 @@ checkBasicBlock block = mapM_ (mapM_ useChild) (simpleBlockChildren block)
 -- | The option that a deque operation fills, as the one of an alloc
 dequeOptionBox :: Expression SemanticAnn -> SemanticAnn -> BoxUsageM BoxUsageError ()
 dequeOptionBox arg ann = case arg of
-  ReferenceExpression Mutable (Variable avar _anni) _ann ->
+  ReferenceExpression Mutable (Name avar _anni) _ann ->
     allocOptionBox avar (getLocation ann)
-  AccessObject (Variable avar _anni) ->
+  AccessObject (Name avar _anni) ->
     allocOptionBox avar (getLocation ann)
   _ -> throwError $ annotateError (getLocation ann) EBadAllocArg
 
 -- | The box that a deque operation moves in, as the one of a free
 dequeMoveBox :: Expression SemanticAnn -> SemanticAnn -> BoxUsageM BoxUsageError ()
 dequeMoveBox arg ann = case arg of
-  AccessObject (Variable var _anni) -> safeMoveBox var (getLocation ann)
+  AccessObject (Name var _anni) -> safeMoveBox var (getLocation ann)
   _ -> withLocation (getLocation ann) (throwError EBadFreeArg)
 
 -- General case, not when it is TOption Box

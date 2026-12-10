@@ -75,7 +75,7 @@ mutatesState e = not (null (callMutations e)) || any mutatesState (childExpressi
 -- exception when it does not.
 objectEffect :: Object SemanticAnn -> Maybe Effect
 objectEffect obj = case obj of
-  Variable _ ann                  -> location ann
+  Name _ ann                  -> location ann
   CheckedArrayIndex o _ ann       -> location ann <|> Just (ChecksAtRunTime IndexInBounds (getLocation ann)) <|> objectEffect o
   UncheckedArrayIndex o _ ann     -> location ann <|> objectEffect o
   MemberAccess o _ ann            -> location ann <|> objectEffect o

@@ -307,7 +307,7 @@ variantRefs _ SAST.None = []
 variantRefs _ SAST.Success = []
 
 objRefs :: Locals -> SAST.Object SemanticAnn -> [Entry]
-objRefs locals (SAST.Variable ident ann) =
+objRefs locals (SAST.Name ident ann) =
     case M.lookup ident locals of
         Just declared -> Ref (getLocation ann) (Local declared) : typeOf ann
         Nothing -> Ref (getLocation ann) (TopLevel ident) : typeOf ann

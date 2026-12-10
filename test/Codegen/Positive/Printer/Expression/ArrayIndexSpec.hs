@@ -16,12 +16,12 @@ refArrayAnn :: SemanticAnn
 refArrayAnn = refSemAnn (TArray TUInt32 (buildConstExprTUSize 10))
 
 var0, array0, array1 :: Object SemanticAnn
-var0 = Variable "var0" (objSemAnn Mutable TUInt16)
-array0 = Variable "array0" arrayObjAnn
-array1 = Variable "array1" twoDymArrayObjAnn
+var0 = Name "var0" (objSemAnn Mutable TUInt16)
+array0 = Name "array0" arrayObjAnn
+array1 = Name "array1" twoDymArrayObjAnn
 
 pArray0 :: Object SemanticAnn
-pArray0 = Variable "p_array0" refArrayAnn
+pArray0 = Name "p_array0" refArrayAnn
 
 usizeIndex3, usizeIndex4, usizeConst0x8 :: Expression SemanticAnn
 usizeIndex3 = Literal (I (TInteger 3 DecRepr) (Just TUSize)) (simpleTySemAnn (TConstSubtype TUSize))
@@ -29,7 +29,7 @@ usizeIndex4 = Literal (I (TInteger 4 DecRepr) (Just TUSize)) (simpleTySemAnn (TC
 usizeConst0x8 = Literal (I (TInteger 8 DecRepr) (Just TUSize)) (simpleTySemAnn (TConstSubtype TUSize))
 
 boxArray0 :: Object SemanticAnn
-boxArray0 = Variable "box_array0" boxArrayObjAnn
+boxArray0 = Name "box_array0" boxArrayObjAnn
 
 array0IndexConstant, array0IndexVar0 :: Expression SemanticAnn
 array0IndexConstant = AccessObject (ArrayIndexExpression array0 usizeConst0x8 (objSemAnn Mutable TUInt32))

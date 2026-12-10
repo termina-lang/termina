@@ -154,7 +154,7 @@ baseOf (Cell ident _) = ident
 
 -- | The cell an object names, if it names one.
 cellOf :: Object a -> Maybe Cell
-cellOf (Variable ident _) = Just (Cell ident [])
+cellOf (Name ident _) = Just (Cell ident [])
 cellOf (MemberAccess obj fieldName _) = do
   Cell ident path <- cellOf obj
   return (Cell ident (path ++ [fieldName]))
@@ -488,7 +488,7 @@ recordObject obj = do
     DereferenceMemberAccess inner _ _ -> recordObject inner
     Dereference inner _ -> recordObject inner
     Unbox inner _ -> recordObject inner
-    Variable {} -> return ()
+    Name {} -> return ()
 
 -- | Whether the values of the path show that one check holds. A check that one
 -- visit cannot show stays unshown, whatever the other visits say.

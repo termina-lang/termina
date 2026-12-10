@@ -12,8 +12,8 @@ import Core.Tree (Tree(..), ObjectNode(..))
 
 -- Helper to detect invocations to 'self'
 objIsSelf :: Object a -> Bool
-objIsSelf (Variable ident _ann ) = ident == "self"
-objIsSelf (Dereference (Variable ident _ann) _ann') = ident == "self"
+objIsSelf (Name ident _ann ) = ident == "self"
+objIsSelf (Dereference (Name ident _ann) _ann') = ident == "self"
 objIsSelf _ = False
 
 isPort :: Object a -> Maybe Identifier

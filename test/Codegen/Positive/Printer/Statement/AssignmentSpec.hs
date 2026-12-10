@@ -29,27 +29,27 @@ twoDymArrayRowExprAnn = arrayExprSemAnn TInt64 (buildConstExprTUSize 5)
 twoDymArrayExprAnn = twoDymArrayExprSemAnn TInt64 (buildConstExprTUSize 5) (buildConstExprTUSize 10)
 
 array1, array2, array3, array4, array5, array6 :: Object SemanticAnn
-array1 = Variable "array1" arrayObjAnn
-array2 = Variable "array2" twoDymArrayObjAnn
-array3 = Variable "array3" arrayObjAnn
-array4 = Variable "array4" twoDymArrayObjAnn
-array5 = Variable "array5" twoDymArrayObjAnn
-array6 = Variable "array6" arrayTMDescriptorObjAnn
+array1 = Name "array1" arrayObjAnn
+array2 = Name "array2" twoDymArrayObjAnn
+array3 = Name "array3" arrayObjAnn
+array4 = Name "array4" twoDymArrayObjAnn
+array5 = Name "array5" twoDymArrayObjAnn
+array6 = Name "array6" arrayTMDescriptorObjAnn
 
 array1Assign, array2Assign, array3Assign, array4Assign, array5Assign, array6Assign :: Statement SemanticAnn
-array1Assign = AssignmentStmt array1 (AccessObject (Variable "array0" arrayObjAnn)) stmtSemAnn
-array2Assign = AssignmentStmt array2 (AccessObject (Variable "array1" twoDymArrayObjAnn)) stmtSemAnn
+array1Assign = AssignmentStmt array1 (AccessObject (Name "array0" arrayObjAnn)) stmtSemAnn
+array2Assign = AssignmentStmt array2 (AccessObject (Name "array1" twoDymArrayObjAnn)) stmtSemAnn
 array3Assign = AssignmentStmt array3 (ArrayInitializer uint32Const0 (buildConstExprTUSize 10) arrayExprAnn) stmtSemAnn
 array4Assign = AssignmentStmt array4 (ArrayInitializer (ArrayInitializer uint32Const0 (buildConstExprTUSize 5) twoDymArrayRowExprAnn) (buildConstExprTUSize 10) twoDymArrayExprAnn) stmtSemAnn
-array5Assign = AssignmentStmt array5 (ArrayInitializer (AccessObject (Variable "array_row" twoDymArrayRowObjAnn)) (buildConstExprTUSize 10) twoDymArrayExprAnn) stmtSemAnn
+array5Assign = AssignmentStmt array5 (ArrayInitializer (AccessObject (Name "array_row" twoDymArrayRowObjAnn)) (buildConstExprTUSize 10) twoDymArrayExprAnn) stmtSemAnn
 array6Assign = AssignmentStmt array6 (ArrayInitializer tmDescriptorFieldsInit0 (buildConstExprTUSize 10) arrayTMDescriptorExprAnn) stmtSemAnn
 
 foo1, foo2 :: Object SemanticAnn
-foo1 = Variable "foo1" (objSemAnn Mutable TUInt32)
-foo2 = Variable "foo2" (objSemAnn Mutable TUInt32)
+foo1 = Name "foo1" (objSemAnn Mutable TUInt32)
+foo2 = Name "foo2" (objSemAnn Mutable TUInt32)
 
 foo1Assign, foo2Assign :: Statement SemanticAnn
-foo1Assign = AssignmentStmt foo1 (AccessObject (Variable "foo0" (objSemAnn Mutable TUInt32))) stmtSemAnn
+foo1Assign = AssignmentStmt foo1 (AccessObject (Name "foo0" (objSemAnn Mutable TUInt32))) stmtSemAnn
 foo2Assign = AssignmentStmt foo2 uint32Const0 stmtSemAnn
 
 tmDescriptorObjSemAnn, messageObjSemAnn :: SemanticAnn
@@ -82,27 +82,27 @@ tmDescriptorFieldsInit0 =
 
 
 struct0, struct1 :: Object SemanticAnn
-struct0 = Variable "struct0" tmDescriptorObjSemAnn
-struct1 = Variable "struct1" tmDescriptorObjSemAnn
+struct0 = Name "struct0" tmDescriptorObjSemAnn
+struct1 = Name "struct1" tmDescriptorObjSemAnn
 
 struct0Assign, struct1Assign :: Statement SemanticAnn
 struct0Assign = AssignmentStmt struct0 tmDescriptorFieldsInit0 stmtSemAnn
 struct1Assign = AssignmentStmt struct1 (AccessObject struct0) stmtSemAnn
 
 enum0, enum1 :: Object SemanticAnn
-enum0 = Variable "enum0" messageObjSemAnn
-enum1 = Variable "enum1" messageObjSemAnn
+enum0 = Name "enum0" messageObjSemAnn
+enum1 = Name "enum1" messageObjSemAnn
 
 enum0Assign, enum1Assign :: Statement SemanticAnn
 enum0Assign = AssignmentStmt enum0 (EnumVariantInitializer "Message" "Reset" [] messageExprSemAnn) stmtSemAnn
 enum1Assign = AssignmentStmt enum1 (EnumVariantInitializer "Message" "In" [uint32Const0, uint32Const0] messageExprSemAnn) stmtSemAnn
 
 boxVar0 :: Object SemanticAnn
-boxVar0 = Variable "box_var0" boxUInt32SemAnn
+boxVar0 = Name "box_var0" boxUInt32SemAnn
 
 option0, option1 :: Object SemanticAnn
-option0 =  Variable "option0" optionBoxUInt32ObjSemAnn
-option1 =  Variable "option1" optionBoxUInt32ObjSemAnn
+option0 =  Name "option0" optionBoxUInt32ObjSemAnn
+option1 =  Name "option1" optionBoxUInt32ObjSemAnn
 
 unboxVar0 :: Object SemanticAnn
 unboxVar0 = Unbox boxVar0 (objSemAnn Mutable TUInt32)
@@ -116,7 +116,7 @@ option0Assign = AssignmentStmt option0 (MonadicVariantInitializer (Some (AccessO
 option1Assign = AssignmentStmt option1 (MonadicVariantInitializer None optionBoxUInt32ExprSemAnn) stmtSemAnn
 
 str0 :: Object SemanticAnn
-str0 = Variable "str0" (objSemAnn Mutable (TArray TChar (buildConstExprTUSize 12)))
+str0 = Name "str0" (objSemAnn Mutable (TArray TChar (buildConstExprTUSize 12)))
 
 str0Assign :: Statement SemanticAnn
 str0Assign = AssignmentStmt str0 (StringInitializer "Hello world!" (arrayExprSemAnn TUInt32 (buildConstExprTUSize 12))) stmtSemAnn

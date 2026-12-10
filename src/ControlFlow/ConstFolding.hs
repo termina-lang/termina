@@ -40,7 +40,7 @@ testedInitializer _ = throwError $ annotateError Internal ENotConstant
 -- or an element of one, reached down through the initializers. A name that
 -- holds a value gives it as a literal of the type of the object.
 constInitializerOf :: Object SemanticAnn -> ConstFoldMonad (Expression SemanticAnn)
-constInitializerOf obj@(Variable ident ann) = do
+constInitializerOf obj@(Name ident ann) = do
   globalEnv <- ST.gets constEnv
   case M.lookup ident globalEnv of
     Just (ConstValue value) -> do

@@ -776,7 +776,7 @@ objectTermParser = (do
     current <- getState
     startPos <- getPosition
     ident <- objectIdentifierParser
-    return $ Variable ident (located current startPos (incSourceColumn startPos (length ident))))
+    return $ Name ident (located current startPos (incSourceColumn startPos (length ident))))
   <|> parensObjectParser
 
 -- Expression parser

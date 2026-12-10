@@ -20,7 +20,7 @@ import Semantic.AST (TerminaType)
 import Utils.Annotations
 
 data Object a
-  = Variable Identifier a
+  = Name Identifier a
   -- | An array access whose index goes through the bounds check.
   | CheckedArrayIndex (Object a) (Expression a) a
   -- | An array access whose index is known to fall inside the array.
@@ -93,7 +93,7 @@ elaboratedTree = Tree children node
       CheckedIndex size index _ -> [ChildConstExpr size, ChildExpr index]
 
     node obj = case obj of
-      Variable ident ann -> RootNode ident ann
+      Name ident ann -> RootNode ident ann
       CheckedArrayIndex inner index _ -> IndexNode inner index
       UncheckedArrayIndex inner index _ -> IndexNode inner index
       MemberAccess inner ident _ -> FieldNode inner ident
@@ -108,7 +108,7 @@ binaryOperation (UncheckedBinOp op left right _) = Just (op, left, right)
 binaryOperation _ = Nothing
 
 instance Annotated Object where
-  getAnnotation (Variable _ a)                  = a
+  getAnnotation (Name _ a)                      = a
   getAnnotation (CheckedArrayIndex _ _ a)       = a
   getAnnotation (UncheckedArrayIndex _ _ a)     = a
   getAnnotation (MemberAccess _ _ a)            = a
@@ -116,7 +116,7 @@ instance Annotated Object where
   getAnnotation (DereferenceMemberAccess _ _ a) = a
   getAnnotation (Unbox _ a)                     = a
 
-  updateAnnotation (Variable n _) = Variable n
+  updateAnnotation (Name n _) = Name n
   updateAnnotation (CheckedArrayIndex obj e _) = CheckedArrayIndex obj e
   updateAnnotation (UncheckedArrayIndex obj e _) = UncheckedArrayIndex obj e
   updateAnnotation (MemberAccess obj n _) = MemberAccess obj n

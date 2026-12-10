@@ -18,7 +18,7 @@ import qualified Data.Text as T
 -- | Assignable and /accessable/ values. LHS, referencable and accessable.
 -- |Object| should not be invoked directly.
 data Object a
-  = Variable Identifier a
+  = Name Identifier a
   -- ^ Plain identifier |v|
   | ArrayIndexExpression (Object a) (Expression a) a
   -- ^ TArray indexing | eI [ eIx ]|,
@@ -35,7 +35,7 @@ data Object a
   deriving (Show, Functor, Foldable)
 
 instance ShowText (Object a) where
-    showText (Variable ident _) = T.pack ident
+    showText (Name ident _) = T.pack ident
     showText (ArrayIndexExpression obj expr _) = 
         showText obj <> "[" <> showText expr <> "]"
     showText (MemberAccess obj ident _) = 
@@ -146,7 +146,7 @@ semanticTree = Tree children node
       StringInitializer {} -> []
 
     node obj = case obj of
-      Variable ident ann -> RootNode ident ann
+      Name ident ann -> RootNode ident ann
       ArrayIndexExpression inner index _ -> IndexNode inner index
       MemberAccess inner ident _ -> FieldNode inner ident
       DereferenceMemberAccess inner ident _ -> DerefFieldNode inner ident
@@ -154,14 +154,14 @@ semanticTree = Tree children node
       Unbox inner _ -> UnboxNode inner
 
 instance Annotated Object where
-  getAnnotation (Variable _ a)                = a
+  getAnnotation (Name _ a)                    = a
   getAnnotation (ArrayIndexExpression _ _ a) = a
   getAnnotation (MemberAccess _ _ a)          = a
   getAnnotation (Dereference _ a)             = a
   getAnnotation (DereferenceMemberAccess _ _ a) = a
   getAnnotation (Unbox _ a)                   = a
 
-  updateAnnotation (Variable n _) = Variable n
+  updateAnnotation (Name n _) = Name n
   updateAnnotation (ArrayIndexExpression obj e _) = ArrayIndexExpression obj e
   updateAnnotation (MemberAccess obj n _) = MemberAccess obj n
   updateAnnotation (Dereference obj _) = Dereference obj

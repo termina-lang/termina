@@ -24,7 +24,7 @@ import qualified Data.Text as T
 -- | Assignable and /accessable/ values. LHS, referencable and accessable.
 -- |Object| should not be invoked directly.
 data Object a
-  = Variable Identifier a
+  = Name Identifier a
   -- ^ Plain identifier |v|
   | ArrayIndexExpression (Object a) (Expression a) a
   -- ^ TArray indexing | eI [ eIx ]|,
@@ -45,7 +45,7 @@ data Object a
   deriving (Show, Functor, Foldable)
 
 instance ShowText (Object a) where
-    showText (Variable ident _) = T.pack ident
+    showText (Name ident _) = T.pack ident
     showText (ArrayIndexExpression obj expr _) = 
         showText obj <> "[" <> showText expr <> "]"
     showText (MemberAccess obj ident _) = 
@@ -130,14 +130,14 @@ instance ShowText (Expression a) where
         showText obj <> " is " <> showText variant
 
 instance Annotated Object where
-  getAnnotation (Variable _ a)                  = a
+  getAnnotation (Name _ a)                      = a
   getAnnotation (ArrayIndexExpression _ _ a)    = a
   getAnnotation (MemberAccess _ _ a)            = a
   getAnnotation (Dereference _ a)               = a
   getAnnotation (DereferenceMemberAccess _ _ a) = a
   getAnnotation (ArraySlice _ _ _ a) = a
 
-  updateAnnotation (Variable v _) = Variable v
+  updateAnnotation (Name v _) = Name v
   updateAnnotation (ArrayIndexExpression e eIx _) = ArrayIndexExpression e eIx
   updateAnnotation (MemberAccess e n _) = MemberAccess e n
   updateAnnotation (Dereference e _) = Dereference e

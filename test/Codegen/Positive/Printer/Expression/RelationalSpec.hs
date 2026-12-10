@@ -11,8 +11,8 @@ uint16Const1024 :: Expression SemanticAnn
 uint16Const1024 = Literal (I (TInteger 1024 DecRepr) (Just TUInt16)) uint16ExprSemAnn
 
 var0, var1 :: Object SemanticAnn
-var0 = Variable "var0" (objSemAnn Mutable TUInt16)
-var1 = Variable "var1" boxUInt16SemAnn
+var0 = Name "var0" (objSemAnn Mutable TUInt16)
+var1 = Name "var1" boxUInt16SemAnn
 
 unboxVar1 :: Object SemanticAnn
 unboxVar1 = Unbox var1 (objSemAnn Mutable TUInt16)

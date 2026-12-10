@@ -108,7 +108,7 @@ packedMemberReference loc = \case
   SAST.ArrayIndexExpression base _ _      -> packedMemberReference loc base
   SAST.Dereference base _                 -> packedMemberReference loc base
   SAST.Unbox base _                       -> packedMemberReference loc base
-  SAST.Variable {}                        -> return Nothing
+  SAST.Name {}                        -> return Nothing
 
   where
 
@@ -148,14 +148,14 @@ fixedLocationReference obj = do
   case (ty, obj) of
     (TFixedLocation _, SAST.MemberAccess _ ident _)            -> return (Just ident)
     (TFixedLocation _, SAST.DereferenceMemberAccess _ ident _) -> return (Just ident)
-    (TFixedLocation _, SAST.Variable ident _)                  -> return (Just ident)
+    (TFixedLocation _, SAST.Name ident _)                  -> return (Just ident)
     _ -> case obj of
       SAST.MemberAccess parent _ _            -> fixedLocationReference parent
       SAST.DereferenceMemberAccess parent _ _ -> fixedLocationReference parent
       SAST.ArrayIndexExpression base _ _      -> fixedLocationReference base
       SAST.Dereference base _                 -> fixedLocationReference base
       SAST.Unbox base _                       -> fixedLocationReference base
-      SAST.Variable {}                        -> return Nothing
+      SAST.Name {}                        -> return Nothing
 
 -- | Whether a named type is a struct carrying the @packed@ modifier.
 isPackedStruct :: Location -> Identifier -> SemanticMonad Bool
@@ -474,9 +474,9 @@ typeObject ::
   -- The object to type
   -> Object ParserAnn
   -> SemanticMonad (SAST.Object SemanticAnn)
-typeObject getVarTy (Variable ident ann) = do
+typeObject getVarTy (Name ident ann) = do
   (ak, ty) <- getVarTy (getLocation ann) ident
-  checkObjectNotMoved (getLocation ann) $ SAST.Variable ident (buildExpAnnObj ann ak ty)
+  checkObjectNotMoved (getLocation ann) $ SAST.Name ident (buildExpAnnObj ann ak ty)
 typeObject getVarTy (ArrayIndexExpression obj idx ann) = do
   typed_obj <- typeObject getVarTy obj
   (obj_ak, obj_ty) <- getObjType typed_obj
@@ -819,7 +819,7 @@ typeSizeParam :: Location
   -> PAST.TypeSpecifier ParserAnn
   -> TypeParameter ParserAnn
   -> SemanticMonad (SAST.Expression SemanticAnn)
-typeSizeParam loc typeObj _ (TypeParamIdentifier ident) = typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Variable ident (undocumented loc)))
+typeSizeParam loc typeObj _ (TypeParamIdentifier ident) = typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Name ident (undocumented loc)))
 typeSizeParam _loc typeObj _ (TypeParamSize s) = typeExpression (Just (TConstSubtype TUSize)) typeObj s
 typeSizeParam loc _ ts _ = throwError $ annotateError loc (EInvalidTypeSpecifier ts)
 
@@ -844,7 +844,7 @@ typeTypeSpecifier loc typeObj ts@(TSDefinedType "AtomicArrayAccess" [typeParam, 
     TypeParamTypeSpec ts' -> typeTypeSpecifier loc typeObj ts'
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
   tySizeParam <- case sizeParam of
-    TypeParamIdentifier ident ->  typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Variable ident (undocumented loc)))
+    TypeParamIdentifier ident ->  typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Name ident (undocumented loc)))
     TypeParamSize s -> typeExpression (Just (TConstSubtype TUSize)) typeObj s
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
   return $ TAtomicArrayAccess tyTypeParam tySizeParam
@@ -859,7 +859,7 @@ typeTypeSpecifier loc typeObj ts@(TSDefinedType "AtomicArray" [typeParam, sizePa
     TypeParamTypeSpec ts' -> typeTypeSpecifier loc typeObj ts'
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
   tySizeParam <- case sizeParam of
-    TypeParamIdentifier ident ->  typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Variable ident (undocumented loc)))
+    TypeParamIdentifier ident ->  typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Name ident (undocumented loc)))
     TypeParamSize s -> typeExpression (Just (TConstSubtype TUSize)) typeObj s
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
   return $ TAtomicArray tyTypeParam tySizeParam
@@ -891,7 +891,7 @@ typeTypeSpecifier loc typeObj ts@(TSDefinedType "MsgQueue" [typeParam, sizeParam
     TypeParamTypeSpec ts' -> typeTypeSpecifier loc typeObj ts'
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
   tySizeParam <- case sizeParam of
-    TypeParamIdentifier ident ->  typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Variable ident (undocumented loc)))
+    TypeParamIdentifier ident ->  typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Name ident (undocumented loc)))
     TypeParamSize s -> typeExpression (Just (TConstSubtype TUSize)) typeObj s
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
   return $ TMsgQueue tyTypeParam tySizeParam
@@ -901,7 +901,7 @@ typeTypeSpecifier loc typeObj ts@(TSDefinedType "Pool" [typeParam, sizeParam]) =
     TypeParamTypeSpec ts' -> typeTypeSpecifier loc typeObj ts'
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
   tySizeParam <- case sizeParam of
-    TypeParamIdentifier ident ->  typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Variable ident (undocumented loc)))
+    TypeParamIdentifier ident ->  typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Name ident (undocumented loc)))
     TypeParamSize s -> typeExpression (Just (TConstSubtype TUSize)) typeObj s
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
   return $ TPool tyTypeParam tySizeParam
@@ -911,7 +911,7 @@ typeTypeSpecifier loc typeObj ts@(TSDefinedType "Deque" [typeParam, sizeParam]) 
     TypeParamTypeSpec ts' -> typeTypeSpecifier loc typeObj ts'
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
   tySizeParam <- case sizeParam of
-    TypeParamIdentifier ident ->  typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Variable ident (undocumented loc)))
+    TypeParamIdentifier ident ->  typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Name ident (undocumented loc)))
     TypeParamSize s -> typeExpression (Just (TConstSubtype TUSize)) typeObj s
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
   return $ TDeque tyTypeParam tySizeParam
@@ -1262,7 +1262,7 @@ typeExpression ::
 -- Object access
 typeExpression expectedType typeObj (AccessObject obj) = do
   case obj of 
-    Variable ident loc -> do
+    Name ident loc -> do
       -- | This is the case of a single variable access.
       -- | We need to check if the variable name refers to a constexpression or not
       glb <- ST.gets global
@@ -1601,7 +1601,7 @@ typeExpression expectedType typeObj (ReferenceExpression refKind rhs_e pann) =
   where 
 
     evalArraySizeExpr :: SAST.Expression SemanticAnn -> SemanticMonad (SAST.Expression SemanticAnn)
-    evalArraySizeExpr expr@(SAST.AccessObject (SAST.Variable ident' _)) = do
+    evalArraySizeExpr expr@(SAST.AccessObject (SAST.Name ident' _)) = do
       glb <- ST.gets global
       case M.lookup ident' glb of
         Just (GlobalDeclaration (ConstExpr _ _ty cexpr _ _)) -> do

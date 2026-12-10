@@ -133,7 +133,7 @@ getTimerPeriod (SAST.StructInitializer [FieldValueAssignment "period" (SAST.Stru
 
         evalExpression :: SAST.Expression a -> MASTGenMonad TInteger
         evalExpression (SAST.Literal (I val _) _) = return val
-        evalExpression (SAST.AccessObject (SAST.Variable obj _)) = do
+        evalExpression (SAST.AccessObject (SAST.Name obj _)) = do
             glbMap <- gets (globalConstants . progArch)
             case M.lookup obj glbMap of
                 Just (TPGlobalConstant _ _ (SAST.Literal (I val _) _) _) -> return val

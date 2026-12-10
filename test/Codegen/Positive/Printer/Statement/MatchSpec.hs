@@ -16,8 +16,8 @@ arrayObjAnn = arrayObjSemAnn Mutable TUInt32 (buildConstExprTUSize 10)
 boxArrayObjAnn = boxArrayObjSemAnn TUInt32 (buildConstExprTUSize 10)
 
 param0, param1 :: Object SemanticAnn
-param0 = Variable "param0" boxUInt32SemAnn
-param1 = Variable "param1" boxArrayObjAnn
+param0 = Name "param0" boxUInt32SemAnn
+param1 = Name "param1" boxArrayObjAnn
 
 uint32Const0 :: Expression SemanticAnn
 uint32Const0 = Literal (I (TInteger 0 DecRepr) (Just TUInt32)) uint32ExprSemAnn
@@ -26,13 +26,13 @@ usizeConst0x8 :: Expression SemanticAnn
 usizeConst0x8 = Literal (I (TInteger 8 DecRepr) (Just TUSize)) (simpleTySemAnn (TConstSubtype TUSize))
 
 optionVar :: Expression SemanticAnn
-optionVar = AccessObject (Variable "option_var" optionBoxUInt32ObjSemAnn)
+optionVar = AccessObject (Name "option_var" optionBoxUInt32ObjSemAnn)
 
 array0IndexConstant :: Expression SemanticAnn
 array0IndexConstant = AccessObject (ArrayIndexExpression (Unbox param1 arrayObjAnn) usizeConst0x8 (objSemAnn Mutable TUInt32))
 
 foo1 :: Object SemanticAnn
-foo1 = Variable "foo1" (objSemAnn Mutable TUInt32)
+foo1 = Name "foo1" (objSemAnn Mutable TUInt32)
 
 param0ToFoo1, constToFoo1 :: Statement SemanticAnn
 param0ToFoo1 = AssignmentStmt foo1 (AccessObject (Unbox param0 (objSemAnn Mutable TUInt32))) stmtSemAnn

@@ -19,7 +19,7 @@ import Lowering.Errors
 -- and that the semantic annotation is correct. If the object is not well-typed, the
 -- function will throw an error.
 getObjType :: (MonadError LoweringError m) => SAST.Object SemanticAnn -> m (SAST.TerminaType SemanticAnn)
-getObjType (SAST.Variable _ (SemanticAnn (ETy (ObjectType _ ts)) _))                  = return ts
+getObjType (SAST.Name _ (SemanticAnn (ETy (ObjectType _ ts)) _))                  = return ts
 getObjType (SAST.ArrayIndexExpression _ _ (SemanticAnn (ETy (ObjectType _ ts)) _))    = return ts
 getObjType (SAST.MemberAccess _ _ (SemanticAnn (ETy (ObjectType _ ts)) _))            = return ts
 getObjType (SAST.MemberAccess _ _ (SemanticAnn (ETy (AccessPortObjType _ _ ts)) _))     = return ts

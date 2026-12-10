@@ -427,8 +427,8 @@ getGlobDeclModules progArchitecture =
 -- and that the semantic annotation is correct. If the object is not well-typed, the
 -- function will throw an error.
 getObjType :: (MonadError ArchitectureError m) => Object SemanticAnn -> m (TerminaType SemanticAnn)
-getObjType (Variable _ (SemanticAnn (ETy (ObjectType _ ts)) _))                  = return ts
-getObjType (Variable {}) = throwError $ annotateError Internal EInvalidObjectTypeAnnotation
+getObjType (Name _ (SemanticAnn (ETy (ObjectType _ ts)) _))                  = return ts
+getObjType (Name {}) = throwError $ annotateError Internal EInvalidObjectTypeAnnotation
 getObjType (ArrayIndexExpression _ _ (SemanticAnn (ETy (ObjectType _ ts)) _))    = return ts
 getObjType (ArrayIndexExpression {}) = throwError $ annotateError Internal EInvalidObjectTypeAnnotation
 getObjType (MemberAccess _ _ (SemanticAnn (ETy (ObjectType _ ts)) _))            = return ts
@@ -501,7 +501,7 @@ getPortName obj = do
         _ -> throwError $ annotateError Internal EExpectedPort
 
 getObjOptionBoxName :: (MonadError ArchitectureError m) => Object SemanticAnn -> m Identifier
-getObjOptionBoxName obj@(Variable name _) = do
+getObjOptionBoxName obj@(Name name _) = do
   ty <- getObjType obj
   case ty of
     TOption (TBoxSubtype _) -> return name
@@ -511,7 +511,7 @@ getObjOptionBoxName (Dereference expr _) = getObjOptionBoxName expr
 getObjOptionBoxName _ = throwError $ annotateError Internal EExpectedOptionBoxType
 
 getObjBoxName :: (MonadError ArchitectureError m) => Object SemanticAnn -> m Identifier
-getObjBoxName obj@(Variable name _) = do
+getObjBoxName obj@(Name name _) = do
   ty <- getObjType obj
   case ty of
     TBoxSubtype _ -> return name

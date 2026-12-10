@@ -73,7 +73,7 @@ data Rewriter f a = Rewriter
 -- reports the outermost annotation first.
 rewriteObject :: Applicative f => Rewriter f a -> Object a -> f (Object a)
 rewriteObject r obj = case obj of
-  Variable ident ann -> Variable ident <$> onAnnotation r ann
+  Name ident ann -> Name ident <$> onAnnotation r ann
   ArrayIndexExpression inner index ann ->
     (\ann' inner' index' -> ArrayIndexExpression inner' index' ann')
       <$> onAnnotation r ann <*> onObject r inner <*> onExpression r index

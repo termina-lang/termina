@@ -47,15 +47,15 @@ structAFieldsInit0 =
 structAFieldsInit1 :: Expression SemanticAnn
 structAFieldsInit1 = 
     StructInitializer
-        [FieldValueAssignment "field_a" (AccessObject (Variable "param0" (objSemAnn Mutable TUInt32))) stmtSemAnn,
+        [FieldValueAssignment "field_a" (AccessObject (Name "param0" (objSemAnn Mutable TUInt32))) stmtSemAnn,
          FieldValueAssignment "field_b" (ArrayInitializer uint32Const0 (buildConstExprTUSize 10) arrayExprAnn) stmtSemAnn,
          FieldValueAssignment "field_c" uint32Const0xFFFF0000 stmtSemAnn] structAExprSemAnn
 
 structAFieldsInit3 :: Expression SemanticAnn
 structAFieldsInit3 = 
     StructInitializer
-        [FieldValueAssignment "field_a" (AccessObject (Variable "param0" (objSemAnn Mutable TUInt32))) stmtSemAnn,
-         FieldValueAssignment "field_b" (AccessObject (Dereference (Variable "param1" refArrayAnn) arrayObjAnn)) stmtSemAnn,
+        [FieldValueAssignment "field_a" (AccessObject (Name "param0" (objSemAnn Mutable TUInt32))) stmtSemAnn,
+         FieldValueAssignment "field_b" (AccessObject (Dereference (Name "param1" refArrayAnn) arrayObjAnn)) stmtSemAnn,
          FieldValueAssignment "field_c" uint32Const0xFFFF0000 stmtSemAnn] structAExprSemAnn
 
 tmDescriptorFieldsInit0 :: Expression SemanticAnn
@@ -80,10 +80,10 @@ struct0Declaration0, struct0Declaration1, struct0Declaration2, struct1Declaratio
 struct0Declaration0 = Declaration "struct0" Mutable tmDescriptorTS (Just tmDescriptorFieldsInit0) stmtSemAnn
 struct0Declaration1 = Declaration "struct0" Mutable tmDescriptorTS (Just tmDescriptorFieldsInit1) stmtSemAnn
 struct0Declaration2 = Declaration "struct0" Mutable tmDescriptorTS (Just tmDescriptorFieldsInit3) stmtSemAnn
-struct1Declaration = Declaration "struct1" Mutable tmDescriptorTS (Just (AccessObject (Variable "struct0" tmDescriptorObjSemAnn))) stmtSemAnn
+struct1Declaration = Declaration "struct1" Mutable tmDescriptorTS (Just (AccessObject (Name "struct0" tmDescriptorObjSemAnn))) stmtSemAnn
 
 struct0 :: Object SemanticAnn
-struct0 = Variable "struct0" tmDescriptorObjSemAnn
+struct0 = Name "struct0" tmDescriptorObjSemAnn
 
 struct0field0 :: Expression SemanticAnn
 struct0field0 = AccessObject (MemberAccess struct0 "field0" (objSemAnn Mutable TUInt32))

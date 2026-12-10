@@ -9,10 +9,10 @@ import Semantic.Types
 import Semantic.Environment (builtinParameter)
 
 self, tmChannel, bar0, bar1 :: Object SemanticAnn
-self = Variable "self" (refGlobalResourceSemAnn "Resource")
-tmChannel = Variable "tm_channel" (msgQueueSemAnn (TStruct "TMDescriptor"))
-bar0 = Variable "bar0" (objSemAnn Mutable TUInt16)
-bar1 = Variable "bar1" boxUInt16SemAnn
+self = Name "self" (refGlobalResourceSemAnn "Resource")
+tmChannel = Name "tm_channel" (msgQueueSemAnn (TStruct "TMDescriptor"))
+bar0 = Name "bar0" (objSemAnn Mutable TUInt16)
+bar1 = Name "bar1" boxUInt16SemAnn
 
 selfDereference :: Object SemanticAnn
 selfDereference = Dereference self (resourceObjSemAnn Mutable "Resource")

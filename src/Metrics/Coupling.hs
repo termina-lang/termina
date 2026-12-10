@@ -205,8 +205,8 @@ expressionCalls cls expr = here ++ concatMap (expressionCalls cls) (childExpress
 isSelf :: Object a -> Bool
 isSelf obj =
   case obj of
-    Variable ident _ -> ident == "self"
-    Dereference (Variable ident _) _ -> ident == "self"
+    Name ident _ -> ident == "self"
+    Dereference (Name ident _) _ -> ident == "self"
     _ -> False
 
 -- | The name of the port that an object of the form @self->port@ names.

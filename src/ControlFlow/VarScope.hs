@@ -225,7 +225,7 @@ firstAccessAssigns ident body =
       , refineFalse = const (return ())
       }
 
-    statement (AssignmentStmt (Variable v _) e _)
+    statement (AssignmentStmt (Name v _) e _)
       | v == ident = readExpr e >> putPath (Assigned True)
     statement (AssignmentStmt obj e _) = readChildren [ChildObject obj, ChildExpr e]
     statement (Declaration _ _ _ mInit _) = mapM_ readExpr mInit
@@ -245,7 +245,7 @@ firstAccessAssigns ident body =
           readChildren [ChildObject port, ChildExpr index, ChildExpr value] >> putPath (Assigned True)
     simpleBlock bb = mapM_ readChildren (simpleBlockChildren bb)
 
-    isDestination (ReferenceExpression _ (Variable v _) _) = v == ident
+    isDestination (ReferenceExpression _ (Name v _) _) = v == ident
     isDestination _ = False
 
     readExpr e = readChildren [ChildExpr e]
