@@ -52,7 +52,7 @@ constInitializerOf (MemberAccess obj field _) = do
   initializer <- constInitializerOf obj
   case initializer of
     StructInitializer fields _ ->
-      case [expr | FieldValueAssignment name expr _ <- fields, name == field] of
+      case [expr | FieldValueAssignment name expr _ <- fields, name == (identName field)] of
         [expr] -> return expr
         _ -> throwError $ annotateError Internal ENotConstant
     _ -> throwError $ annotateError Internal ENotConstant

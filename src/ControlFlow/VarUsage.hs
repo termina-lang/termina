@@ -109,9 +109,9 @@ selfFieldKey ident = "self->" ++ ident
 objectKey :: Object SemanticAnn -> Identifier
 objectKey (Name ident _) = ident
 objectKey (ArrayIndexExpression obj _ _) = objectKey obj ++ "[]"
-objectKey (MemberAccess obj ident _) = objectKey obj ++ "->" ++ ident
+objectKey (MemberAccess obj ident _) = objectKey obj ++ "->" ++ (identName ident)
 objectKey (Dereference obj _) = objectKey obj
-objectKey (DereferenceMemberAccess obj ident _) = objectKey obj ++ "->" ++ ident
+objectKey (DereferenceMemberAccess obj ident _) = objectKey obj ++ "->" ++ (identName ident)
 objectKey (Unbox obj _) = objectKey obj
 
 markDeclared :: Identifier -> Location -> VarUsageMonad ()
@@ -271,8 +271,8 @@ readSelfMemberFunction _ _ = return ()
 readExpression :: Expression SemanticAnn -> VarUsageMonad ()
 readExpression expr = do
   case expr of
-    MemberFunctionCall obj ident _ _ -> readSelfMemberFunction obj ident
-    DerefMemberFunctionCall obj ident _ _ -> readSelfMemberFunction obj ident
+    MemberFunctionCall obj ident _ _ -> readSelfMemberFunction obj (identName ident)
+    DerefMemberFunctionCall obj ident _ _ -> readSelfMemberFunction obj (identName ident)
     _ -> return ()
   mapM_ readChild (expressionChildren expr)
 

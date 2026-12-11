@@ -22,7 +22,7 @@ tmDescriptor0 :: Object SemanticAnn
 tmDescriptor0 = Name "tm_descriptor0" (structObjSemAnn Mutable "TMDescriptor")
 
 tmDescriptor0field0 :: Object SemanticAnn
-tmDescriptor0field0 = MemberAccess tmDescriptor0 "field0" (objSemAnn Mutable TUInt32)
+tmDescriptor0field0 = MemberAccess tmDescriptor0 (internalMemberRefIdent "TMDescriptor" "field0") (objSemAnn Mutable TUInt32)
 
 castTMDescriptor0field0toUInt8 :: Expression SemanticAnn
 castTMDescriptor0field0toUInt8 = Casting (AccessObject tmDescriptor0field0) TUInt8 uint8ExprSemAnn

@@ -110,79 +110,79 @@ lowerStatements acc (stmt : xs) =
                         -- | If the object is an access port of a user-defined interface type, we shall create
                         -- a new procedure call block
                         TAccessPort (TInterface RegularInterface _) ->
-                            lowerStatements (ProcedureInvoke obj funcName args ann' : acc) xs
+                            lowerStatements (ProcedureInvoke obj (identName funcName) args ann' : acc) xs
                         TAccessPort (TInterface SystemInterface _) ->
-                            lowerStatements (SystemCall obj funcName args ann' : acc) xs
+                            lowerStatements (SystemCall obj (identName funcName) args ann' : acc) xs
                         TAccessPort (TInterface TestInterface _) ->
-                            lowerStatements (SystemCall obj funcName args ann' : acc) xs
+                            lowerStatements (SystemCall obj (identName funcName) args ann' : acc) xs
                         -- | If the object is an access port to an allocator, we shall create a new block
                         -- of the corresponding type (AllocBox or FreeBox)
                         TAccessPort (TAllocator _) -> do
                             -- | We need to check the operation (alloc or free)
-                            case funcName of
+                            case identName funcName of
                                 "alloc" -> case args of
                                     [opt] -> lowerStatements (AllocBox obj opt ann' : acc) xs
-                                    _ -> throwError $ InternalError ("lowerStatements: unexpected number of arguments of procedure " ++ funcName)
+                                    _ -> throwError $ InternalError ("lowerStatements: unexpected number of arguments of procedure " ++ (identName funcName))
                                 "free" -> case args of
                                     [elemnt] -> lowerStatements (FreeBox obj elemnt ann' : acc) xs
-                                    _ -> throwError $ InternalError ("lowerStatements: unexpected number of arguments of procedure " ++ funcName)
-                                _ -> throwError $ InternalError ("lowerStatements: unexpected function name " ++ funcName)
+                                    _ -> throwError $ InternalError ("lowerStatements: unexpected number of arguments of procedure " ++ (identName funcName))
+                                _ -> throwError $ InternalError ("lowerStatements: unexpected function name " ++ (identName funcName))
                         -- | If the object is an access port to an atomic
                         -- object, we shall create a new block of the
                         -- corresponding type (AtomicLoad, AtomicStore,
                         -- AtomicArrayLoad or AtomicArrayStore)
                         TAccessPort (TAtomicAccess _) -> do
                             -- | We need to check the operation (load or store)
-                            case funcName of
+                            case identName funcName of
                                 "load" -> case args of
                                     [retval] -> lowerStatements (AtomicLoad obj retval ann' : acc) xs
-                                    _ -> throwError $ InternalError ("lowerStatements: unexpected number of arguments of procedure " ++ funcName)
+                                    _ -> throwError $ InternalError ("lowerStatements: unexpected number of arguments of procedure " ++ (identName funcName))
                                 "store" -> case args of
                                     [value] -> lowerStatements (AtomicStore obj value ann' : acc) xs
-                                    _ -> throwError $ InternalError ("lowerStatements: unexpected number of arguments of procedure " ++ funcName)
+                                    _ -> throwError $ InternalError ("lowerStatements: unexpected number of arguments of procedure " ++ (identName funcName))
                                 "fetch_add" -> case args of
                                     [value, retval] -> lowerStatements (AtomicFetchAdd obj value retval ann' : acc) xs
-                                    _ -> throwError $ InternalError ("lowerStatements: unexpected number of arguments of procedure " ++ funcName)
-                                _ -> throwError $ InternalError ("lowerStatements: unexpected function name " ++ funcName)
+                                    _ -> throwError $ InternalError ("lowerStatements: unexpected number of arguments of procedure " ++ (identName funcName))
+                                _ -> throwError $ InternalError ("lowerStatements: unexpected function name " ++ (identName funcName))
                         TAccessPort (TAtomicArrayAccess {}) -> do
                             -- | We need to check the operation (load_index or store_index)
-                            case funcName of
+                            case identName funcName of
                                 "load_index" -> case args of
                                     [index, retval] -> lowerStatements (AtomicArrayLoad obj index retval ann' : acc) xs
-                                    _ -> throwError $ InternalError ("lowerStatements: unexpected number of arguments of procedure " ++ funcName)
+                                    _ -> throwError $ InternalError ("lowerStatements: unexpected number of arguments of procedure " ++ (identName funcName))
                                 "store_index" -> case args of
                                     [index, value] -> lowerStatements (AtomicArrayStore obj index value ann' : acc) xs
-                                    _ -> throwError $ InternalError ("lowerStatements: unexpected number of arguments of procedure " ++ funcName)
+                                    _ -> throwError $ InternalError ("lowerStatements: unexpected number of arguments of procedure " ++ (identName funcName))
                                 "fetch_add_index" -> case args of
                                     [index, value, retval] -> lowerStatements (AtomicArrayFetchAdd obj index value retval ann' : acc) xs
-                                    _ -> throwError $ InternalError ("lowerStatements: unexpected number of arguments of procedure " ++ funcName)
-                                _ -> throwError $ InternalError ("lowerStatements: unexpected function name " ++ funcName)
+                                    _ -> throwError $ InternalError ("lowerStatements: unexpected number of arguments of procedure " ++ (identName funcName))
+                                _ -> throwError $ InternalError ("lowerStatements: unexpected function name " ++ (identName funcName))
                         -- | If the object is an output port, we shall create a
                         -- new block of the corresponding type (SendMessage)
                         TOutPort _ -> do
-                            case funcName of
+                            case identName funcName of
                                 "send" -> case args of
                                     [msg] -> lowerStatements (SendMessage obj msg ann' : acc) xs
-                                    _ -> throwError $ InternalError ("lowerStatements: unexpected number of arguments of procedure " ++ funcName)
-                                _ -> throwError $ InternalError ("lowerStatements: unexpected function name " ++ funcName)
+                                    _ -> throwError $ InternalError ("lowerStatements: unexpected number of arguments of procedure " ++ (identName funcName))
+                                _ -> throwError $ InternalError ("lowerStatements: unexpected function name " ++ (identName funcName))
                         -- | If the object is an access port to a deque, we shall
                         -- create a new block of the corresponding type
                         -- (DequeTake, DequePut or DequeExchange)
                         TAccessPort (TDequeAccess _) -> do
-                            case (funcName, args) of
+                            case (identName funcName, args) of
                                 ("take", [opt]) -> lowerStatements (DequeTake DequeFront obj opt ann' : acc) xs
                                 ("take_back", [opt]) -> lowerStatements (DequeTake DequeBack obj opt ann' : acc) xs
                                 ("put", [elemnt]) -> lowerStatements (DequePut DequeBack obj elemnt ann' : acc) xs
                                 ("put_front", [elemnt]) -> lowerStatements (DequePut DequeFront obj elemnt ann' : acc) xs
                                 ("try_put", [elemnt, out]) -> lowerStatements (DequeExchange DequeTryPut obj elemnt out ann' : acc) xs
                                 ("replace", [elemnt, out]) -> lowerStatements (DequeExchange DequeReplace obj elemnt out ann' : acc) xs
-                                _ -> throwError $ InternalError ("lowerStatements: unexpected call to procedure " ++ funcName)
+                                _ -> throwError $ InternalError ("lowerStatements: unexpected call to procedure " ++ (identName funcName))
                         -- | The procedures of the components of a unit test
                         -- are invoked as any other procedure
                         TAccessPort (TTestEmitterAccess _) ->
-                            lowerStatements (ProcedureInvoke obj funcName args ann' : acc) xs
+                            lowerStatements (ProcedureInvoke obj (identName funcName) args ann' : acc) xs
                         TAccessPort (TTestChannelAccess _) ->
-                            lowerStatements (ProcedureInvoke obj funcName args ann' : acc) xs
+                            lowerStatements (ProcedureInvoke obj (identName funcName) args ann' : acc) xs
                         _ -> throwError $ InternalError ("lowerStatements: unexpected object type " ++ show obj_ty)
                 -- | We must repeat the same process for dereference member
                 -- function calls.  In this case, the object must be of a

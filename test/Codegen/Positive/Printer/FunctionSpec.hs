@@ -86,10 +86,10 @@ struct0 :: Object SemanticAnn
 struct0 = Name "struct0" tmDescriptorObjSemAnn
 
 struct0field0 :: Expression SemanticAnn
-struct0field0 = AccessObject (MemberAccess struct0 "field0" (objSemAnn Mutable TUInt32))
+struct0field0 = AccessObject (MemberAccess struct0 (internalMemberRefIdent "TMDescriptor" "field0") (objSemAnn Mutable TUInt32))
 
 struct0Assignment0 :: Statement SemanticAnn
-struct0Assignment0 = AssignmentStmt (MemberAccess struct0 "field0" (objSemAnn Mutable TUInt32)) (BinOp Addition struct0field0 constUInt32 uint32ExprSemAnn) unitSemAnn
+struct0Assignment0 = AssignmentStmt (MemberAccess struct0 (internalMemberRefIdent "TMDescriptor" "field0") (objSemAnn Mutable TUInt32)) (BinOp Addition struct0field0 constUInt32 uint32ExprSemAnn) unitSemAnn
 
 returnVoid :: Statement SemanticAnn
 returnVoid = ReturnStmt Nothing unitSemAnn

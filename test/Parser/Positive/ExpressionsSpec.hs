@@ -74,9 +74,9 @@ spec = describe "Parser: expressions" $ do
     it "parses a bare variable" $
       expr "x" `shouldSatisfy` \case Right (AccessObject (Name "x" _)) -> True; _ -> False
     it "parses a member access" $
-      expr "a.b" `shouldSatisfy` \case Right (AccessObject (MemberAccess _ "b" _)) -> True; _ -> False
+      expr "a.b" `shouldSatisfy` \case Right (AccessObject (MemberAccess _ (Ident "b" _) _)) -> True; _ -> False
     it "parses a dereferencing member access" $
-      expr "a->b" `shouldSatisfy` \case Right (AccessObject (DereferenceMemberAccess _ "b" _)) -> True; _ -> False
+      expr "a->b" `shouldSatisfy` \case Right (AccessObject (DereferenceMemberAccess _ (Ident "b" _) _)) -> True; _ -> False
     it "parses an array index" $
       expr "a[i]" `shouldSatisfy` \case Right (AccessObject (ArrayIndexExpression _ _ _)) -> True; _ -> False
     it "parses a nested member access" $ head' "a.b.c" `shouldBe` Right "AccessObject"
@@ -94,9 +94,9 @@ spec = describe "Parser: expressions" $ do
     it "parses a nested function call" $
       expr "f(g(x))" `shouldSatisfy` \case Right (FunctionCall (Ident "f" _) [_] _) -> True; _ -> False
     it "parses a method call through '.'" $
-      expr "o.m(x)" `shouldSatisfy` \case Right (MemberFunctionCall _ "m" _ _) -> True; _ -> False
+      expr "o.m(x)" `shouldSatisfy` \case Right (MemberFunctionCall _ (Ident "m" _) _ _) -> True; _ -> False
     it "parses a method call through '->'" $
-      expr "self->m(x)" `shouldSatisfy` \case Right (DerefMemberFunctionCall _ "m" _ _) -> True; _ -> False
+      expr "self->m(x)" `shouldSatisfy` \case Right (DerefMemberFunctionCall _ (Ident "m" _) _ _) -> True; _ -> False
 
   describe "enum variant test" $
     it "parses an 'is' enum variant test" $
@@ -109,10 +109,10 @@ spec = describe "Parser: expressions" $ do
         Right (IsEnumVariantExpression (FunctionCall (Ident "f" _) _ _) (Ident "Colour" _) (Ident "Red" _) _) -> True; _ -> False
     it "parses a monadic variant test on a method call" $
       expr "self->m(x) is None" `shouldSatisfy` \case
-        Right (IsMonadicVariantExpression (DerefMemberFunctionCall _ "m" _ _) NoneLabel _) -> True; _ -> False
+        Right (IsMonadicVariantExpression (DerefMemberFunctionCall _ (Ident "m" _) _ _) NoneLabel _) -> True; _ -> False
     it "parses a monadic variant test on a call through '.'" $
       expr "p.m() is Some" `shouldSatisfy` \case
-        Right (IsMonadicVariantExpression (MemberFunctionCall _ "m" _ _) SomeLabel _) -> True; _ -> False
+        Right (IsMonadicVariantExpression (MemberFunctionCall _ (Ident "m" _) _ _) SomeLabel _) -> True; _ -> False
     it "parses a variant test on an expression in parentheses" $
       expr "(f(x)) is Success" `shouldSatisfy` \case
         Right (IsMonadicVariantExpression (FunctionCall (Ident "f" _) _ _) SuccessLabel _) -> True; _ -> False

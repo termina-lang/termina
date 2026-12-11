@@ -264,9 +264,9 @@ exprRefs locals (SAST.Casting e _ _) = exprRefs locals e
 exprRefs locals (SAST.FunctionCall ident args ann) =
     Ref (getLocation ann) (TopLevel (SAST.identName ident)) : concatMap (exprRefs locals) args
 exprRefs locals (SAST.MemberFunctionCall obj ident args ann) =
-    memberCall locals obj ident args ann
+    memberCall locals obj (SAST.identName ident) args ann
 exprRefs locals (SAST.DerefMemberFunctionCall obj ident args ann) =
-    memberCall locals obj ident args ann
+    memberCall locals obj (SAST.identName ident) args ann
 exprRefs locals (SAST.ArrayInitializer e size _) =
     exprRefs locals e ++ exprRefs locals size
 exprRefs locals (SAST.ArrayExprListInitializer es _) = concatMap (exprRefs locals) es
@@ -315,9 +315,9 @@ objRefs locals (SAST.Name ident ann) =
         Nothing -> Ref (getLocation ann) (TopLevel ident) : typeOf ann
 objRefs locals (SAST.ArrayIndexExpression obj idx _) =
     objRefs locals obj ++ exprRefs locals idx
-objRefs locals (SAST.MemberAccess obj ident ann) = memberAccess locals obj ident ann
+objRefs locals (SAST.MemberAccess obj ident ann) = memberAccess locals obj (SAST.identName ident) ann
 objRefs locals (SAST.Dereference obj _) = objRefs locals obj
-objRefs locals (SAST.DereferenceMemberAccess obj ident ann) = memberAccess locals obj ident ann
+objRefs locals (SAST.DereferenceMemberAccess obj ident ann) = memberAccess locals obj (SAST.identName ident) ann
 objRefs locals (SAST.Unbox obj _) = objRefs locals obj
 
 memberAccess :: Locals -> SAST.Object SemanticAnn -> Identifier -> SemanticAnn

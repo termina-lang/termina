@@ -341,15 +341,15 @@ typeStatement _ (ContinueStmt contE anns) =
     MemberFunctionCall obj ident args ann -> do
       obj_typed <- typeRHSObject obj
       (_, obj_ty) <- getObjType obj_typed
-      ((ps, typed_args), fty) <- typeActionCall ann obj_ty ident args
-      return $ SAST.ContinueStmt (SAST.MemberFunctionCall obj_typed ident typed_args (buildExpAnnApp ann ps fty)) (buildStmtAnn anns)
+      ((ps, typed_args), fty) <- typeActionCall ann obj_ty (identName ident) args
+      return $ SAST.ContinueStmt (SAST.MemberFunctionCall obj_typed (memberRefIdent (memberOwner obj_ty) ident) typed_args (buildExpAnnApp ann ps fty)) (buildStmtAnn anns)
     DerefMemberFunctionCall obj ident args ann -> do
       obj_typed <- typeRHSObject obj
       (_, obj_ty) <- getObjType obj_typed
       case obj_ty of
         TReference _ rTy -> do
-          ((ps, typed_args), fty) <- typeActionCall ann rTy ident args
-          return $ SAST.ContinueStmt (SAST.DerefMemberFunctionCall obj_typed ident typed_args (buildExpAnnApp ann ps fty)) (buildStmtAnn anns)
+          ((ps, typed_args), fty) <- typeActionCall ann rTy (identName ident) args
+          return $ SAST.ContinueStmt (SAST.DerefMemberFunctionCall obj_typed (memberRefIdent (memberOwner rTy) ident) typed_args (buildExpAnnApp ann ps fty)) (buildStmtAnn anns)
         ty -> throwError $ annotateError (getLocation anns) $ EDereferenceInvalidType ty
     _ -> throwError $ annotateError (getLocation anns) EContinueInvalidExpression
 

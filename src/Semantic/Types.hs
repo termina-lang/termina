@@ -9,6 +9,8 @@ import Utils.Annotations
 import Parser.Types (ParserAnn(..), undocumented)
 import Data.Maybe
 import qualified Data.Map.Strict as M
+import qualified Data.Text as T
+import Utils.Printer (ShowText(..))
 
 -- | Semantic information of a field
 data FieldSeman a
@@ -291,6 +293,24 @@ internalTopLevelRefIdent ident = topLevelRefIdent (Ident ident (undocumented Int
 -- given the name of the type.
 memberRefIdent :: Identifier -> Ident ParserAnn -> Ident SemanticAnn
 memberRefIdent owner (Ident ident src) = Ident ident (SemanticAnn (ISem (MemberRef owner)) src)
+
+-- | The name of the type that declares the members of an object of a given
+-- type. A port of a type of the language takes the name of that type, and an
+-- out port, which has none, takes OutPort.
+memberOwner :: TerminaType SemanticAnn -> Identifier
+memberOwner (TStruct ident) = ident
+memberOwner (TEnum ident) = ident
+memberOwner (TGlobal _ ident) = ident
+memberOwner (TInterface _ ident) = ident
+memberOwner (TAccessPort ty) = memberOwner ty
+memberOwner (TAllocator _) = "Allocator"
+memberOwner (TAtomicAccess _) = "AtomicAccess"
+memberOwner (TAtomicArrayAccess _ _) = "AtomicArrayAccess"
+memberOwner (TDequeAccess _) = "DequeAccess"
+memberOwner (TTestEmitterAccess _) = "TestEmitterAccess"
+memberOwner (TTestChannelAccess _) = "TestChannelAccess"
+memberOwner (TOutPort _) = "OutPort"
+memberOwner ty = T.unpack (showText ty)
 
 -- | An identifier that refers to a member of a type, in an element that the
 -- transpiler builds by hand.

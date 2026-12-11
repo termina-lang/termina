@@ -492,13 +492,13 @@ getPortName obj = do
     case obj_type of
         TAccessPort _ ->
             case obj of
-                (MemberAccess _ portName _) -> return portName
-                (DereferenceMemberAccess _ portName _) -> return portName
+                (MemberAccess _ portName _) -> return (identName portName)
+                (DereferenceMemberAccess _ portName _) -> return (identName portName)
                 _ -> throwError $ annotateError Internal EInvalidPortAccessExpression
         TOutPort _ ->
             case obj of
-                (MemberAccess _ portName _) -> return portName
-                (DereferenceMemberAccess _ portName _) -> return portName
+                (MemberAccess _ portName _) -> return (identName portName)
+                (DereferenceMemberAccess _ portName _) -> return (identName portName)
                 _ -> throwError $ annotateError Internal EInvalidPortAccessExpression
         _ -> throwError $ annotateError Internal EExpectedPort
 

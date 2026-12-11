@@ -857,14 +857,14 @@ objectParser = objectParser' objectTermParser
       = Ex.Postfix (do
         current <- getState
         _ <- reservedOp "->"
-        member <- identifierParser
+        member <- identParser
         endPos <- getPosition
         return $ \parent -> DereferenceMemberAccess parent member (located current (getStartPosition (getAnnotation parent)) endPos))
     memberAccessPostfix
       = Ex.Postfix (do
         current <- getState
         _ <- reservedOp "."
-        member <- identifierParser
+        member <- identParser
         endPos <- getPosition
         return $ \parent ->  MemberAccess parent member (located current (getStartPosition (getAnnotation parent)) endPos))
     dereferencePrefix
@@ -907,7 +907,7 @@ accessObjectParser =
       = Ex.Postfix (do
       current <- getState
       _ <- reservedOp "->"
-      member <- identifierParser
+      member <- identParser
       params <- optionMaybe (parens (sepBy (try expressionParser) comma))
       endPos <- getPosition
       return (\parent -> case parent of
@@ -919,7 +919,7 @@ accessObjectParser =
       = Ex.Postfix (do
       current <- getState
       _ <- reservedOp "."
-      member <- identifierParser
+      member <- identParser
       params <- optionMaybe (parens (sepBy (try expressionParser) comma))
       endPos <- getPosition
       return (\parent -> case parent of

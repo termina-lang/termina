@@ -171,8 +171,8 @@ checkActivationCycles = do
             , Just (receiver, inPort, _) <- [M.lookup channel (channelTargets tp)]
             , Just cls <- [entityClass tp receiver]
             , Just (_, nextAction) <- [M.lookup inPort (inputPorts cls)] ]
-        follow _ entity (ContinueBlock (MemberFunctionCall _ nextAction _ _) ann) = [((entity, nextAction), getLocation ann)]
-        follow _ entity (ContinueBlock (DerefMemberFunctionCall _ nextAction _ _) ann) = [((entity, nextAction), getLocation ann)]
+        follow _ entity (ContinueBlock (MemberFunctionCall _ nextAction _ _) ann) = [((entity, (identName nextAction)), getLocation ann)]
+        follow _ entity (ContinueBlock (DerefMemberFunctionCall _ nextAction _ _) ann) = [((entity, (identName nextAction)), getLocation ann)]
         follow _ _ _ = []
 
         entityClass tp entity =

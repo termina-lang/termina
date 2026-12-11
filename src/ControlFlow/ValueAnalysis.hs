@@ -157,7 +157,7 @@ cellOf :: Object a -> Maybe Cell
 cellOf (Name ident _) = Just (Cell ident [])
 cellOf (MemberAccess obj fieldName _) = do
   Cell ident path <- cellOf obj
-  return (Cell ident (path ++ [fieldName]))
+  return (Cell ident (path ++ [(identName fieldName)]))
 cellOf _ = Nothing
 
 -- | How a message names a cell, which is how the source writes it.
@@ -1452,8 +1452,8 @@ returnedBy ::
 returnedBy global _locals expr =
   case expr of
     FunctionCall ident _args _ -> M.lookup (identName ident) (returnedValues global)
-    MemberFunctionCall obj member _args _ -> memberSummary obj member
-    DerefMemberFunctionCall obj member _args _ -> memberSummary obj member
+    MemberFunctionCall obj member _args _ -> memberSummary obj (identName member)
+    DerefMemberFunctionCall obj member _args _ -> memberSummary obj (identName member)
     _ -> Nothing
 
   where

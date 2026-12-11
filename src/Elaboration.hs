@@ -184,9 +184,9 @@ elabObj d obj = case obj of
     unchecked <- d (objectChecks obj)
     (if unchecked then UncheckedArrayIndex else CheckedArrayIndex)
       <$> elabObj d inner <*> elabExpr d index <*> pure ann
-  LAST.MemberAccess inner ident ann -> MemberAccess <$> elabObj d inner <*> pure ident <*> pure ann
+  LAST.MemberAccess inner ident ann -> MemberAccess <$> elabObj d inner <*> pure (identName ident) <*> pure ann
   LAST.Dereference inner ann -> Dereference <$> elabObj d inner <*> pure ann
-  LAST.DereferenceMemberAccess inner ident ann -> DereferenceMemberAccess <$> elabObj d inner <*> pure ident <*> pure ann
+  LAST.DereferenceMemberAccess inner ident ann -> DereferenceMemberAccess <$> elabObj d inner <*> pure (identName ident) <*> pure ann
   LAST.Unbox inner ann -> Unbox <$> elabObj d inner <*> pure ann
 
 elabExpr :: Decide -> LAST.Expression SemanticAnn -> ElaborationM (Expression SemanticAnn)
@@ -202,8 +202,8 @@ elabExpr d e = case e of
   LAST.ReferenceExpression ak obj ann -> ReferenceExpression ak <$> object obj <*> pure ann
   LAST.Casting inner ty ann -> Casting <$> expr inner <*> pure ty <*> pure ann
   LAST.FunctionCall ident args ann -> FunctionCall (identName ident) <$> mapM expr args <*> pure ann
-  LAST.MemberFunctionCall obj ident args ann -> MemberFunctionCall <$> object obj <*> pure ident <*> mapM expr args <*> pure ann
-  LAST.DerefMemberFunctionCall obj ident args ann -> DerefMemberFunctionCall <$> object obj <*> pure ident <*> mapM expr args <*> pure ann
+  LAST.MemberFunctionCall obj ident args ann -> MemberFunctionCall <$> object obj <*> pure (identName ident) <*> mapM expr args <*> pure ann
+  LAST.DerefMemberFunctionCall obj ident args ann -> DerefMemberFunctionCall <$> object obj <*> pure (identName ident) <*> mapM expr args <*> pure ann
   LAST.ArrayInitializer inner size ann -> ArrayInitializer <$> expr inner <*> expr size <*> pure ann
   LAST.ArrayExprListInitializer exprs ann -> ArrayExprListInitializer <$> mapM expr exprs <*> pure ann
   LAST.StructInitializer fields ann -> StructInitializer <$> mapM field fields <*> pure ann

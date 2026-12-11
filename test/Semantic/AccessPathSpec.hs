@@ -6,7 +6,7 @@
 module Semantic.AccessPathSpec (spec) where
 
 import Semantic.Utils (objectPath, getMovedHash, mayAlias, AccessPath(..), AccessStep(..))
-import Semantic.AST (Object(..), Expression(..))
+import Semantic.AST (Object(..), Expression(..), Ident(..))
 
 import Test.Hspec
 
@@ -14,7 +14,7 @@ var :: String -> Object ()
 var x = Name x ()
 
 fld :: Object () -> String -> Object ()
-fld o f = MemberAccess o f ()
+fld o f = MemberAccess o (Ident f ()) ()
 
 -- | @o[e]@ indexed by the (irrelevant) variable @e@.
 at :: Object () -> String -> Object ()
@@ -36,7 +36,7 @@ spec = do
       objectPath (at (fld (var "s") "arr") "i")
         `shouldBe` AccessPath "s" [FieldStep "arr", IndexStep]
     it "a deref member access is a deref then a field" $
-      objectPath (DereferenceMemberAccess (var "p") "f" ())
+      objectPath (DereferenceMemberAccess (var "p") (Ident "f" ()) ())
         `shouldBe` AccessPath "p" [DerefStep, FieldStep "f"]
     it "a plain deref is a deref step" $
       objectPath (Dereference (var "p") ()) `shouldBe` AccessPath "p" [DerefStep]
@@ -52,8 +52,8 @@ spec = do
       objectPath (at (fld (var "s") "arr") "i")
         `shouldNotBe` objectPath (fld (var "s") "other")
     it "p->f is sugar for (*p).f: both give the same path (deref then field)" $
-      objectPath (DereferenceMemberAccess (var "p") "f" ())
-        `shouldBe` objectPath (MemberAccess (Dereference (var "p") ()) "f" ())
+      objectPath (DereferenceMemberAccess (var "p") (Ident "f" ()) ())
+        `shouldBe` objectPath (MemberAccess (Dereference (var "p") ()) (Ident "f" ()) ())
 
   describe "mayAlias: overlap of two access paths" $ do
     it "a path aliases itself" $
@@ -97,6 +97,6 @@ spec = do
     it "collapses an array index to the root" $
       getMovedHash (at (fld (var "s") "arr") "i") `shouldBe` "s"
     it "collapses a deref member access to the root" $
-      getMovedHash (DereferenceMemberAccess (var "self") "pool" ()) `shouldBe` "self"
+      getMovedHash (DereferenceMemberAccess (var "self") (Ident "pool" ()) ()) `shouldBe` "self"
     it "a bare variable is its own key" $
       getMovedHash (var "b") `shouldBe` "b"

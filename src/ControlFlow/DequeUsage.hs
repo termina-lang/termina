@@ -74,8 +74,8 @@ data DequeGlobal = DequeGlobal
 type DequeM = DataflowM Path DequeGlobal ()
 
 dequeOf :: Object SemanticAnn -> Maybe Identifier
-dequeOf (MemberAccess _ deque _) = Just deque
-dequeOf (DereferenceMemberAccess _ deque _) = Just deque
+dequeOf (MemberAccess _ deque _) = Just (identName deque)
+dequeOf (DereferenceMemberAccess _ deque _) = Just (identName deque)
 dequeOf _ = Nothing
 
 -- | The calls to a method of the class that an expression makes, in the order
@@ -86,8 +86,8 @@ methodCalls summaries e = concatMap inChild (expressionChildren e) ++ here
   where
 
     here = case e of
-      MemberFunctionCall _ m _ ann | M.member m summaries -> [(m, getLocation ann)]
-      DerefMemberFunctionCall _ m _ ann | M.member m summaries -> [(m, getLocation ann)]
+      MemberFunctionCall _ m _ ann | M.member (identName m) summaries -> [(identName m, getLocation ann)]
+      DerefMemberFunctionCall _ m _ ann | M.member (identName m) summaries -> [(identName m, getLocation ann)]
       _ -> []
 
     inChild = \case

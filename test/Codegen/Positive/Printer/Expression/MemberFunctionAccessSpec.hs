@@ -18,8 +18,8 @@ selfDereference :: Object SemanticAnn
 selfDereference = Dereference self (resourceObjSemAnn Mutable "Resource")
 
 tmChannelsend, selfFoo0 :: Expression SemanticAnn
-tmChannelsend = MemberFunctionCall tmChannel "send" [AccessObject bar0] (funSemAnn [builtinParameter "element" TUInt16] TUnit)
-selfFoo0 = MemberFunctionCall selfDereference "foo0" [AccessObject bar0, AccessObject bar1] (funSemAnn [builtinParameter "bar0" TUInt16, builtinParameter "bar1" TUInt16] TUnit)
+tmChannelsend = MemberFunctionCall tmChannel (internalMemberRefIdent "OutPort" "send") [AccessObject bar0] (funSemAnn [builtinParameter "element" TUInt16] TUnit)
+selfFoo0 = MemberFunctionCall selfDereference (internalMemberRefIdent "Resource" "foo0") [AccessObject bar0, AccessObject bar1] (funSemAnn [builtinParameter "bar0" TUInt16, builtinParameter "bar1" TUInt16] TUnit)
 
 tmChannelSendStmt, selfFoo0Stmt :: Statement SemanticAnn
 tmChannelSendStmt = SingleExpStmt tmChannelsend stmtSemAnn

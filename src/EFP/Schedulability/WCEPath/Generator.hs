@@ -37,9 +37,9 @@ genConstExpression _ = error "Unsupported constant expression in ConstExpression
 
 genExpressionPath :: Expression STYPES.SemanticAnn -> [WCEPathBlock GeneratorAnn] -> [WCEPathBlock GeneratorAnn]
 genExpressionPath (MemberFunctionCall _obj ident _args ann) acc =
-    WCEPathMemberFunctionCall ident (loc2BlockPos . getLocation $ ann) Generated : acc
+    WCEPathMemberFunctionCall (identName ident) (loc2BlockPos . getLocation $ ann) Generated : acc
 genExpressionPath (DerefMemberFunctionCall _obj ident _args ann) acc =
-    WCEPathMemberFunctionCall ident (loc2BlockPos . getLocation $ ann) Generated : acc
+    WCEPathMemberFunctionCall (identName ident) (loc2BlockPos . getLocation $ ann) Generated : acc
 genExpressionPath (BinOp _op left right _) acc =
     let leftPath = genExpressionPath left acc
         rightPath = genExpressionPath right leftPath
@@ -169,14 +169,14 @@ genPaths (SendMessage obj _ ann) =
             (DereferenceMemberAccess _ portId _) -> portId
             _ -> error "Unexpected object in SendMessage block when generating WCE paths"
     in
-        [WCEPSendMessage outPt (loc2BlockPos . getLocation $ ann) Generated]
+        [WCEPSendMessage (identName outPt) (loc2BlockPos . getLocation $ ann) Generated]
 genPaths (ProcedureInvoke obj procId _args ann) =
     let outPt = case obj of
             (MemberAccess _ portId _) -> portId
             (DereferenceMemberAccess _ portId _) -> portId
             _ -> error "Unexpected object in ProcedureInvoke block when generating WCE paths"
     in
-        [WCEPProcedureInvoke outPt procId (loc2BlockPos . getLocation $ ann) Generated]
+        [WCEPProcedureInvoke (identName outPt) procId (loc2BlockPos . getLocation $ ann) Generated]
 genPaths (AtomicLoad _obj _expr ann) =
     [WCEPRegularBlock (loc2BlockPos . getLocation $ ann) Generated]
 genPaths (AtomicStore _obj _expr ann) =
@@ -195,14 +195,14 @@ genPaths (AllocBox obj _args ann) =
             (DereferenceMemberAccess _ portId _) -> portId
             _ -> error "Unexpected object in AllocBox block when generating WCE paths"
     in
-        [WCEPAllocBox outPt (loc2BlockPos . getLocation $ ann) Generated]
+        [WCEPAllocBox (identName outPt) (loc2BlockPos . getLocation $ ann) Generated]
 genPaths (FreeBox obj _args ann) =
     let outPt = case obj of
             (MemberAccess _ portId _) -> portId
             (DereferenceMemberAccess _ portId _) -> portId
             _ -> error "Unexpected object in FreeBox block when generating WCE paths"
     in
-        [WCEPFreeBox outPt (loc2BlockPos . getLocation $ ann) Generated]
+        [WCEPFreeBox (identName outPt) (loc2BlockPos . getLocation $ ann) Generated]
 genPaths (DequeTake _end _obj _args ann) =
     [WCEPRegularBlock (loc2BlockPos . getLocation $ ann) Generated]
 genPaths (DequePut _end _obj _args ann) =
@@ -214,9 +214,9 @@ genPaths (ReturnBlock _ ann) =
 genPaths (ContinueBlock expr ann) =
     case expr of
         (MemberFunctionCall _obj ident _args _) ->
-            [WCEPContinue ident (loc2BlockPos . getLocation $ ann) Generated]
+            [WCEPContinue (identName ident) (loc2BlockPos . getLocation $ ann) Generated]
         (DerefMemberFunctionCall _obj ident _args _) ->
-            [WCEPContinue ident (loc2BlockPos . getLocation $ ann) Generated]
+            [WCEPContinue (identName ident) (loc2BlockPos . getLocation $ ann) Generated]
         _ -> error "Unexpected expression in Continue block when generating WCE paths"
 genPaths (RebootBlock ann) =
     [WCEPReboot (loc2BlockPos . getLocation $ ann) Generated]

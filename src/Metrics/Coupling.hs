@@ -196,8 +196,8 @@ expressionCalls cls expr = here ++ concatMap (expressionCalls cls) (childExpress
     here =
       case expr of
         FunctionCall name _ _ -> [UnitTarget Nothing (identName name)]
-        MemberFunctionCall obj name _ _ -> selfCall obj name
-        DerefMemberFunctionCall obj name _ _ -> selfCall obj name
+        MemberFunctionCall obj name _ _ -> selfCall obj (identName name)
+        DerefMemberFunctionCall obj name _ _ -> selfCall obj (identName name)
         _ -> []
 
     selfCall obj name = if isSelf obj then [UnitTarget cls name] else []
@@ -213,8 +213,8 @@ isSelf obj =
 portName :: Object a -> Identifier
 portName obj =
   case obj of
-    MemberAccess inner name _ -> if isSelf inner then name else ""
-    DereferenceMemberAccess inner name _ -> if isSelf inner then name else ""
+    MemberAccess inner name _ -> if isSelf inner then (identName name) else ""
+    DereferenceMemberAccess inner name _ -> if isSelf inner then (identName name) else ""
     _ -> ""
 
 -- | The modules each module imports and the modules of the project that

@@ -24,12 +24,12 @@ data Object a
   -- ^ TArray indexing | eI [ eIx ]|,
   -- value |eI :: exprI a| is an identifier expression, could be a name or a
   -- function call (depending on what |exprI| is)
-  | MemberAccess (Object a) Identifier a
+  | MemberAccess (Object a) (Ident a) a
   -- ^ Data structure/Class access | eI.name |, same as before |ei :: exprI a| is an
   -- expression identifier.
   | Dereference (Object a) a
   -- ^ Dereference | *eI |, |eI| is an identifier expression.
-  | DereferenceMemberAccess (Object a) Identifier a
+  | DereferenceMemberAccess (Object a) (Ident a) a
   -- ^ Dereference member access | eI->name |, same as before |ei :: exprI a| is an
   | Unbox (Object a) a
   deriving (Show, Functor, Foldable)
@@ -39,10 +39,10 @@ instance ShowText (Object a) where
     showText (ArrayIndexExpression obj expr _) = 
         showText obj <> "[" <> showText expr <> "]"
     showText (MemberAccess obj ident _) = 
-        showText obj <> "." <> T.pack ident
+        showText obj <> "." <> T.pack (identName ident)
     showText (Dereference obj _) = "*" <> showText obj
     showText (DereferenceMemberAccess obj ident _) = 
-        "*" <> showText obj <> "." <> T.pack ident
+        "*" <> showText obj <> "." <> T.pack (identName ident)
     showText (Unbox obj _) = "unbox " <> showText obj
 
 -- | First AST after parsing
@@ -57,9 +57,9 @@ data Expression
   | Casting (Expression a) (TerminaType a) a
   -- Invocation expressions
   | FunctionCall (Ident a) [Expression a] a
-  | MemberFunctionCall (Object a) Identifier [Expression a] a
+  | MemberFunctionCall (Object a) (Ident a) [Expression a] a
   -- ^ Class method access | eI.name(x_{1}, ... , x_{n})|
-  | DerefMemberFunctionCall (Object a) Identifier [Expression a] a
+  | DerefMemberFunctionCall (Object a) (Ident a) [Expression a] a
   -- ^ Dereference class method/viewer access | self->name(x_{1}, ... , x_{n})|
   --
   -- These four constructors cannot be used on regular (primitive?) expressions
@@ -100,9 +100,9 @@ instance ShowText (Expression a) where
     showText (FunctionCall ident args _) = 
         T.pack (identName ident) <> "(" <> T.intercalate ", " (map showText args) <> ")"
     showText (MemberFunctionCall obj ident args _) =
-        showText obj <> "." <> T.pack ident <> "(" <> T.intercalate ", " (map showText args) <> ")"
+        showText obj <> "." <> T.pack (identName ident) <> "(" <> T.intercalate ", " (map showText args) <> ")"
     showText (DerefMemberFunctionCall obj ident args _) = 
-        showText obj <> "->" <> T.pack ident <> "(" <> T.intercalate ", " (map showText args) <> ")"
+        showText obj <> "->" <> T.pack (identName ident) <> "(" <> T.intercalate ", " (map showText args) <> ")"
     showText (ArrayInitializer value size _) =
         "[" <> showText value <> "; " <> showText size <> "]"
     showText (ArrayExprListInitializer exprs _) = 
@@ -152,8 +152,8 @@ semanticTree = Tree children node
     node obj = case obj of
       Name ident ann -> RootNode ident ann
       ArrayIndexExpression inner index _ -> IndexNode inner index
-      MemberAccess inner ident _ -> FieldNode inner ident
-      DereferenceMemberAccess inner ident _ -> DerefFieldNode inner ident
+      MemberAccess inner ident _ -> FieldNode inner (identName ident)
+      DereferenceMemberAccess inner ident _ -> DerefFieldNode inner (identName ident)
       Dereference inner _ -> DerefNode inner
       Unbox inner _ -> UnboxNode inner
 

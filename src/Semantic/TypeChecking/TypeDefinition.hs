@@ -300,8 +300,8 @@ typeTypeDefinition ann (Class kind ident members provides mds_ts) =
             Left (ENotFound (SelfDep dep _) parentId) -> do
               let parentDepsMap = fromJust $ M.lookup parentId dependenciesMap
               case fromJust $ M.lookup dep parentDepsMap of
-                (MemberFunctionCall _obj mident _args cann) -> throwError (annotateError (getLocation cann) (EMemberAccessNotFunction mident))
-                (DerefMemberFunctionCall _obj mident _args cann) -> throwError (annotateError (getLocation cann) (EMemberAccessNotFunction mident))
+                (MemberFunctionCall _obj mident _args cann) -> throwError (annotateError (getLocation cann) (EMemberAccessNotFunction (identName mident)))
+                (DerefMemberFunctionCall _obj mident _args cann) -> throwError (annotateError (getLocation cann) (EMemberAccessNotFunction (identName mident)))
                 _ -> error "Internal TopSort Error. This should not happen"
             -- Get the proper order of inclusion and get their definitions from names.
             Right order ->

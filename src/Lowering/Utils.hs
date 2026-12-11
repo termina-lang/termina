@@ -63,12 +63,12 @@ getPortName obj = do
     case obj_type of 
         TAccessPort _ -> 
             case obj of
-                (SAST.MemberAccess _ portName _) -> return portName
-                (SAST.DereferenceMemberAccess _ portName _) -> return portName
+                (SAST.MemberAccess _ portName _) -> return (identName portName)
+                (SAST.DereferenceMemberAccess _ portName _) -> return (identName portName)
                 _ -> throwError $ InternalError ("unexpected object type" ++ show obj_type)
         TOutPort _ -> 
             case obj of
-                (SAST.MemberAccess _ portName _) -> return portName
-                (SAST.DereferenceMemberAccess _ portName _) -> return portName
+                (SAST.MemberAccess _ portName _) -> return (identName portName)
+                (SAST.DereferenceMemberAccess _ portName _) -> return (identName portName)
                 _ -> throwError $ InternalError ("unexpected object type" ++ show obj_type)
         _ -> throwError $ InternalError "object is not an accessible port"

@@ -146,8 +146,8 @@ fixedLocationReference :: SAST.Object SemanticAnn -> SemanticMonad (Maybe Identi
 fixedLocationReference obj = do
   (_, ty) <- getObjType obj
   case (ty, obj) of
-    (TFixedLocation _, SAST.MemberAccess _ ident _)            -> return (Just ident)
-    (TFixedLocation _, SAST.DereferenceMemberAccess _ ident _) -> return (Just ident)
+    (TFixedLocation _, SAST.MemberAccess _ ident _)            -> return (Just (identName ident))
+    (TFixedLocation _, SAST.DereferenceMemberAccess _ ident _) -> return (Just (identName ident))
     (TFixedLocation _, SAST.Name ident _)                  -> return (Just ident)
     _ -> case obj of
       SAST.MemberAccess parent _ _            -> fixedLocationReference parent
@@ -512,11 +512,11 @@ typeObject getVarTy (MemberAccess obj ident ann) = do
   let (typed_obj, obj_ak, obj_ty) =
         maybe (typed_obj', obj_ak', obj_ty') (unBox typed_obj', Mutable, ) (isBox obj_ty')
   -- | A field of a constant is itself a constant.
-  ft <- (\(fty, fann) -> (partTy obj_ty fty, fann)) <$> getMemberField (getLocation ann) (withoutConst obj_ty) ident
+  ft <- (\(fty, fann) -> (partTy obj_ty fty, fann)) <$> getMemberField (getLocation ann) (withoutConst obj_ty) (identName ident)
   case ft of
     (fty@(TAccessPort (TInterface _ _)), SemanticAnn (FSem (AccessPortField _)) _) ->
-      checkObjectNotMoved (getLocation ann) $ SAST.MemberAccess typed_obj ident $ buildExpAnnAccessPortObj ann obj_ak fty
-    (fty, _) -> checkObjectNotMoved (getLocation ann) $ SAST.MemberAccess typed_obj ident $ buildExpAnnObj ann obj_ak fty
+      checkObjectNotMoved (getLocation ann) $ SAST.MemberAccess typed_obj (memberRefIdent (memberOwner (withoutConst obj_ty)) ident) $ buildExpAnnAccessPortObj ann obj_ak fty
+    (fty, _) -> checkObjectNotMoved (getLocation ann) $ SAST.MemberAccess typed_obj (memberRefIdent (memberOwner (withoutConst obj_ty)) ident) $ buildExpAnnObj ann obj_ak fty
 typeObject getVarTy (Dereference obj ann) = do
   typed_obj <- typeObject getVarTy obj
   (_, obj_ty) <- getObjType typed_obj
@@ -532,11 +532,11 @@ typeObject getVarTy (DereferenceMemberAccess obj ident ann) = do
   (_, obj_ty) <- getObjType typed_obj
   case obj_ty of
     TReference ak rTy -> do
-      ft <- getMemberField (getLocation ann) rTy ident
+      ft <- getMemberField (getLocation ann) rTy (identName ident)
       case ft of
         (fty@(TAccessPort (TInterface _ _)), SemanticAnn (FSem (AccessPortField _)) _) ->
-          checkObjectNotMoved (getLocation ann) $ SAST.DereferenceMemberAccess typed_obj ident $ buildExpAnnAccessPortObj ann ak fty
-        (fty, _) -> checkObjectNotMoved (getLocation ann) $ SAST.DereferenceMemberAccess typed_obj ident $ buildExpAnnObj ann ak fty
+          checkObjectNotMoved (getLocation ann) $ SAST.DereferenceMemberAccess typed_obj (memberRefIdent (memberOwner rTy) ident) $ buildExpAnnAccessPortObj ann ak fty
+        (fty, _) -> checkObjectNotMoved (getLocation ann) $ SAST.DereferenceMemberAccess typed_obj (memberRefIdent (memberOwner rTy) ident) $ buildExpAnnObj ann ak fty
     ty -> throwError $ annotateError (getLocation ann) $ EDereferenceInvalidType ty
 
 typeMemberFunctionCall ::
@@ -1648,9 +1648,9 @@ typeExpression expectedType _ (FunctionCall ident args ann) = do
 typeExpression expectedType typeObj (MemberFunctionCall obj ident args ann) = do
   obj_typed <- typeObj obj
   (ak, obj_ty) <- getObjType obj_typed
-  ((ps, typed_args), fty) <- typeMemberFunctionCall ann ak obj_ty ident args
+  ((ps, typed_args), fty) <- typeMemberFunctionCall ann ak obj_ty (identName ident) args
   checkExpectedTy (getLocation ann) expectedType fty
-  return $ SAST.MemberFunctionCall obj_typed ident typed_args (buildExpAnnApp ann ps fty)
+  return $ SAST.MemberFunctionCall obj_typed (memberRefIdent (memberOwner obj_ty) ident) typed_args (buildExpAnnApp ann ps fty)
 typeExpression expectedType typeObj (DerefMemberFunctionCall obj ident args ann) = do
   obj_typed <- typeObj obj
   (_, obj_ty) <- getObjType obj_typed
@@ -1660,9 +1660,9 @@ typeExpression expectedType typeObj (DerefMemberFunctionCall obj ident args ann)
       -- account that, for the time being, when we are accessing a member function through
       -- a reference, the object (self) can only be of a user-defined class type. There
       -- cannot be references to ports.
-      ((ps, typed_args), fty) <- typeMemberFunctionCall ann ak rTy ident args
+      ((ps, typed_args), fty) <- typeMemberFunctionCall ann ak rTy (identName ident) args
       checkExpectedTy (getLocation ann) expectedType fty
-      return $ SAST.DerefMemberFunctionCall obj_typed ident typed_args (buildExpAnnApp ann ps fty)
+      return $ SAST.DerefMemberFunctionCall obj_typed (memberRefIdent (memberOwner rTy) ident) typed_args (buildExpAnnApp ann ps fty)
     ty -> throwError $ annotateError (getLocation ann) $ EDereferenceInvalidType ty
 typeExpression expectedType typeObj (IsEnumVariantExpression value id_ty variant_id pann) = do
   (value_typed, obj_ty, test_ty) <- typeTestedValue typeObj value

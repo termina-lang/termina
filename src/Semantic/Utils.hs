@@ -18,9 +18,9 @@ objIsSelf _ = False
 
 isPort :: Object a -> Maybe Identifier
 isPort (MemberAccess obj mident _ann') =
-  if objIsSelf obj then Just mident else Nothing
+  if objIsSelf obj then Just (identName mident) else Nothing
 isPort (DereferenceMemberAccess obj mident _ann') =
-  if objIsSelf obj then Just mident else Nothing
+  if objIsSelf obj then Just (identName mident) else Nothing
 isPort _ = Nothing
 
 ----------------------------------------
@@ -45,9 +45,9 @@ type SelfDepMap a = M.Map Identifier (SelfInvocation a)
 
 selfInv :: Expression a -> SelfInvocation a -> SelfInvocation a
 selfInv expr@(MemberFunctionCall obj mident _args _ann) prevMap =
-  if objIsSelf obj then M.insert mident expr prevMap else prevMap
+  if objIsSelf obj then M.insert (identName mident) expr prevMap else prevMap
 selfInv expr@(DerefMemberFunctionCall obj mident _args _ann) prevMap =
-  if objIsSelf obj then M.insert mident expr prevMap else prevMap
+  if objIsSelf obj then M.insert (identName mident) expr prevMap else prevMap
 selfInv (BinOp _ left right _ann) prevMap =
   (selfInv right . selfInv left) prevMap
 selfInv (Casting expr _ts _ann) prevMap = selfInv expr prevMap
@@ -143,14 +143,14 @@ fieldDepExpr :: Expression a -> M.Map Identifier (S.Set Identifier) -> M.Map Ide
 fieldDepExpr (MemberFunctionCall obj mident _args _ann) prevMap =
   case isPort obj of
     Just portId -> case M.lookup portId prevMap of
-      Just prevSet -> M.insert portId (S.insert mident prevSet) prevMap
-      Nothing -> M.insert portId (S.singleton mident) prevMap
+      Just prevSet -> M.insert portId (S.insert (identName mident) prevSet) prevMap
+      Nothing -> M.insert portId (S.singleton (identName mident)) prevMap
     Nothing -> prevMap
 fieldDepExpr (DerefMemberFunctionCall obj mident _args _ann) prevMap =
   case isPort obj of
     Just portId -> case M.lookup portId prevMap of
-      Just prevSet -> M.insert portId (S.insert mident prevSet) prevMap
-      Nothing -> M.insert portId (S.singleton mident) prevMap
+      Just prevSet -> M.insert portId (S.insert (identName mident) prevSet) prevMap
+      Nothing -> M.insert portId (S.singleton (identName mident)) prevMap
     Nothing -> prevMap
 fieldDepExpr (BinOp _ left right _ann) prevMap =
   (fieldDepExpr right . fieldDepExpr left) prevMap
