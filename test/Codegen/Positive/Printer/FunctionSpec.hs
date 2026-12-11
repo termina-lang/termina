@@ -77,10 +77,10 @@ tmDescriptorFieldsInit3 =
          FieldValueAssignment "field1" structAFieldsInit3 stmtSemAnn] tmDescriptorExprSemAnn
 
 struct0Declaration0, struct0Declaration1, struct0Declaration2, struct1Declaration :: Statement SemanticAnn
-struct0Declaration0 = DeclarationStmt "struct0" Mutable tmDescriptorTS (Just tmDescriptorFieldsInit0) stmtSemAnn
-struct0Declaration1 = DeclarationStmt "struct0" Mutable tmDescriptorTS (Just tmDescriptorFieldsInit1) stmtSemAnn
-struct0Declaration2 = DeclarationStmt "struct0" Mutable tmDescriptorTS (Just tmDescriptorFieldsInit3) stmtSemAnn
-struct1Declaration = DeclarationStmt "struct1" Mutable tmDescriptorTS (Just (AccessObject (Name "struct0" tmDescriptorObjSemAnn))) stmtSemAnn
+struct0Declaration0 = DeclarationStmt (internalBinderIdent "struct0") Mutable tmDescriptorTS (Just tmDescriptorFieldsInit0) stmtSemAnn
+struct0Declaration1 = DeclarationStmt (internalBinderIdent "struct0") Mutable tmDescriptorTS (Just tmDescriptorFieldsInit1) stmtSemAnn
+struct0Declaration2 = DeclarationStmt (internalBinderIdent "struct0") Mutable tmDescriptorTS (Just tmDescriptorFieldsInit3) stmtSemAnn
+struct1Declaration = DeclarationStmt (internalBinderIdent "struct1") Mutable tmDescriptorTS (Just (AccessObject (Name "struct0" tmDescriptorObjSemAnn))) stmtSemAnn
 
 struct0 :: Object SemanticAnn
 struct0 = Name "struct0" tmDescriptorObjSemAnn

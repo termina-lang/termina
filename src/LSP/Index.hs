@@ -207,7 +207,7 @@ blockRefs locals = snd . foldl step (locals, []) . SAST.blockBody
 
 stmtRefs :: Locals -> SAST.Statement SemanticAnn -> (Locals, [Entry])
 stmtRefs locals (SAST.DeclarationStmt ident _ _ minit ann) =
-    (M.insert ident (getLocation ann) locals, maybe [] (exprRefs locals) minit)
+    (M.insert (SAST.identName ident) (getLocation ann) locals, maybe [] (exprRefs locals) minit)
 stmtRefs locals (SAST.AssignmentStmt obj e _) =
     (locals, objRefs locals obj ++ exprRefs locals e)
 stmtRefs locals (SAST.IfElseStmt condIf elseIfs melse _) =
@@ -229,7 +229,7 @@ stmtRefs locals (SAST.ForLoopStmt ident _ from to mbreak body ann) =
 
     where
 
-        iterator = M.insert ident (getLocation ann) locals
+        iterator = M.insert (SAST.identName ident) (getLocation ann) locals
 stmtRefs locals (SAST.MatchStmt e cases mdefault _) =
     (locals, exprRefs locals e ++ concatMap caseRefs cases
         ++ maybe [] defaultRefs mdefault)
@@ -242,7 +242,7 @@ stmtRefs locals (SAST.MatchStmt e cases mdefault _) =
         -- case writes it.
         bound c =
             foldr
-              (\(ident, bann) env -> M.insert ident (getLocation bann) env)
+              (\(SAST.Ident ident bann) env -> M.insert ident (getLocation bann) env)
               locals
               (SAST.matchBVars c)
 

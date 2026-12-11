@@ -1072,7 +1072,7 @@ mutableObjDeclarationParser = do
   current <- getState
   startPos <- getPosition
   reserved "var"
-  name <- identifierParser
+  name <- identParser
   reservedOp ":"
   ty <- typeSpecifierParser
   -- | A mutable object may be declared without an initializer. 
@@ -1086,7 +1086,7 @@ immutableObjDeclarationParser = do
   current <- getState
   startPos <- getPosition
   reserved "let"
-  name <- identifierParser
+  name <- identParser
   reservedOp ":"
   ty <- typeSpecifierParser
   _ <- reservedOp "="
@@ -1146,23 +1146,13 @@ assignmentStmtPaser = do
   _ <- semi
   return $ AssignmentStmt lval rval (located current startPos endPos)
 
--- | A variable a match case binds, which carries its own position so that a use
--- of it inside the body can be traced back to where the case declares it.
-boundVarParser :: TerminaParser (Identifier, ParserAnn)
-boundVarParser = do
-  current <- getState
-  startPos <- getPosition
-  ident <- objectIdentifierParser
-  endPos <- getPosition
-  return (ident, located current startPos endPos)
-
 matchCaseParser :: TerminaParser (MatchCase ParserAnn)
 matchCaseParser = do
   current <- getState
   startPos <- getPosition
   reserved "case"
   caseId <- identifierParser
-  args <- try (parens (sepBy boundVarParser comma)) <|> return []
+  args <- try (parens (sepBy objectIdentParser comma)) <|> return []
   reservedOp "=>"
   caseBlk <- blockParser
   MatchCase caseId args caseBlk . located current startPos <$> getPosition
@@ -1262,7 +1252,7 @@ forLoopStmtParser = do
   current <- getState
   startPos <- getPosition
   _ <- reserved "for"
-  identifier <- identifierParser
+  identifier <- identParser
   reservedOp ":"
   ty <- typeSpecifierParser
   _ <- reserved "in"

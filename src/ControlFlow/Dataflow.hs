@@ -35,7 +35,7 @@ module ControlFlow.Dataflow (
 ) where
 
 import BasicBlocks
-import Lowering.AST (Identifier, TerminaType, Expression, Object)
+import Lowering.AST (Identifier, Ident(..), TerminaType, Expression, Object)
 import Semantic.Types (SemanticAnn)
 import Utils.Annotations (Location, getLocation)
 
@@ -201,7 +201,7 @@ walkForward transfer = walkBlock
       -- of the loop. Nothing reads it afterwards, since the iterator goes out
       -- of scope with the loop and a later declaration of the same name writes
       -- over the record.
-      onLoopEntry transfer (getLocation ann) iterator iteratorTy initE endE
+      onLoopEntry transfer (getLocation ann) (identName iterator) iteratorTy initE endE
       fixpoint (mapM_ (onLoopGuard transfer) mBreak >> walkBlock blk)
 
     walkBasicBlock block = onSimpleBlock transfer block

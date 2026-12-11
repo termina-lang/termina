@@ -719,7 +719,7 @@ genBasicBlock (ForLoopBlock iterator iteratorTS initValue endValue breakCond bod
     cIteratorType <- genType noqual iteratorTS
     covered <- gets (isJust . coverageState)
     let loc = getLocation ann
-        cIteratorExpr = iterator @: cIteratorType |>> loc
+        cIteratorExpr = identName iterator @: cIteratorType |>> loc
         cRange = cIteratorExpr @< endExpr |>> loc
     condExpr <-
         case breakCond of
@@ -741,9 +741,9 @@ genBasicBlock (ForLoopBlock iterator iteratorTS initValue endValue breakCond bod
     cBody <- concat <$> traverse genBlocks (blockBody body)
     return
         [pre_cr (_for_let
-            (var iterator cIteratorType @:= initExpr)
+            (var (identName iterator) cIteratorType @:= initExpr)
             condExpr
-            (iterator @: cIteratorType @= (cIteratorExpr @+ dec 1 @: cIteratorType) @: cIteratorType)
+            (identName iterator @: cIteratorType @= (cIteratorExpr @+ dec 1 @: cIteratorType) @: cIteratorType)
             (trail_cr . block $ cBody)) |>> getLocation ann]
 genBasicBlock match@(MatchBlock expr matchCases mDefaultCase ann) = do
     exprType <- withoutConst <$> getExprType expr
@@ -971,7 +971,7 @@ genBasicBlock match@(MatchBlock expr matchCases mDefaultCase ann) = do
                         CTPointer {} -> var param cParamType @:= addrOf (cField @: cParamType)
                         _ -> var param cParamType @:= cField @: cParamType
                 decls = [paramDecl param index cParamType
-                            | ((param, _), index, cParamType) <- zip3 params [0..] cParamTypes
+                            | (Ident param _, index, cParamType) <- zip3 params [0..] cParamTypes
                             , not (isIgnoredParameter param)]
             case decls of
                 [] -> return []
@@ -1166,10 +1166,10 @@ genStatement (DeclarationStmt identifier ak ts expr ann) = do
   -- never reaches codegen.)
   -- A deferred declaration has no initializer and emits just "T x;".
   case expr of
-    Nothing -> return [pre_cr (var identifier cType) |>> loc]
+    Nothing -> return [pre_cr (var (identName identifier) cType) |>> loc]
     Just initExpr -> do
       cInit <- genInitializerExpr initExpr
-      return [pre_cr (var identifier cType @:= cInit) |>> loc]
+      return [pre_cr (var (identName identifier) cType @:= cInit) |>> loc]
 genStatement (SingleExpStmt expr ann) = do
     let loc = getLocation ann
     cExpr <- genExpression expr

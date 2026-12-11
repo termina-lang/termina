@@ -149,9 +149,9 @@ checkStatement (DeclarationStmt ident ak _ mInit ann) = do
   ST.modify $ \st ->
     let n = M.size (decls st) in
     st {
-      decls = M.insert n (Decl ident (getLocation ann) (here st) movable []) (decls st)
-    , visible = M.insert ident n (visible st)
-    , immutables = (if ak == Immutable then S.insert else S.delete) ident (immutables st)
+      decls = M.insert n (Decl (identName ident) (getLocation ann) (here st) movable []) (decls st)
+    , visible = M.insert (identName ident) n (visible st)
+    , immutables = (if ak == Immutable then S.insert else S.delete) (identName ident) (immutables st)
     }
 checkStatement (AssignmentStmt obj e _) = useObject obj >> useExpression e
 checkStatement (SingleExpStmt e _) = useExpression e

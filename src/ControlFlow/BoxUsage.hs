@@ -108,7 +108,7 @@ checkStatement (DeclarationStmt ident _accK tyS initE ann)
   = let loc = getLocation ann in
   case tyS of
     -- Box are only declared on match statements
-    TOption (TBoxSubtype _) -> defVariableOptionBox ident loc
+    TOption (TBoxSubtype _) -> defVariableOptionBox (identName ident) loc
     -- Box are not possible, they come from somewhere else.
     TBoxSubtype _ -> throwError $ annotateError loc EDefiningBox
     -- | Everything else is a plain variable, which the forward pass owns
@@ -195,12 +195,12 @@ checkBasicBlock (MatchBlock e mcase mDefaultCase ann) = do
               [ml,mr] -> do
                 let (mSome, mNone) = if matchIdentifier ml == "Some" then (ml,mr) else (mr,ml)
                 someBlk <- runEncapsWithEmptyVars (checkBasicBlocks (blockBody . matchBody $ mSome)
-                  >> defBox (fst (head (matchBVars mSome))) (getLocation (matchAnnotation mSome)) >> ST.get)
+                  >> defBox (identName (head (matchBVars mSome))) (getLocation (matchAnnotation mSome)) >> ST.get)
                 noneBlk <- runEncapsWithEmptyVars (checkBasicBlocks (blockBody . matchBody $ mNone) >> ST.get)
                 return [(someBlk, getLocation . matchAnnotation $ mSome), (noneBlk, getLocation . matchAnnotation $ mNone)]
               [mSome@(MatchCase "Some" _ _ _)] -> do
                 someBlk <- runEncapsWithEmptyVars (checkBasicBlocks (blockBody . matchBody $ mSome)
-                  >> defBox (fst (head (matchBVars mSome))) (getLocation (matchAnnotation mSome)) >> ST.get)
+                  >> defBox (identName (head (matchBVars mSome))) (getLocation (matchAnnotation mSome)) >> ST.get)
                 return [(someBlk, getLocation . matchAnnotation $ mSome)]
               [MatchCase "None" _ _ _] -> 
                 throwError $ annotateError (getLocation ann) EOptionBoxMatchMissingSomeCase

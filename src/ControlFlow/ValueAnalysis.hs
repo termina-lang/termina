@@ -706,7 +706,7 @@ enterCase discriminant (MatchCase variant bvars _ ann) = do
             (predicates g) })
   -- | The variables a case binds are declared by the case, with a value that
   -- comes from the variant it matched.
-  mapM_ (forget . fst) bvars
+  mapM_ (forget . identName) bvars
   case discriminant of
     AccessObject obj | Just cell <- cellOf obj -> do
       range <- rangeOfVariable obj
@@ -942,7 +942,7 @@ checkStatement (DeclarationStmt ident _ ty mInitExpr ann) = do
   mapM_ recordExpression mInitExpr
   mapM_ noteEscapes mInitExpr
   range <- rangeOfType ty
-  let cell = Cell ident []
+  let cell = Cell (identName ident) []
       origin = Assigned (getLocation ann)
   case mInitExpr of
     Nothing -> setValues cell range origin Nothing

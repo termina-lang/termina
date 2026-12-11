@@ -45,11 +45,11 @@ typeStatement _retTy (DeclarationStmt lhs_id lhs_ak lhs_ts expr anns) = do
   -- If the object is mutable, then we insert it in the local mutable environment
   -- otherwise we insert it in the read-only environment
   case lhs_ak of
-    Mutable -> insertLocalMutObj (getLocation anns) lhs_id lhs_type
-    Immutable -> insertLocalImmutObj (getLocation anns) lhs_id lhs_type
-    Private -> throwError $ annotateError Internal (EInvalidObjectDeclaration lhs_id)
+    Mutable -> insertLocalMutObj (getLocation anns) (identName lhs_id) lhs_type
+    Immutable -> insertLocalImmutObj (getLocation anns) (identName lhs_id) lhs_type
+    Private -> throwError $ annotateError Internal (EInvalidObjectDeclaration (identName lhs_id))
   -- Return annotated declaration
-  return (SAST.DeclarationStmt lhs_id lhs_ak lhs_type ety (buildStmtAnn anns))
+  return (SAST.DeclarationStmt (binderIdent lhs_id) lhs_ak lhs_type ety (buildStmtAnn anns))
 typeStatement _retTy (AssignmentStmt lhs_o rhs_expr anns) = do
   lhs_o_typed' <- typeLHSObject lhs_o
   (lhs_o_ak', lhs_o_type') <- getObjType lhs_o_typed'
@@ -113,16 +113,16 @@ typeStatement retTy (ForLoopStmt it_id it_ts from_expr to_expr mWhile body_stmt 
     (typeExpression (Just (TConstSubtype it_ty)) typeRHSObject from_expr)
   typed_toexpr <- catchMismatch (getLocation (getAnnotation to_expr)) (EForLoopUpperBoundTypeMismatch (TConstSubtype it_ty))
     (typeExpression (Just (TConstSubtype it_ty)) typeRHSObject to_expr)
-  SAST.ForLoopStmt it_id it_ty typed_fromexpr typed_toexpr
+  SAST.ForLoopStmt (binderIdent it_id) it_ty typed_fromexpr typed_toexpr
     <$> (case mWhile of
               Nothing -> return Nothing
               Just whileC -> do
                   typed_whileC <- localScope $ do
-                      insertLocalImmutObj (getLocation anns) it_id it_ty
+                      insertLocalImmutObj (getLocation anns) (identName it_id) it_ty
                       typeExpression (Just TBool) typeRHSObject whileC
                   return (Just typed_whileC)
         )
-    <*> localScope (insertLocalImmutObj (getLocation anns) it_id it_ty >> typeBlock retTy body_stmt)
+    <*> localScope (insertLocalImmutObj (getLocation anns) (identName it_id) it_ty >> typeBlock retTy body_stmt)
     <*> return (buildStmtAnn anns)
 -- | A call to a noreturn function can only appear as a statement of its own,
 -- and its statement is marked so that lowering turns it into a NoReturnCall
@@ -314,15 +314,12 @@ typeStatement retTy (MatchStmt matchE cases mDefaultCase ann) = do
           typeMatchCase' (MatchCase cIdent bVars bd mcann) tVars =
               let psLen = length tVars
                   asLen = length bVars
-                  -- | Each bound variable keeps the position the parser gave it
-                  -- and takes the type the variant declares for it.
-                  typedBVars = [ (ident, buildExpAnn bloc tVar)
-                               | ((ident, bloc), tVar) <- zip bVars tVars ] in
+                  typedBVars = map binderIdent bVars in
               if psLen == asLen then
               flip (SAST.MatchCase cIdent typedBVars)
                   (buildStmtMatchCaseAnn (matchAnnotation c) tVars)
                   <$> localScope (
-                        mapM_ (\((ident, bloc), tVar) -> insertLocalImmutObj (getLocation bloc) ident tVar)
+                        mapM_ (\(Ident ident bloc, tVar) -> insertLocalImmutObj (getLocation bloc) ident tVar)
                           (zip bVars tVars) >>
                         typeBlock retTy bd
                       )

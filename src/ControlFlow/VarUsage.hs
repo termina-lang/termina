@@ -284,14 +284,14 @@ readChild (ChildArg e) = readExpression e
 readChild (ChildConstExpr _) = return ()
 
 checkStatement :: Statement SemanticAnn -> VarUsageMonad ()
-checkStatement (DeclarationStmt ident _ _ Nothing ann) = markDeclared ident (getLocation ann)
+checkStatement (DeclarationStmt ident _ _ Nothing ann) = markDeclared (identName ident) (getLocation ann)
 -- | The value an initializer gives the object is an assignment like any
 -- other, so one that nobody reads before it is overwritten is a dead store.
 -- The object is then meant to be declared without an initializer.
 checkStatement (DeclarationStmt ident _ _ (Just initExpr) ann) = do
   readExpression initExpr
-  markInitialized ident (getLocation ann)
-  markAssignment ident (getLocation ann)
+  markInitialized (identName ident) (getLocation ann)
+  markAssignment (identName ident) (getLocation ann)
   modifyGlobal (\g -> g {
       initializers = S.insert (getLocation ann) (initializers g)
     })
@@ -318,7 +318,7 @@ transfer = Transfer
   , onLoopGuard = readExpression
     -- | The variables a case binds are declared by the case itself.
   , onCaseEntry = \_ (MatchCase _ bvars _ _) ->
-      mapM_ (\(ident, bann) -> markInitialized ident (getLocation bann)) bvars
+      mapM_ (\(Ident ident bann) -> markInitialized ident (getLocation bann)) bvars
   , refineTrue = const (return ())
   , refineFalse = const (return ())
     -- | The iterator is read by the loop itself, so it needs no marking.

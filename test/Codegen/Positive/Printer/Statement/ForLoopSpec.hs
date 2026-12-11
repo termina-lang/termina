@@ -27,10 +27,10 @@ breakCond :: Expression SemanticAnn
 breakCond = BinOp RelationalNotEqual i (Literal (I (TInteger 5 DecRepr) (Just TUSize)) uint32ExprSemAnn) boolExprSemAnn
 
 forLoop0 :: Statement SemanticAnn
-forLoop0 = ForLoopStmt "i" TUSize (Literal (I (TInteger 0 DecRepr) (Just TUSize)) uint32ExprSemAnn) (Literal (I (TInteger 10 DecRepr) (Just TUSize)) uint32ExprSemAnn) Nothing forLoopBody stmtSemAnn
+forLoop0 = ForLoopStmt (internalBinderIdent "i") TUSize (Literal (I (TInteger 0 DecRepr) (Just TUSize)) uint32ExprSemAnn) (Literal (I (TInteger 10 DecRepr) (Just TUSize)) uint32ExprSemAnn) Nothing forLoopBody stmtSemAnn
 
 forLoop1 :: Statement SemanticAnn
-forLoop1 = ForLoopStmt "i" TUSize (Literal (I (TInteger 0 DecRepr) (Just TUSize)) uint32ExprSemAnn) (Literal (I (TInteger 10 DecRepr) (Just TUSize)) uint32ExprSemAnn) (Just breakCond) forLoopBody stmtSemAnn
+forLoop1 = ForLoopStmt (internalBinderIdent "i") TUSize (Literal (I (TInteger 0 DecRepr) (Just TUSize)) uint32ExprSemAnn) (Literal (I (TInteger 10 DecRepr) (Just TUSize)) uint32ExprSemAnn) (Just breakCond) forLoopBody stmtSemAnn
 
 spec :: Spec
 spec = do

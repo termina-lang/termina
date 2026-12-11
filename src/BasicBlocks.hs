@@ -10,7 +10,7 @@
 -- expressions whose run-time checks are decided.
 module BasicBlocks where
 
-import Core.AST (Identifier, AccessKind)
+import Core.AST (Identifier, Ident, AccessKind)
 import Core.Tree (Child'(..))
 import Utils.Annotations
 
@@ -27,7 +27,7 @@ data DequeExchangeKind = DequeTryPut | DequeReplace
 data MatchCase' ty expr obj a = MatchCase
   {
     matchIdentifier :: Identifier
-  , matchBVars      :: [(Identifier, a)] -- ^ variables the variant binds, each with its own position
+  , matchBVars      :: [Ident a] -- ^ variables the variant binds
   , matchBody       :: Block' ty expr obj a
   , matchAnnotation :: a
   } deriving (Functor)
@@ -60,7 +60,7 @@ data CondElseIf' ty expr obj a = CondElseIf
 data Statement' ty expr obj a =
   -- | Declaration statement
   DeclarationStmt
-    Identifier -- ^ name of the variable
+    (Ident a) -- ^ name of the variable
     AccessKind -- ^ kind of declaration (mutable "var" or immutable "let")
     (ty a) -- ^ type of the variable
     (Maybe (expr a)) -- ^ optional initialization expression
@@ -86,7 +86,7 @@ data BasicBlock' ty expr obj a =
         (Maybe (CondElse' ty expr obj a)) a -- ^ statements in the else block
     -- | For-loop basic block
     | ForLoopBlock
-        Identifier -- ^ name of the iterator variable
+        (Ident a) -- ^ name of the iterator variable
         (ty a) -- ^ type of iterator variable
         (expr a) -- ^ initial value of the iterator
         (expr a) -- ^ final value of the iterator

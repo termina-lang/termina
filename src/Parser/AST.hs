@@ -182,7 +182,7 @@ instance Annotated Expression where
 data MatchCase a = MatchCase
   {
     matchIdentifier :: Identifier
-  , matchBVars      :: [(Identifier, a)] -- ^ variables the variant binds, each with its own position
+  , matchBVars      :: [Ident a] -- ^ variables the variant binds
   , matchBody       :: Block a
   , matchAnnotation :: a
   } deriving (Show, Functor, Foldable)
@@ -231,7 +231,7 @@ instance Annotated CondElseIf where
 data Statement a =
   -- | Declaration statement
   DeclarationStmt
-    Identifier -- ^ name of the variable
+    (Ident a) -- ^ name of the variable
     AccessKind -- ^ kind of declaration (mutable "var" or immutable "let")
     (TypeSpecifier a) -- ^ type of the variable
     (Maybe (Expression a)) -- ^ initialization expression, absent in a deferred declaration
@@ -247,7 +247,7 @@ data Statement a =
     a
   -- | For loop
   | ForLoopStmt
-    Identifier -- ^ name of the iterator variable
+    (Ident a) -- ^ name of the iterator variable
     (TypeSpecifier a) -- ^ type of iterator variable
     (Expression a) -- ^ initial value of the iterator
     (Expression a) -- ^ final value of the iterator
