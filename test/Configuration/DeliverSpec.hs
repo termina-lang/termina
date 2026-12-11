@@ -168,10 +168,10 @@ spec = describe "termina deliver" $ do
       groups `shouldContain` [" * @brief Manager task."]
 
     it "puts each namespace in its parent, the first level of a package in the package" $ do
-      let after label = takeWhile (/= " */") (drop 1 (dropWhile (not . T.isInfixOf label) groups))
-      after "@defgroup termina__ns__pus " `shouldContain` [" * @ingroup termina__package__termina_pus"]
-      after "@defgroup termina__ns__obdh__manager " `shouldContain` [" * @ingroup termina__ns__obdh"]
-      after "@defgroup termina__ns__obdh " `shouldContain` [" * @ingroup termina__project"]
+      let groupOf label = takeWhile (/= " */") (drop 1 (dropWhile (not . T.isInfixOf label) groups))
+      groupOf "@defgroup termina__ns__pus " `shouldContain` [" * @ingroup termina__package__termina_pus"]
+      groupOf "@defgroup termina__ns__obdh__manager " `shouldContain` [" * @ingroup termina__ns__obdh"]
+      groupOf "@defgroup termina__ns__obdh " `shouldContain` [" * @ingroup termina__project"]
 
   describe "naturalKey" $
 
