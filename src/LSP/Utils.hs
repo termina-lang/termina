@@ -54,24 +54,24 @@ getDocumentSymbols = Prelude.concatMap toDocumentSymbol
 
     toFieldSymbol :: SAST.FieldDefinition SemanticAnn -> [LSP.DocumentSymbol]
     toFieldSymbol (SAST.FieldDefinition name _ ann) =
-      symbol (T.pack name) LSP.SymbolKind_Field (getLocation ann) []
+      symbol (T.pack (identName name)) LSP.SymbolKind_Field (getLocation ann) []
 
     toClassMemberSymbol :: SAST.ClassMember SemanticAnn -> [LSP.DocumentSymbol]
     toClassMemberSymbol (SAST.ClassField fieldDef) = toFieldSymbol fieldDef
     toClassMemberSymbol (SAST.ClassMethod _ name _ _ _ ann) =
-      symbol (T.pack name) LSP.SymbolKind_Method (getLocation ann) []
+      symbol (T.pack (identName name)) LSP.SymbolKind_Method (getLocation ann) []
     toClassMemberSymbol (SAST.ClassProcedure _ name _ _ ann) =
-      symbol (T.pack name) LSP.SymbolKind_Method (getLocation ann) []
+      symbol (T.pack (identName name)) LSP.SymbolKind_Method (getLocation ann) []
     toClassMemberSymbol (SAST.ClassViewer name _ _ _ ann) =
-      symbol (T.pack name) LSP.SymbolKind_Method (getLocation ann) []
+      symbol (T.pack (identName name)) LSP.SymbolKind_Method (getLocation ann) []
     toClassMemberSymbol (SAST.ClassAction _ name _ _ ann) =
-      symbol (T.pack name) LSP.SymbolKind_Method (getLocation ann) []
+      symbol (T.pack (identName name)) LSP.SymbolKind_Method (getLocation ann) []
     toClassMemberSymbol (SAST.ClassCase _ name _ _ ann) =
-      symbol (T.pack name) LSP.SymbolKind_Method (getLocation ann) []
+      symbol (T.pack (identName name)) LSP.SymbolKind_Method (getLocation ann) []
 
     toInterfaceMemberSymbol :: SAST.InterfaceMember SemanticAnn -> [LSP.DocumentSymbol]
     toInterfaceMemberSymbol (SAST.InterfaceProcedure _ name _ _ ann) =
-      symbol (T.pack name) LSP.SymbolKind_Method (getLocation ann) []
+      symbol (T.pack (identName name)) LSP.SymbolKind_Method (getLocation ann) []
 
     toGlobalSymbol :: SAST.Global SemanticAnn -> [LSP.DocumentSymbol]
     toGlobalSymbol (SAST.Task name _ _ _ ann) = objectSymbol (identName name) ann
@@ -101,7 +101,7 @@ getDocumentSymbols = Prelude.concatMap toDocumentSymbol
     toDocumentSymbol (SAST.TypeDefinition (Enum name variants _) ann) =
       symbol (T.pack (identName name)) LSP.SymbolKind_Enum (getLocation ann)
         [ v | SAST.EnumVariant variantName _ _ <- variants
-            , v <- symbol (T.pack variantName) LSP.SymbolKind_EnumMember (getLocation ann) [] ]
+            , v <- symbol (T.pack (identName variantName)) LSP.SymbolKind_EnumMember (getLocation ann) [] ]
     toDocumentSymbol (SAST.TypeDefinition (Interface _ name _ members _) ann) =
       symbol (T.pack (identName name)) LSP.SymbolKind_Interface (getLocation ann)
         (Prelude.concatMap toInterfaceMemberSymbol members)

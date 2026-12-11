@@ -63,7 +63,7 @@ getViewers :: [ClassMember a] -> M.Map Identifier (TPFunction a)
 getViewers = foldl' (\acc member ->
   case member of
     ClassViewer identifier params mRetTy blk ann ->
-      M.insert identifier (TPFunction identifier params mRetTy blk ann) acc
+      M.insert (identName identifier) (TPFunction (identName identifier) params mRetTy blk ann) acc
     _ -> acc
   ) M.empty
 
@@ -71,7 +71,7 @@ getMethods :: [ClassMember a] -> M.Map Identifier (TPFunction a)
 getMethods = foldl' (\acc member ->
   case member of
     ClassMethod _ak identifier params mRetTy blk ann  ->
-      M.insert identifier (TPFunction identifier params mRetTy blk ann)   acc
+      M.insert (identName identifier) (TPFunction (identName identifier) params mRetTy blk ann)   acc
     _ -> acc
   ) M.empty
 
@@ -79,7 +79,7 @@ getProcedures :: [ClassMember a] -> M.Map Identifier (TPFunction a)
 getProcedures = foldl' (\acc member ->
   case member of
     ClassProcedure _ak identifier params blk ann ->
-      M.insert identifier (TPFunction identifier params Nothing blk ann) acc
+      M.insert (identName identifier) (TPFunction (identName identifier) params Nothing blk ann) acc
     _ -> acc
   ) M.empty
 
@@ -87,9 +87,9 @@ getActions :: [ClassMember a] -> M.Map Identifier (TPFunction a)
 getActions = foldl' (\acc member ->
   case member of
     ClassAction _ak identifier Nothing blk ann ->
-      M.insert identifier (TPFunction identifier [] Nothing blk ann) acc
+      M.insert (identName identifier) (TPFunction (identName identifier) [] Nothing blk ann) acc
     ClassAction _ak identifier (Just param) blk ann ->
-      M.insert identifier (TPFunction identifier [param] Nothing blk ann) acc
+      M.insert (identName identifier) (TPFunction (identName identifier) [param] Nothing blk ann) acc
     _ -> acc
   ) M.empty
 
@@ -97,7 +97,7 @@ getCases :: [ClassMember a] -> M.Map Identifier (TPFunction a)
 getCases = foldl' (\acc member ->
   case member of
     ClassCase _ak identifier params blk ann ->
-      M.insert identifier (TPFunction identifier params Nothing blk ann) acc
+      M.insert (identName identifier) (TPFunction (identName identifier) params Nothing blk ann) acc
     _ -> acc
   ) M.empty
 
@@ -106,7 +106,7 @@ getAccessPorts = foldl' (\acc member ->
   case member of
     ClassField (FieldDefinition fid fty ann) ->
       case fty of
-        TAccessPort ty -> M.insert fid (ty, ann) acc
+        TAccessPort ty -> M.insert (identName fid) (ty, ann) acc
         _ -> acc
     _ -> acc
   ) M.empty
@@ -116,7 +116,7 @@ getInputPorts = foldl' (\acc member ->
   case member of
     ClassField (FieldDefinition fid fty _) ->
       case fty of
-        TInPort dataTy action -> M.insert fid (dataTy, action) acc
+        TInPort dataTy action -> M.insert (identName fid) (dataTy, action) acc
         _ -> acc
     _ -> acc
   ) M.empty
@@ -126,7 +126,7 @@ getSinkPorts = foldl' (\acc member ->
   case member of
     ClassField (FieldDefinition fid fty _) ->
       case fty of
-        TSinkPort dataTy action -> M.insert fid (dataTy, action) acc
+        TSinkPort dataTy action -> M.insert (identName fid) (dataTy, action) acc
         _ -> acc
     _ -> acc
   ) M.empty
@@ -136,7 +136,7 @@ getOutputPorts = foldl' (\acc member ->
   case member of
     ClassField (FieldDefinition fid fty _) ->
       case fty of
-        TOutPort dataTy -> M.insert fid dataTy acc
+        TOutPort dataTy -> M.insert (identName fid) dataTy acc
         _ -> acc
     _ -> acc
   ) M.empty
@@ -145,7 +145,7 @@ getPortType :: Identifier -> [ClassMember a] -> TerminaType a
 getPortType ident [] = error $ "Internal error: no port with identifier " ++ ident
 getPortType ident (member : members) =
   case member of
-    ClassField (FieldDefinition fid fty _) | fid == ident -> fty
+    ClassField (FieldDefinition fid fty _) | identName fid == ident -> fty
     _ -> getPortType ident members
 
 getClassMembers :: TypeDef a -> [ClassMember a]

@@ -216,8 +216,8 @@ inOutClassMember actionsToPorts (ClassAction _ name (Just input) body _ann) = do
     clearInputScope
     case paramType input of
         (TBoxSubtype _) -> do
-            let inPt = actionsToPorts M.! name
-            addBox (paramIdentifier input) (InBoxInput (fieldIdentifier inPt))
+            let inPt = actionsToPorts M.! (identName name)
+            addBox ((identName . paramIdentifier) input) (InBoxInput ((identName . fieldIdentifier) inPt))
             inOutBasicBlocks body
         _ -> inOutBasicBlocks body
 inOutClassMember _ (ClassProcedure _ name params body _ann) = do
@@ -230,11 +230,11 @@ inOutClassMember _ (ClassProcedure _ name params body _ann) = do
         addInParam :: Integer -> Parameter a -> BoxInOutMonad ()
         addInParam argNum param = case paramType param of
             TBoxSubtype _ -> do
-                addBox (paramIdentifier param) (InBoxProcedureCall name argNum)
+                addBox ((identName . paramIdentifier) param) (InBoxProcedureCall (identName name) argNum)
             TOption (TBoxSubtype _) ->
-                addOptionBox (paramIdentifier param) (InOptionBoxProcedureCall name argNum)
+                addOptionBox ((identName . paramIdentifier) param) (InOptionBoxProcedureCall (identName name) argNum)
             TReference Mutable (TOption (TBoxSubtype _)) ->
-                ST.modify (\s -> s { outParamMap = M.insert (paramIdentifier param) (name, argNum) (outParamMap s) })
+                ST.modify (\s -> s { outParamMap = M.insert ((identName . paramIdentifier) param) ((identName name), argNum) (outParamMap s) })
             _ -> return ()
 
 inOutClass :: TypeDef SemanticAnn -> BoxInOutMonad ()

@@ -548,7 +548,7 @@ findClassField i
   (\case { ClassField (FieldDefinition _ t a) -> (t, a);
            _ -> error "Impossible after find"})
   .
-  L.find (\case {ClassField (FieldDefinition ident _ _) -> ident == i;
+  L.find (\case {ClassField (FieldDefinition ident _ _) -> identName ident == i;
                  _ -> False;})
 
 findClassProcedure :: Identifier -> [ ClassMember' ty blk a ] -> Maybe ([Parameter' ty a], a)
@@ -557,7 +557,7 @@ findClassProcedure i
   (\case {ClassProcedure _ _ ps _ a -> (ps, a)
          ; _ -> error "Impossible after find"})
   .
-  L.find (\case{ ClassProcedure _ ident _ _ _ -> (ident == i)
+  L.find (\case{ ClassProcedure _ ident _ _ _ -> (identName ident == i)
                ; _ -> False})
 
 findInterfaceProcedure :: Identifier -> [ InterfaceMember' ty expr a ] -> Maybe (AccessKind, [Parameter' ty a], a)
@@ -565,7 +565,7 @@ findInterfaceProcedure i
   = fmap
   (\case {InterfaceProcedure ak _ ps _ a -> (ak, ps, a)})
   .
-  L.find (\case{InterfaceProcedure _ ident _ _ _ -> (ident == i)})
+  L.find (\case{InterfaceProcedure _ ident _ _ _ -> (identName ident == i)})
 
 findClassViewerOrMethod :: Identifier -> [ ClassMember' ty blk a ] -> Maybe ([Parameter' ty a], Maybe (ty a), a)
 findClassViewerOrMethod i
@@ -578,8 +578,8 @@ findClassViewerOrMethod i
   .
   L.find (
     \case{
-      ClassViewer ident _ _ _ _ -> (ident == i);
-      ClassMethod _ ident _ _ _ _ -> (ident == i);
+      ClassViewer ident _ _ _ _ -> (identName ident == i);
+      ClassMethod _ ident _ _ _ _ -> (identName ident == i);
       _ -> False
     }
   )
@@ -593,13 +593,13 @@ findClassAction i
     })
   .
   L.find (\case{
-    ClassAction _ ident _ _ _ -> (ident == i);
+    ClassAction _ ident _ _ _ -> (identName ident == i);
     _ -> False})
 
 className :: ClassMember' ty blk a -> Identifier
-className (ClassField e)                = fieldIdentifier e
-className (ClassMethod _ mIdent _ _ _ _)    = mIdent
-className (ClassProcedure _ pIdent _ _ _) = pIdent
-className (ClassViewer vIdent _ _ _ _)  = vIdent
-className (ClassAction _ aIdent _ _ _)  = aIdent
-className (ClassCase _ cIdent _ _ _)  = cIdent
+className (ClassField e)                = (identName . fieldIdentifier) e
+className (ClassMethod _ mIdent _ _ _ _)    = (identName mIdent)
+className (ClassProcedure _ pIdent _ _ _) = (identName pIdent)
+className (ClassViewer vIdent _ _ _ _)  = (identName vIdent)
+className (ClassAction _ aIdent _ _ _)  = (identName aIdent)
+className (ClassCase _ cIdent _ _ _)  = (identName cIdent)

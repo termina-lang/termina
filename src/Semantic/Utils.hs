@@ -170,15 +170,15 @@ selfDepClass
   -> SelfDepMap a -> SelfDepMap a
 selfDepClass (ClassField {}) = id
 selfDepClass (ClassMethod _ak mId _params _type bRet _ann) =
-  M.insert mId (selfInvBlock bRet M.empty)
+  M.insert (identName mId) (selfInvBlock bRet M.empty)
 selfDepClass (ClassProcedure _ak pId _params bRet _ann) =
-  M.insert pId (selfInvBlock bRet M.empty)
+  M.insert (identName pId) (selfInvBlock bRet M.empty)
 selfDepClass (ClassViewer vId _params _type bRet _ann) =
-  M.insert vId (selfInvBlock bRet M.empty)
+  M.insert (identName vId) (selfInvBlock bRet M.empty)
 selfDepClass (ClassAction _ak aId _param bRet _ann) =
-  M.insert aId (selfInvBlock bRet M.empty)
+  M.insert (identName aId) (selfInvBlock bRet M.empty)
 selfDepClass (ClassCase _ak cId _params bRet _ann) =
-  M.insert cId (selfInvBlock bRet M.empty)
+  M.insert (identName cId) (selfInvBlock bRet M.empty)
 
 fieldDepClass :: ClassMember a 
   -> M.Map Identifier (S.Set Identifier) 

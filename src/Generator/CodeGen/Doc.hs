@@ -29,7 +29,7 @@ import Data.Maybe (fromMaybe)
 import qualified Data.Text as T
 
 import ControlFlow.Architecture.Types (ResourceLock(..))
-import Core.AST (AccessKind(..), ClassKind(..), Lit'(..), DocComment, FieldAssignment'(..), Identifier, Parameter'(..), TInteger(..), TerminaType'(..))
+import Core.AST (AccessKind(..), ClassKind(..), identName, Lit'(..), DocComment, FieldAssignment'(..), Identifier, Parameter'(..), TInteger(..), TerminaType'(..))
 import Doc.Facts
 import Doc.Model
 import Generator.CodeGen.Common
@@ -57,7 +57,7 @@ genProcedureDoc ann params (ifaceAnn, ifaceParams) = do
 
     where
 
-        names = map paramIdentifier
+        names = map (identName . paramIdentifier)
 
 -- | The Doxygen comment of the declaration of an instance of the deployment:
 -- the comment of the author and the facts of the instance.
@@ -290,7 +290,7 @@ cDoc params (DocModel summary body tags _) =
         direction ParamOut _ = CParamOut
         direction ParamInOut _ = CParamInOut
         direction ParamPlain name =
-            case [ ts | Parameter pid ts _ <- params, pid == name ] of
+            case [ ts | Parameter pid ts _ <- params, identName pid == name ] of
                 TReference Mutable _ : _ -> CParamInOut
                 _ -> CParamIn
 

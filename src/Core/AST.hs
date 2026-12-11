@@ -545,7 +545,7 @@ data InterfaceMember' ty expr a
     -- | Procedure
     InterfaceProcedure
       AccessKind -- ^ access kind (immutable, mutable)
-      Identifier -- ^ name of the procedure
+      (Ident a) -- ^ name of the procedure
       [Parameter' ty a] -- ^ list of parameters (possibly empty)
       [Modifier' expr a] -- ^ list of possible modifiers
       a
@@ -567,7 +567,7 @@ data ClassMember' ty blk a
     -- state of the object and call other methods of the same class.
     | ClassMethod
       AccessKind  -- ^ access kind (immutable, mutable or private)
-      Identifier  -- ^ name of the method
+      (Ident a) -- ^ name of the method
       [Parameter' ty a] -- ^ list of parameters (possibly empty)
       (Maybe (ty a)) -- ^ type of the return value (optional)
       (blk a) -- ^ statements block (with return) a
@@ -577,12 +577,12 @@ data ClassMember' ty blk a
     -- of statements. They do not return any value.
     | ClassProcedure
       AccessKind -- ^ access kind (immutable, mutable or private)
-      Identifier -- ^ name of the procedure
+      (Ident a) -- ^ name of the procedure
       [Parameter' ty a] -- ^ list of parameters (possibly empty)
       (blk a) -- ^ statements block (with return) a
       a -- ^ transpiler annotation
     | ClassViewer
-      Identifier -- ^ name of the viewer
+      (Ident a) -- ^ name of the viewer
       [Parameter' ty a] -- ^ list of parameters (possibly empty)
       (Maybe (ty a)) -- ^ return type of the viewer
       (blk a) -- ^ statements block (with return) a
@@ -591,7 +591,7 @@ data ClassMember' ty blk a
     -- value.
     | ClassAction
       AccessKind  -- ^ access kind (immutable or private)
-      Identifier  -- ^ name of the method
+      (Ident a) -- ^ name of the method
       (Maybe (Parameter' ty a)) -- ^ input parameter
       (blk a) -- ^ statements block (with return) a
       a -- ^ transpiler annotation
@@ -599,7 +599,7 @@ data ClassMember' ty blk a
     -- they return no value.
     | ClassCase
       AccessKind  -- ^ access kind (private)
-      Identifier  -- ^ name of the case
+      (Ident a) -- ^ name of the case
       [Parameter' ty a] -- ^ parameters, which a case does not have
       (blk a) -- ^ statements block (with return) a
       a -- ^ transpiler annotation
@@ -632,7 +632,7 @@ instance Annotated (ClassMember' ty blk) where
 -- - the identifier of the parameter
 -- - the type of the parameter
 data Parameter' ty a = Parameter {
-  paramIdentifier      :: Identifier -- ^ paramter identifier (name)
+  paramIdentifier      :: Ident a -- ^ paramter identifier (name)
   , paramType :: ty a -- ^ type of the parameter
   , paramAnnotation :: a -- ^ transpiler annotations
 } deriving (Show, Functor, Foldable)
@@ -656,7 +656,7 @@ instance (ShowText (expr a)) => ShowText (FieldAssignment' expr a) where
         T.pack ident <> " <-> " <> T.pack glb
 
 data FieldDefinition' ty a = FieldDefinition {
-  fieldIdentifier      :: Identifier
+  fieldIdentifier      :: Ident a
   , fieldTerminaType :: ty a
   , fieldAnnotation :: a
 } deriving (Show, Functor, Foldable)
@@ -666,7 +666,7 @@ instance Annotated (FieldDefinition' ty) where
   updateAnnotation fld a = fld { fieldAnnotation = a }
 
 data EnumVariant' ty a = EnumVariant {
-  variantIdentifier :: Identifier
+  variantIdentifier :: Ident a
   , assocData       :: [ ty a ]
   , variantAnnotation :: a
 } deriving (Show, Functor, Foldable)

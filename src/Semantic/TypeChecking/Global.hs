@@ -87,10 +87,10 @@ typeGlobal (Resource ident ts mexpr mods anns) = do
           getGlobalTypeDef (getLocation anns) clsId >>= \case{
               TypeDefinition (Class _clsKind _ident members _provides _mods) clsAnn ->
                 let fields = [fieldIdentifier fld | ClassField fld@(FieldDefinition _ fty _) <- members, (not . portTy) fty]
-                    writers = [WritingProcedure member ak | ClassProcedure ak member _ _ _ <- members, ak /= Immutable]
-                      ++ [WritingMethod member ak | ClassMethod ak member _ _ _ _ <- members, ak /= Immutable] in
+                    writers = [WritingProcedure (identName member) ak | ClassProcedure ak member _ _ _ <- members, ak /= Immutable]
+                      ++ [WritingMethod (identName member) ak | ClassMethod ak member _ _ _ _ <- members, ak /= Immutable] in
                 case (fields, writers) of {
-                  (field : _, writer : _) -> throwError $ annotateError (getLocation anns) (EInvalidUnprotectedResource (identName ident) (clsId, getLocation clsAnn) field writer);
+                  (field : _, writer : _) -> throwError $ annotateError (getLocation anns) (EInvalidUnprotectedResource (identName ident) (clsId, getLocation clsAnn) (identName field) writer);
                   _ -> return ()
                 };
               _ -> throwError $ annotateError Internal EExpectedClassType;

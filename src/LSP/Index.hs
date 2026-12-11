@@ -127,7 +127,7 @@ indexModule program =
         membersOf (SAST.TypeDefinition (SAST.Class _ ident members _ _) _) =
             concatMap (memberOf (SAST.identName ident)) members
         membersOf (SAST.TypeDefinition (SAST.Struct ident fields _) _) =
-            [ (((SAST.identName ident), SAST.fieldIdentifier field), getLocation (SAST.fieldAnnotation field))
+            [ (((SAST.identName ident), SAST.identName (SAST.fieldIdentifier field)), getLocation (SAST.fieldAnnotation field))
             | field <- fields ]
         membersOf (SAST.TypeDefinition (SAST.Interface _ ident _ members _) _) =
             concatMap (interfaceMemberOf (SAST.identName ident)) members
@@ -138,16 +138,16 @@ indexModule program =
         interfaceMemberOf :: Identifier -> SAST.InterfaceMember SemanticAnn
             -> [((Identifier, Identifier), Location)]
         interfaceMemberOf owner (SAST.InterfaceProcedure _ ident _ _ ann) =
-            [((owner, ident), getLocation ann)]
+            [((owner, (SAST.identName ident)), getLocation ann)]
 
         memberOf :: Identifier -> SAST.ClassMember SemanticAnn -> [((Identifier, Identifier), Location)]
         memberOf owner (SAST.ClassField field) =
-            [((owner, SAST.fieldIdentifier field), getLocation (SAST.fieldAnnotation field))]
-        memberOf owner (SAST.ClassMethod _ ident _ _ _ ann) = [((owner, ident), getLocation ann)]
-        memberOf owner (SAST.ClassProcedure _ ident _ _ ann) = [((owner, ident), getLocation ann)]
-        memberOf owner (SAST.ClassViewer ident _ _ _ ann) = [((owner, ident), getLocation ann)]
-        memberOf owner (SAST.ClassAction _ ident _ _ ann) = [((owner, ident), getLocation ann)]
-        memberOf owner (SAST.ClassCase _ ident _ _ ann) = [((owner, ident), getLocation ann)]
+            [((owner, SAST.identName (SAST.fieldIdentifier field)), getLocation (SAST.fieldAnnotation field))]
+        memberOf owner (SAST.ClassMethod _ ident _ _ _ ann) = [((owner, (SAST.identName ident)), getLocation ann)]
+        memberOf owner (SAST.ClassProcedure _ ident _ _ ann) = [((owner, (SAST.identName ident)), getLocation ann)]
+        memberOf owner (SAST.ClassViewer ident _ _ _ ann) = [((owner, (SAST.identName ident)), getLocation ann)]
+        memberOf owner (SAST.ClassAction _ ident _ _ ann) = [((owner, (SAST.identName ident)), getLocation ann)]
+        memberOf owner (SAST.ClassCase _ ident _ _ ann) = [((owner, (SAST.identName ident)), getLocation ann)]
 
         elemRefs :: SAST.AnnASTElement SemanticAnn -> [Entry]
         elemRefs (SAST.Function _ params _ body _ _) = blockRefs (paramsEnv params) body
@@ -184,7 +184,7 @@ indexModule program =
 paramsEnv :: [SAST.Parameter SemanticAnn] -> Locals
 paramsEnv params =
     M.fromList
-      [ (SAST.paramIdentifier param, getLocation (SAST.paramAnnotation param))
+      [ (SAST.identName (SAST.paramIdentifier param), getLocation (SAST.paramAnnotation param))
       | param <- params ]
 
 -- | The environment of a member of a class, which is its parameters plus self.

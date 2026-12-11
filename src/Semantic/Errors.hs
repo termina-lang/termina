@@ -339,7 +339,7 @@ instance Diagnosable Error where
             ("You cannot cast a value of type " <> emph (showText ty1) <> " to type " <> emph (showText ty2) <> ".")
     describe (EInvalidParameterType (Parameter ident ts _)) =
         diagnostic "SE-007" "invalid parameter type"
-            ("Parameter " <> emph (T.pack ident) <> " has an invalid type " <> emph (showText ts) <> ".")
+            ("Parameter " <> emph (T.pack (identName ident)) <> " has an invalid type " <> emph (showText ts) <> ".")
     describe (EInvalidReturnType ty) =
         diagnostic "SE-008" "invalid return type"
             ("Invalid return type " <> emph (showText ty) <> ".")

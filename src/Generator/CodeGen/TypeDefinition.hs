@@ -39,19 +39,19 @@ genFieldMembers fld@(FieldDefinition _ _ ann) = do
 genFieldDeclaration :: FieldDefinition SemanticAnn -> CGenerator [CDeclaration]
 genFieldDeclaration (FieldDefinition identifier ts@(TFixedLocation {}) _) = do
     cTs <- genType noqual ts
-    return [field identifier cTs]
+    return [field (identName identifier) cTs]
 genFieldDeclaration (FieldDefinition identifier (TAccessPort ts@(TAllocator {})) _) = do
     cTs <- genType noqual ts
-    return [field identifier cTs]
+    return [field (identName identifier) cTs]
 genFieldDeclaration (FieldDefinition identifier (TAccessPort ts@(TAtomicAccess {})) _) = do
     cTs <- genType noqual ts
-    return [field identifier cTs]
+    return [field (identName identifier) cTs]
 genFieldDeclaration (FieldDefinition identifier (TAccessPort ts@(TAtomicArrayAccess {})) _) = do
     cTs <- genType noqual ts
-    return [field identifier cTs]
+    return [field (identName identifier) cTs]
 genFieldDeclaration (FieldDefinition identifier (TAccessPort ts@(TDequeAccess {})) _) = do
     cTs <- genType noqual ts
-    return [field identifier cTs]
+    return [field (identName identifier) cTs]
 genFieldDeclaration (FieldDefinition identifier (TAccessPort (TInterface _ _)) (SemanticAnn (FSem (AccessPortField members)) _)) = do
     let cThatField = field thatField (ptr void)
     memberFields <- mapM genInterfaceProcedureField (M.elems members)
@@ -59,7 +59,7 @@ genFieldDeclaration (FieldDefinition identifier (TAccessPort (TInterface _ _)) (
             CDecl
                 (CTSStructUnion
                     (CStruct CStructTag Nothing (undocumentedMember cThatField : memberFields) []))
-                (Just identifier) Nothing
+                (Just (identName identifier)) Nothing
         ]
 
     where
@@ -78,11 +78,11 @@ genFieldDeclaration (FieldDefinition identifier (TAccessPort (TInterface _ _)) (
                 cEventParam = CParameter eventParam (_const . ptr $ _const termina__event_t)
                 cThisParam = CParameter thisParam cThisType
                 cFuncPointerType = CTFunctionPointer (CTVoid noqual) (cEventParam : cThisParam : cParams) noqual
-            return $ documentedMember doc (CDecl (CTypeSpec cFuncPointerType) (Just procedure) Nothing)
+            return $ documentedMember doc (CDecl (CTypeSpec cFuncPointerType) (Just (identName procedure)) Nothing)
 genFieldDeclaration (FieldDefinition _ (TAccessPort (TInterface _ _)) ann) = error $ "Invalid access port annotation" ++ show ann
 genFieldDeclaration (FieldDefinition identifier ts _) = do
     cTs <- genType noqual ts
-    return [field identifier cTs]
+    return [field (identName identifier) cTs]
 
 genOptionSomeParameterStruct :: TerminaType SemanticAnn ->  CGenerator CFileItem
 genOptionSomeParameterStruct ts = do
@@ -230,10 +230,10 @@ genEnumVariantParameterStruct :: SemanticAnn -> Identifier -> EnumVariant Semant
 genEnumVariantParameterStruct ann identifier (EnumVariant this_variant params _) = do
     let cAnn = buildDeclarationAnn ann True
     pParams <- zipWithM genEnumVariantParameter params [0..]
-    paramsStructName <- genEnumParameterStructName identifier this_variant
+    paramsStructName <- genEnumParameterStructName identifier (identName this_variant)
     -- Generated text only for an enum that the author documents
     enumDoc <- genDoc ann []
-    let doc = generatedDoc [textInline "Data of ", codeInline (identifier ++ "::" ++ this_variant), textInline "."] <$ enumDoc
+    let doc = generatedDoc [textInline "Data of ", codeInline (identifier ++ "::" ++ (identName this_variant)), textInline "."] <$ enumDoc
     return $ documented doc $ CExtDecl (CEDStructUnion (Just paramsStructName) (CStruct CStructTag Nothing (map undocumentedMember pParams) [])) cAnn
     where
         genEnumVariantParameter :: TerminaType SemanticAnn -> Integer -> CGenerator CDeclaration
@@ -339,7 +339,7 @@ genTypeDefinitionDecl (TypeDefinition (Enum identifier variants _) ann) = do
         variantsWithParams = filter (not . null . assocData) variants
     enumName <- genEnumStructName (identName identifier)
     pEnumVariants <- mapM (\(EnumVariant this_variant _ variantAnn) -> do
-        name <- genEnumVariantName (identName identifier) this_variant
+        name <- genEnumVariantName (identName identifier) (identName this_variant)
         doc <- genDoc variantAnn []
         return (documentedEnumerator doc name)) variants
     pEnumParameterStructs <- mapM (genEnumVariantParameterStruct ann (identName identifier)) variantsWithParams
@@ -362,9 +362,9 @@ genTypeDefinitionDecl (TypeDefinition (Enum identifier variants _) ann) = do
 
             genParameterUnionField :: EnumVariant SemanticAnn -> CGenerator CDeclaration
             genParameterUnionField (EnumVariant this_variant _ _) = do
-                paramsStructName <- genEnumParameterStructName (identName identifier) this_variant
+                paramsStructName <- genEnumParameterStructName (identName identifier) (identName this_variant)
                 paramsStructType <- genType noqual (TStruct paramsStructName)
-                return $ CDecl (CTypeSpec paramsStructType) (Just this_variant) Nothing
+                return $ CDecl (CTypeSpec paramsStructType) (Just (identName this_variant)) Nothing
 
             genParameterUnion :: [EnumVariant SemanticAnn] -> CGenerator CDeclaration
             genParameterUnion variantsWithParams = do
@@ -456,8 +456,8 @@ genTypeDefinitionDecl ts = throwError $ InternalError $ "Unsupported type defini
 -- is the order of the identifiers of the ports of a task class.
 triggeringPorts :: [ClassMember SemanticAnn] -> [(Identifier, Identifier)]
 triggeringPorts members =
-    sortOn fst [ (port, action) | ClassField (FieldDefinition port (TSinkPort _ action) _) <- members ]
-    ++ sortOn fst [ (port, action) | ClassField (FieldDefinition port (TInPort _ action) _) <- members ]
+    sortOn fst [ ((identName port), action) | ClassField (FieldDefinition port (TSinkPort _ action) _) <- members ]
+    ++ sortOn fst [ ((identName port), action) | ClassField (FieldDefinition port (TInPort _ action) _) <- members ]
 
 -- | Methods and viewers can only be called from the members of their own
 -- class, which are all defined in the same source file. They have internal
@@ -496,14 +496,14 @@ genClassFunctionDeclaration clsdef@(TypeDefinition (Class _ identifier classMemb
                  | TypeDefinition (Interface _ _ _ procs _) _ <- ifaces
                  , InterfaceProcedure _ name ifaceParams _ ifaceAnn <- procs, name == procedure ] of
                 inherited : _ -> return inherited
-                [] -> throwError $ InternalError $ "procedure of no provided interface: " ++ procedure
+                [] -> throwError $ InternalError $ "procedure of no provided interface: " ++ (identName procedure)
         _ -> throwError $ InternalError $ "resource class without its provided interfaces: " ++ (identName identifier)
 
     -- The ports that trigger an action.
     facts = case member of
         ClassAction _ action _ _ _ ->
             [ [textInline "Triggered by port ", codeInline port, textInline "."]
-            | (port, triggered) <- triggeringPorts classMembers, triggered == action ]
+            | (port, triggered) <- triggeringPorts classMembers, triggered == (identName action) ]
         _ -> []
 
     -- The parameter of the instance that the generator adds after the event.
@@ -524,7 +524,7 @@ genClassFunctionDeclaration clsdef@(TypeDefinition (Class _ identifier classMemb
             cParamDecls <- mapM genParameterDeclaration params
             cEventParam <- getEventParam
             cSelfParam <- genConstSelfParam clsdef
-            clsFuncName <- genClassFunctionName (identName identifier) viewer
+            clsFuncName <- genClassFunctionName (identName identifier) (identName viewer)
             return $ CExtDecl (CEDFunction storage [] retType clsFuncName (cEventParam : cSelfParam : cParamDecls)) (buildDeclarationAnn ann True)
         ClassProcedure ak procedure params _ _ -> do
             cParamDecls <- mapM genParameterDeclaration params
@@ -532,12 +532,12 @@ genClassFunctionDeclaration clsdef@(TypeDefinition (Class _ identifier classMemb
             cThisParam <- case ak of
                 Immutable -> genConstThisParam
                 _ -> genThisParam
-            clsFuncName <- genClassFunctionName (identName identifier) procedure
+            clsFuncName <- genClassFunctionName (identName identifier) (identName procedure)
             return $ CExtDecl (CEDFunction storage [] void clsFuncName (cEventParam : cThisParam : cParamDecls)) (buildDeclarationAnn ann True)
         ClassMethod ak method params rts _ _ -> do
             cParamDecls <- mapM genParameterDeclaration params
             retType <- maybe (return (CTVoid noqual)) (genType noqual) rts
-            clsFuncName <- genClassFunctionName (identName identifier) method
+            clsFuncName <- genClassFunctionName (identName identifier) (identName method)
             cEventParam <- getEventParam
             cSelfParam <- case ak of
                 Immutable -> genConstSelfParam clsdef
@@ -549,7 +549,7 @@ genClassFunctionDeclaration clsdef@(TypeDefinition (Class _ identifier classMemb
             cThisParam <- case ak of
                 Immutable -> genConstThisParam
                 _ -> genThisParam
-            clsFuncName <- genClassFunctionName (identName identifier) action
+            clsFuncName <- genClassFunctionName (identName identifier) (identName action)
             case param of
                 Just p -> do
                     cParamDecl <- genParameterDeclaration p
@@ -562,7 +562,7 @@ genClassFunctionDeclaration clsdef@(TypeDefinition (Class _ identifier classMemb
             cThisParam <- case ak of
                 Immutable -> genConstThisParam
                 _ -> genThisParam
-            clsFuncName <- genClassFunctionName (identName identifier) testCase
+            clsFuncName <- genClassFunctionName (identName identifier) (identName testCase)
             return $ CExtDecl (CEDFunction storage [] void clsFuncName [cEventParam, cThisParam]) (buildDeclarationAnn ann True)
         _ -> throwError $ InternalError $ "invalid class member. Not a function: " ++ show member
 
@@ -585,8 +585,8 @@ genTaskClassCode (TypeDefinition (Class TaskClass classId members _provides _) _
         actions :: [(Identifier, TerminaType SemanticAnn, Identifier)]
         actions = foldl (\acc member ->
             case member of
-                ClassField (FieldDefinition identifier (TSinkPort dts action) _) -> (identifier, dts, action) : acc
-                ClassField (FieldDefinition identifier (TInPort dts action) _) -> (identifier, dts, action) : acc
+                ClassField (FieldDefinition identifier (TSinkPort dts action) _) -> ((identName identifier), dts, action) : acc
+                ClassField (FieldDefinition identifier (TInPort dts action) _) -> ((identName identifier), dts, action) : acc
                 _ -> acc
             ) [] members
 
@@ -736,25 +736,25 @@ genClassDefinition clsdef@(TypeDefinition cls@(Class clsKind identifier _members
 
         genClassFunctionDefinition :: ClassMember SemanticAnn -> CGenerator CFileItem
         genClassFunctionDefinition (ClassViewer viewer parameters rts (Block stmts _) ann) = do
-            clsFuncName <- genClassFunctionName (identName identifier) viewer
+            clsFuncName <- genClassFunctionName (identName identifier) (identName viewer)
             cRetType <- maybe (return void) (genType noqual) rts
             cParamDecls <- mapM genParameterDeclaration parameters
             cEventParam <- getEventParam
             cSelfParam <- genConstSelfParam clsdef
-            cBody <- genMemberBody viewer parameters $ foldM (\acc x -> do
+            cBody <- genMemberBody (identName viewer) parameters $ foldM (\acc x -> do
                 cStmt <- genBlocks x
                 return $ acc ++ cStmt) [] stmts
             return $ CFunctionDef (Just CStatic) (CFunction cRetType clsFuncName (cEventParam : cSelfParam : cParamDecls)
                 (CSCompound cBody (buildCompoundAnn ann False True)))
                 (buildDeclarationAnn ann True)
         genClassFunctionDefinition (ClassProcedure ak procedure parameters (Block stmts _) ann) = do
-            clsFuncName <- genClassFunctionName (identName identifier) procedure
+            clsFuncName <- genClassFunctionName (identName identifier) (identName procedure)
             cEventParam <- getEventParam
             cThisParam <- case ak of
                 Immutable -> genConstThisParam
                 _ -> genThisParam
             cParamDecls <- mapM genParameterDeclaration parameters
-            cBody <- genMemberBody procedure parameters $ do
+            cBody <- genMemberBody (identName procedure) parameters $ do
                 selfCastStmt <- case ak of
                     Immutable -> genConstSelfCastStmt ann (identName identifier)
                     _ -> genSelfCastStmt ann (identName identifier)
@@ -773,27 +773,27 @@ genClassDefinition clsdef@(TypeDefinition cls@(Class clsKind identifier _members
                 (buildDeclarationAnn ann True)
 
         genClassFunctionDefinition (ClassMethod ak method parameters rts (Block stmts _) ann) = do
-            clsFuncName <- genClassFunctionName (identName identifier) method
+            clsFuncName <- genClassFunctionName (identName identifier) (identName method)
             cRetType <- maybe (return void) (genType noqual) rts
             cEventParam <- getEventParam
             cSelfParam <- case ak of
                 Immutable -> genConstSelfParam clsdef
                 _ -> genSelfParam clsdef
             cParamDecls <- mapM genParameterDeclaration parameters
-            cBody <- genMemberBody method parameters $ foldM (\acc x -> do
+            cBody <- genMemberBody (identName method) parameters $ foldM (\acc x -> do
                 cStmt <- genBlocks x
                 return $ acc ++ cStmt) [] stmts
             return $ CFunctionDef (Just CStatic) (CFunction cRetType clsFuncName (cEventParam :  cSelfParam : cParamDecls)
                 (CSCompound cBody (buildCompoundAnn ann False True)))
                 (buildDeclarationAnn ann True)
         genClassFunctionDefinition (ClassAction ak action param (Block stmts _) ann) = do
-            clsFuncName <- genClassFunctionName (identName identifier) action
+            clsFuncName <- genClassFunctionName (identName identifier) (identName action)
             let cRetType = void
             cEventParam <- getEventParam
             cThisParam <-  case ak of
                 Immutable -> genConstThisParam
                 _ -> genThisParam
-            cBody <- genMemberBody action [p | Just p <- [param]] $ do
+            cBody <- genMemberBody (identName action) [p | Just p <- [param]] $ do
                 selfCastStmt <- case ak of
                     Immutable -> genConstSelfCastStmt ann (identName identifier)
                     _ -> genSelfCastStmt ann (identName identifier)
@@ -811,12 +811,12 @@ genClassDefinition clsdef@(TypeDefinition cls@(Class clsKind identifier _members
                         (CSCompound cBody (buildCompoundAnn ann False True)))
                         (buildDeclarationAnn ann True)
         genClassFunctionDefinition (ClassCase ak testCase parameters (Block stmts _) ann) = do
-            clsFuncName <- genClassFunctionName (identName identifier) testCase
+            clsFuncName <- genClassFunctionName (identName identifier) (identName testCase)
             cEventParam <- getEventParam
             cThisParam <- case ak of
                 Immutable -> genConstThisParam
                 _ -> genThisParam
-            cBody <- genMemberBody testCase parameters $ do
+            cBody <- genMemberBody (identName testCase) parameters $ do
                 selfCastStmt <- case ak of
                     Immutable -> genConstSelfCastStmt ann (identName identifier)
                     _ -> genSelfCastStmt ann (identName identifier)
@@ -839,7 +839,7 @@ genClassDefinition clsdef@(TypeDefinition cls@(Class clsKind identifier _members
             used <- gets eventParamUsed
             ignored <- mapM (\(Parameter pid pty _) -> do
                 cPty <- genType noqual pty
-                return (genParameterIdentifier pid, cPty)) [p | p@(Parameter pid _ _) <- memberParams, isIgnoredParameter pid]
+                return (genParameterIdentifier (identName pid), cPty)) [p | p@(Parameter pid _ _) <- memberParams, isIgnoredParameter (identName pid)]
             let cEventParamType = _const . ptr $ _const termina__event_t
             return $ genDiscardedParameters ([(eventParam, cEventParamType) | not used] ++ ignored) ++ cItems
 genClassDefinition e = throwError $ InternalError $ "AST element is not a class: " ++ show e

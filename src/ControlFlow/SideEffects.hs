@@ -476,11 +476,11 @@ checkSimpleBlock bb = case bb of
 -- which is what a later member of the same class gets when it calls it.
 checkClassMember :: ClassMember SemanticAnn -> SideEffectsMonad ()
 checkClassMember member = case member of
-  ClassMethod _ak ident _ps _tyret body _ann -> checkBody ident body
-  ClassProcedure _ak ident _ps body _ann     -> checkBody ident body
-  ClassViewer ident _ps _tyret body _ann     -> checkBody ident body
-  ClassAction _ak ident _mp body _ann        -> checkBody ident body
-  ClassCase _ak ident _ps body _ann          -> checkBody ident body
+  ClassMethod _ak ident _ps _tyret body _ann -> checkBody (identName ident) body
+  ClassProcedure _ak ident _ps body _ann     -> checkBody (identName ident) body
+  ClassViewer ident _ps _tyret body _ann     -> checkBody (identName ident) body
+  ClassAction _ak ident _mp body _ann        -> checkBody (identName ident) body
+  ClassCase _ak ident _ps body _ann          -> checkBody (identName ident) body
   ClassField {}                              -> return ()
 
   where
@@ -499,7 +499,7 @@ checkTypeDef _ = return ()
 -- @&self@, so neither qualifies.
 mutableSelfMethodNames :: [ClassMember SemanticAnn] -> S.Set Identifier
 mutableSelfMethodNames members = S.fromList
-    [ ident | ClassMethod Mutable ident _ _ _ _ <- members ]
+    [ (identName ident) | ClassMethod Mutable ident _ _ _ _ <- members ]
 
 checkElement :: AnnASTElement SemanticAnn -> SideEffectsMonad ()
 checkElement (Function ident _ps _ty body _mods _ann) =

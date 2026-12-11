@@ -74,7 +74,7 @@ declaredNames = foldr addName M.empty
 -- | A parameter of one of the interfaces the environment declares by hand,
 -- which no source file writes and which therefore has no position.
 builtinParameter :: Identifier -> TerminaType SemanticAnn -> Parameter SemanticAnn
-builtinParameter ident ty = Parameter ident ty (buildExpAnn (undocumented Internal) ty)
+builtinParameter ident ty = Parameter (internalBinderIdent ident) ty (buildExpAnn (undocumented Internal) ty)
 
 -- | A function of the language whose body the OSAL provides.
 builtinFunction :: Identifier -> [Parameter SemanticAnn] -> TerminaType SemanticAnn -> GlobalDecl SemanticAnn
@@ -109,9 +109,9 @@ stdlibGlobalEnv outBufSize inBufSize =
     builtinFunction "f32_from_bits" [builtinParameter "bits" TUInt32] TFloat32,
     builtinFunction "f64_to_bits" [builtinParameter "value" TFloat64] TUInt64,
     builtinFunction "f64_from_bits" [builtinParameter "bits" TUInt64] TFloat64,
-    builtinType (Struct (internalBinderIdent "TimeVal") [FieldDefinition "tv_sec" TUInt32 (buildExpAnn (undocumented Internal) TUInt32), FieldDefinition "tv_usec" TUInt32 (buildExpAnn (undocumented Internal) TUInt32)] []),
+    builtinType (Struct (internalBinderIdent "TimeVal") [FieldDefinition (internalBinderIdent "tv_sec") TUInt32 (buildExpAnn (undocumented Internal) TUInt32), FieldDefinition (internalBinderIdent "tv_usec") TUInt32 (buildExpAnn (undocumented Internal) TUInt32)] []),
     builtinType (Class EmitterClass (internalBinderIdent "Interrupt") [] [] []),
-    builtinType (Class EmitterClass (internalBinderIdent "PeriodicTimer") [ClassField (FieldDefinition "period" (TStruct "TimeVal") (buildExpAnn (undocumented Internal) (TStruct "TimeVal")))] [] []),
+    builtinType (Class EmitterClass (internalBinderIdent "PeriodicTimer") [ClassField (FieldDefinition (internalBinderIdent "period") (TStruct "TimeVal") (buildExpAnn (undocumented Internal) (TStruct "TimeVal")))] [] []),
     builtinType (Enum (internalBinderIdent "SysPrintBase") [internalVariant "Decimal" [], internalVariant "Hexadecimal" []] []),
     builtinType (Enum (internalBinderIdent "MutexProtocol") [internalVariant "Ceiling" [TUInt32]] []),
     builtinType (Enum (internalBinderIdent "Exception") [
@@ -205,40 +205,40 @@ stdlibGlobalEnv outBufSize inBufSize =
     -- | SysTime interface
     builtinType (Interface SystemInterface (internalBinderIdent "SysTime") [] [
       -- | procedure clock_get_uptime (&mut self, current_time : &mut TimeVal)
-      InterfaceProcedure Immutable "clock_get_uptime" [builtinParameter "current_time" (TReference Mutable (TStruct "TimeVal"))] [] (buildExpAnn (undocumented Internal) TUnit)
+      InterfaceProcedure Immutable (internalBinderIdent "clock_get_uptime") [builtinParameter "current_time" (TReference Mutable (TStruct "TimeVal"))] [] (buildExpAnn (undocumented Internal) TUnit)
     ] []),
     -- | SysPrint interface
     builtinType (Interface SystemInterface (internalBinderIdent "SysPrint") [] [
       -- | procedure clock_get_uptime (&mut self, current_time : &mut TimeVal)
-      InterfaceProcedure Mutable "print" [builtinParameter "str" (TReference Immutable (TArray TChar (Literal (I (TInteger outBufSize DecRepr) (Just (TConstSubtype TUSize))) (buildExpAnn (undocumented Internal) (TConstSubtype TUSize)))))] [] (buildExpAnn (undocumented Internal) TUnit),
-      InterfaceProcedure Mutable "println" [builtinParameter "str" (TReference Immutable (TArray TChar (Literal (I (TInteger outBufSize DecRepr) (Just (TConstSubtype TUSize))) (buildExpAnn (undocumented Internal) (TConstSubtype TUSize)))))] [] (buildExpAnn (undocumented Internal) TUnit),
-      InterfaceProcedure Mutable "print_char" [builtinParameter "value" TChar] [] (buildExpAnn (undocumented Internal) TUnit),
-      InterfaceProcedure Mutable "println_char" [builtinParameter "value" TChar] [] (buildExpAnn (undocumented Internal) TUnit),
-      InterfaceProcedure Mutable "print_u8" [builtinParameter "value" TUInt8, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
-      InterfaceProcedure Mutable "println_u8" [builtinParameter "value" TUInt8, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
-      InterfaceProcedure Mutable "print_u16" [builtinParameter "value" TUInt16, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
-      InterfaceProcedure Mutable "println_u16" [builtinParameter "value" TUInt16, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
-      InterfaceProcedure Mutable "print_u32" [builtinParameter "value" TUInt32, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
-      InterfaceProcedure Mutable "println_u32" [builtinParameter "value" TUInt32, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
-      InterfaceProcedure Mutable "print_u64" [builtinParameter "value" TUInt64, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
-      InterfaceProcedure Mutable "println_u64" [builtinParameter "value" TUInt64, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
-      InterfaceProcedure Mutable "print_i8" [builtinParameter "value" TInt8, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
-      InterfaceProcedure Mutable "println_i8" [builtinParameter "value" TInt8, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
-      InterfaceProcedure Mutable "print_i16" [builtinParameter "value" TInt16, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
-      InterfaceProcedure Mutable "println_i16" [builtinParameter "value" TInt16, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
-      InterfaceProcedure Mutable "print_i32" [builtinParameter "value" TInt32, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
-      InterfaceProcedure Mutable "println_i32" [builtinParameter "value" TInt32, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
-      InterfaceProcedure Mutable "print_i64" [builtinParameter "value" TInt64, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
-      InterfaceProcedure Mutable "println_i64" [builtinParameter "value" TInt64, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
-      InterfaceProcedure Mutable "print_usize" [builtinParameter "value" TUSize, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
-      InterfaceProcedure Mutable "println_usize" [builtinParameter "value" TUSize, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
-      InterfaceProcedure Mutable "print_f32" [builtinParameter "value" TFloat32] [] (buildExpAnn (undocumented Internal) TUnit),
-      InterfaceProcedure Mutable "println_f32" [builtinParameter "value" TFloat32] [] (buildExpAnn (undocumented Internal) TUnit),
-      InterfaceProcedure Mutable "print_f64" [builtinParameter "value" TFloat64] [] (buildExpAnn (undocumented Internal) TUnit),
-      InterfaceProcedure Mutable "println_f64" [builtinParameter "value" TFloat64] [] (buildExpAnn (undocumented Internal) TUnit)
+      InterfaceProcedure Mutable (internalBinderIdent "print") [builtinParameter "str" (TReference Immutable (TArray TChar (Literal (I (TInteger outBufSize DecRepr) (Just (TConstSubtype TUSize))) (buildExpAnn (undocumented Internal) (TConstSubtype TUSize)))))] [] (buildExpAnn (undocumented Internal) TUnit),
+      InterfaceProcedure Mutable (internalBinderIdent "println") [builtinParameter "str" (TReference Immutable (TArray TChar (Literal (I (TInteger outBufSize DecRepr) (Just (TConstSubtype TUSize))) (buildExpAnn (undocumented Internal) (TConstSubtype TUSize)))))] [] (buildExpAnn (undocumented Internal) TUnit),
+      InterfaceProcedure Mutable (internalBinderIdent "print_char") [builtinParameter "value" TChar] [] (buildExpAnn (undocumented Internal) TUnit),
+      InterfaceProcedure Mutable (internalBinderIdent "println_char") [builtinParameter "value" TChar] [] (buildExpAnn (undocumented Internal) TUnit),
+      InterfaceProcedure Mutable (internalBinderIdent "print_u8") [builtinParameter "value" TUInt8, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
+      InterfaceProcedure Mutable (internalBinderIdent "println_u8") [builtinParameter "value" TUInt8, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
+      InterfaceProcedure Mutable (internalBinderIdent "print_u16") [builtinParameter "value" TUInt16, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
+      InterfaceProcedure Mutable (internalBinderIdent "println_u16") [builtinParameter "value" TUInt16, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
+      InterfaceProcedure Mutable (internalBinderIdent "print_u32") [builtinParameter "value" TUInt32, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
+      InterfaceProcedure Mutable (internalBinderIdent "println_u32") [builtinParameter "value" TUInt32, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
+      InterfaceProcedure Mutable (internalBinderIdent "print_u64") [builtinParameter "value" TUInt64, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
+      InterfaceProcedure Mutable (internalBinderIdent "println_u64") [builtinParameter "value" TUInt64, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
+      InterfaceProcedure Mutable (internalBinderIdent "print_i8") [builtinParameter "value" TInt8, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
+      InterfaceProcedure Mutable (internalBinderIdent "println_i8") [builtinParameter "value" TInt8, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
+      InterfaceProcedure Mutable (internalBinderIdent "print_i16") [builtinParameter "value" TInt16, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
+      InterfaceProcedure Mutable (internalBinderIdent "println_i16") [builtinParameter "value" TInt16, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
+      InterfaceProcedure Mutable (internalBinderIdent "print_i32") [builtinParameter "value" TInt32, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
+      InterfaceProcedure Mutable (internalBinderIdent "println_i32") [builtinParameter "value" TInt32, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
+      InterfaceProcedure Mutable (internalBinderIdent "print_i64") [builtinParameter "value" TInt64, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
+      InterfaceProcedure Mutable (internalBinderIdent "println_i64") [builtinParameter "value" TInt64, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
+      InterfaceProcedure Mutable (internalBinderIdent "print_usize") [builtinParameter "value" TUSize, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
+      InterfaceProcedure Mutable (internalBinderIdent "println_usize") [builtinParameter "value" TUSize, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
+      InterfaceProcedure Mutable (internalBinderIdent "print_f32") [builtinParameter "value" TFloat32] [] (buildExpAnn (undocumented Internal) TUnit),
+      InterfaceProcedure Mutable (internalBinderIdent "println_f32") [builtinParameter "value" TFloat32] [] (buildExpAnn (undocumented Internal) TUnit),
+      InterfaceProcedure Mutable (internalBinderIdent "print_f64") [builtinParameter "value" TFloat64] [] (buildExpAnn (undocumented Internal) TUnit),
+      InterfaceProcedure Mutable (internalBinderIdent "println_f64") [builtinParameter "value" TFloat64] [] (buildExpAnn (undocumented Internal) TUnit)
     ] []),
     builtinType (Interface SystemInterface (internalBinderIdent "SysGetChar") [] [
-      InterfaceProcedure Mutable "read" [ 
+      InterfaceProcedure Mutable (internalBinderIdent "read") [ 
           builtinParameter "str" (TReference Mutable (TArray TChar (Literal (I (TInteger inBufSize DecRepr) (Just (TConstSubtype TUSize))) (buildExpAnn (undocumented Internal) (TConstSubtype TUSize))))),
           builtinParameter "read_bytes" (TReference Mutable TUSize)] [] (buildExpAnn (undocumented Internal) TUnit)
     ] [])
@@ -297,8 +297,8 @@ testGlobalEnv =
 
   where
 
-    procedure procName params = InterfaceProcedure Mutable procName params [] (buildExpAnn (undocumented Internal) TUnit)
-    viewProcedure procName params = InterfaceProcedure Immutable procName params [] (buildExpAnn (undocumented Internal) TUnit)
+    procedure procName params = InterfaceProcedure Mutable (internalBinderIdent procName) params [] (buildExpAnn (undocumented Internal) TUnit)
+    viewProcedure procName params = InterfaceProcedure Immutable (internalBinderIdent procName) params [] (buildExpAnn (undocumented Internal) TUnit)
 
     checkedTypes = [
       ("u8", TUInt8), ("u16", TUInt16), ("u32", TUInt32), ("u64", TUInt64),

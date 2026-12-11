@@ -166,9 +166,9 @@ typeStatement retTy (MatchStmt matchE cases mDefaultCase ann) = do
         \case {
           TypeDefinition (Enum ident flsDef _mods) enumAnn -> do
             let eloc = getLocation enumAnn
-                flsDefIdents = variantIdentifier <$> flsDef
+                flsDefIdents = identName . variantIdentifier <$> flsDef
                 casesIdents = matchIdentifier <$> cases
-                variantMap = M.fromList (map (\variant@(EnumVariant vId _ _) -> (vId, variant)) flsDef)
+                variantMap = M.fromList (map (\variant@(EnumVariant vId _ _) -> (identName vId, variant)) flsDef)
                 caseMap = M.fromList (map (\c@(MatchCase i _ _ _) -> (i, c)) cases)
             when total (foldM (checkMissingCase caseMap) [] flsDefIdents >>=
               \case { [] -> return (); cs -> throwError $ annotateError (getLocation ann) (EMatchMissingCases cs); })
@@ -183,13 +183,13 @@ typeStatement retTy (MatchStmt matchE cases mDefaultCase ann) = do
         \case {
           TypeDefinition (Enum ident flsDef _mods) enumAnn -> do
             let eloc = getLocation enumAnn
-                flsDefIdents = variantIdentifier <$> flsDef
+                flsDefIdents = identName . variantIdentifier <$> flsDef
                 casesIdents = matchIdentifier <$> cases
                 -- | The parameters will now be refernces to the the actual objects
                 -- inside the enum
                 variantMap = M.fromList (
                   map (\(EnumVariant vId variantParams vann) ->
-                    (vId, EnumVariant vId (TReference refKind <$> variantParams) vann)) flsDef)
+                    (identName vId, EnumVariant vId (TReference refKind <$> variantParams) vann)) flsDef)
                 caseMap = M.fromList (map (\c@(MatchCase i _ _ _) -> (i, c)) cases)
             when total (foldM (checkMissingCase caseMap) [] flsDefIdents >>=
               \case { [] -> return (); cs -> throwError $ annotateError (getLocation ann) (EMatchMissingCases cs); })

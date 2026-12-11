@@ -47,7 +47,7 @@ typeElement (Function ident ps_ts mts bret mds_ts anns) = do
   (ps_ty, typedBret) <- localScope $ do
       ps_ty <- forM ps_ts (\param@(Parameter paramId _ pann) -> do
           typedParam <- typeParameter (getLocation anns) param
-          insertLocalImmutObj (getLocation pann) paramId (paramType typedParam)
+          insertLocalImmutObj (getLocation pann) (identName paramId) (paramType typedParam)
           return typedParam)
       typedBret <- typeBlock mty bret
       return (ps_ty, typedBret)
@@ -63,7 +63,7 @@ typeElement (ExternFunction ident ps_ts mts mode mds_ts anns) = do
       (\ty -> checkReturnType (getLocation anns) ty >> return ty)) mts
   ps_ty <- localScope $ forM ps_ts (\param@(Parameter paramId _ pann) -> do
       typedParam <- typeParameter (getLocation anns) param
-      insertLocalImmutObj (getLocation pann) paramId (paramType typedParam)
+      insertLocalImmutObj (getLocation pann) (identName paramId) (paramType typedParam)
       return typedParam)
   mds_ty <- typeModifiers (getLocation anns) ExternFunctionDeclaration typeGlobalObject mds_ts
   let functionSeman = FunctionSeman ps_ty (fromMaybe TUnit mty) mode

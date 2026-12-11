@@ -214,8 +214,8 @@ defVariableOptionBox ident loc =
 defArgumentsProc :: Parameter a -> Location -> BoxUsageM BoxUsageError ()
 defArgumentsProc ps loc
   = case paramType ps of
-      TBoxSubtype _ -> defBox (paramIdentifier ps) loc
-      TReference Mutable (TOption (TBoxSubtype _)) -> defOptionBoxParam (paramIdentifier ps)
+      TBoxSubtype _ -> defBox ((identName . paramIdentifier) ps) loc
+      TReference Mutable (TOption (TBoxSubtype _)) -> defOptionBoxParam ((identName . paramIdentifier) ps)
       -- | A plain parameter is a variable, which the forward pass owns
       _ -> return ()
 
@@ -224,7 +224,7 @@ defArgumentsProc ps loc
 returnOptionBoxParam :: Location -> Parameter a -> BoxUsageM BoxUsageError ()
 returnOptionBoxParam loc ps
   = case paramType ps of
-      TReference Mutable (TOption (TBoxSubtype _)) -> safeUpdateOptionBox (paramIdentifier ps) (Moved loc)
+      TReference Mutable (TOption (TBoxSubtype _)) -> safeUpdateOptionBox ((identName . paramIdentifier) ps) (Moved loc)
       _ -> return ()
 
 -- | The option-box parameter enters the procedure empty, so it must be filled

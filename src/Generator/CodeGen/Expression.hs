@@ -150,13 +150,13 @@ genParameterType ts = _const <$> genType noqual ts
 genParameterDeclaration :: Parameter SemanticAnn -> CGenerator CDeclaration
 genParameterDeclaration (Parameter identifier ts _) = do
     cParamType <- genParameterType ts
-    return $ CDecl (CTypeSpec cParamType) (Just (genParameterIdentifier identifier)) Nothing
+    return $ CDecl (CTypeSpec cParamType) (Just (genParameterIdentifier (identName identifier))) Nothing
 
 -- | The same parameter as part of the prototype of a function pointer, where
 -- C asks for the name as well as the type.
 genCParameter :: Parameter SemanticAnn -> CGenerator CParameter
 genCParameter (Parameter identifier ts _) =
-    CParameter (genParameterIdentifier identifier) <$> genParameterType ts
+    CParameter (genParameterIdentifier (identName identifier)) <$> genParameterType ts
 
 
 -- | Generates a constant expression of the semantic AST, such as the size of

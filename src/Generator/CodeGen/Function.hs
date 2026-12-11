@@ -35,14 +35,14 @@ genFunction (Function identifier parameters rts (Block stmts _) _ ann) = do
     cRetType <- maybe (return (CTVoid noqual)) (genType noqual) rts
     cParamDecls <- mapM (\(Parameter pid pty _) -> do
         cPty <- genParameterType pty
-        return $ genParameterIdentifier pid @: cPty) parameters
+        return $ genParameterIdentifier (identName pid) @: cPty) parameters
     setCoveredFunction (identName identifier)
     cBody <- foldM (\acc x -> do
         cStmt <- genBlocks x
         return $ acc ++ cStmt) [] stmts
     ignored <- mapM (\(Parameter pid pty _) -> do
         cPty <- genType noqual pty
-        return (genParameterIdentifier pid, cPty)) [p | p@(Parameter pid _ _) <- parameters, isIgnoredParameter pid]
+        return (genParameterIdentifier (identName pid), cPty)) [p | p@(Parameter pid _ _) <- parameters, isIgnoredParameter (identName pid)]
     return [ pre_cr $ function (identName identifier) cParamDecls @-> cRetType $
                     ((trail_cr . block $ genDiscardedParameters ignored ++ cBody) |>> getLocation ann) |>> getLocation ann]
 genFunction item = throwError $ InternalError $ "Not a function: " ++ show item

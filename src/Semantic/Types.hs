@@ -303,7 +303,7 @@ buildEnumVariantAnn = SemanticAnn VSem
 -- test builds by hand.
 
 internalVariant :: Identifier -> [TerminaType SemanticAnn] -> EnumVariant SemanticAnn
-internalVariant ident params = EnumVariant ident params (buildEnumVariantAnn (undocumented Internal))
+internalVariant ident params = EnumVariant (internalBinderIdent ident) params (buildEnumVariantAnn (undocumented Internal))
 
 -- | A type definition with the annotation that the type checker gives it. A
 -- resource class built by hand is taken to provide one interface, the first
@@ -320,10 +320,10 @@ internalTypeDefinition tydef@(Class ResourceClass _ members provides _) =
 internalTypeDefinition tydef = TypeDefinition tydef (buildTypeAnn (undocumented Internal))
 
 internalField :: Identifier -> TerminaType SemanticAnn -> FieldDefinition SemanticAnn
-internalField ident ty = FieldDefinition ident ty (buildFieldAnn (undocumented Internal))
+internalField ident ty = FieldDefinition (internalBinderIdent ident) ty (buildFieldAnn (undocumented Internal))
 
 internalAccessPortField :: Identifier -> TerminaType SemanticAnn -> M.Map Identifier (InterfaceMember SemanticAnn) -> FieldDefinition SemanticAnn
-internalAccessPortField ident ty procs = FieldDefinition ident ty (buildAccessPortFieldAnn (undocumented Internal) procs)
+internalAccessPortField ident ty procs = FieldDefinition (internalBinderIdent ident) ty (buildAccessPortFieldAnn (undocumented Internal) procs)
 
 -- | The annotation of a procedure of a class, as the type checker gives it.
 internalProcedureAnn :: SemanticAnn

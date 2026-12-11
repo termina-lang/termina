@@ -380,7 +380,7 @@ checkBody ps loc body = do
       bodyReads = S.empty, declared = [], readDefs = S.empty, deadStores = [],
       initializers = S.empty
     })
-  mapM_ (\p -> markInitialized (paramIdentifier p) loc) (filter (not . isBoxParam) ps)
+  mapM_ (\p -> markInitialized ((identName . paramIdentifier) p) loc) (filter (not . isBoxParam) ps)
   checkBlock body
   checkDeclaredAreRead
   checkDeadStores
@@ -395,18 +395,18 @@ checkBody ps loc body = do
 
 checkClassMember :: ClassMember SemanticAnn -> VarUsageMonad ()
 checkClassMember (ClassMethod _ak ident ps _tyret body ann) =
-  checkSelfBody (ESelfNotUsed ident) (getLocation ann) (checkBody ps (getLocation ann) body)
+  checkSelfBody (ESelfNotUsed (identName ident)) (getLocation ann) (checkBody ps (getLocation ann) body)
 checkClassMember (ClassViewer ident ps _tyret body ann) =
-  checkSelfBody (ESelfNotUsed ident) (getLocation ann) (checkBody ps (getLocation ann) body)
+  checkSelfBody (ESelfNotUsed (identName ident)) (getLocation ann) (checkBody ps (getLocation ann) body)
 checkClassMember (ClassAction _ak ident mp body ann) =
-  checkSelfBody (EActionSelfNotUsed ident) (getLocation ann)
+  checkSelfBody (EActionSelfNotUsed (identName ident)) (getLocation ann)
     (checkBody (maybe [] (: []) mp) (getLocation ann) body)
 -- A procedure implements one of an interface, so it is kept even when it does
 -- not use self.
 checkClassMember (ClassProcedure _ak _ident ps body ann) =
   checkBody ps (getLocation ann) body
 checkClassMember (ClassCase _ak ident ps body ann) =
-  checkSelfBody (ESelfNotUsed ident) (getLocation ann) (checkBody ps (getLocation ann) body)
+  checkSelfBody (ESelfNotUsed (identName ident)) (getLocation ann) (checkBody ps (getLocation ann) body)
 checkClassMember (ClassField {}) = return ()
 
 -- | Methods, viewers and actions must use self. Since the identifiers read are
@@ -425,19 +425,19 @@ checkFieldIsRead :: ClassMember SemanticAnn -> VarUsageMonad ()
 checkFieldIsRead (ClassField (FieldDefinition _ (TSinkPort {}) _)) = return ()
 checkFieldIsRead (ClassField (FieldDefinition _ (TInPort {}) _)) = return ()
 checkFieldIsRead (ClassField fdef) = do
-  wasRead <- S.member (selfFieldKey (fieldIdentifier fdef)) . readIdents <$> getGlobal
+  wasRead <- S.member (selfFieldKey ((identName . fieldIdentifier) fdef)) . readIdents <$> getGlobal
   unless wasRead
     (throwError $ annotateError (getLocation (fieldAnnotation fdef))
-      (ENotUsed (fieldIdentifier fdef)))
+      (ENotUsed ((identName . fieldIdentifier) fdef)))
 checkFieldIsRead _ = return ()
 
 -- | Methods and viewers can only be called through self by the members of
 -- their own class, so one that no member calls is never used.
 checkMemberFunctionIsCalled :: ClassMember SemanticAnn -> VarUsageMonad ()
 checkMemberFunctionIsCalled (ClassMethod _ak ident _ps _tyret _body ann) =
-  checkCalled ident (getLocation ann)
+  checkCalled (identName ident) (getLocation ann)
 checkMemberFunctionIsCalled (ClassViewer ident _ps _tyret _body ann) =
-  checkCalled ident (getLocation ann)
+  checkCalled (identName ident) (getLocation ann)
 checkMemberFunctionIsCalled _ = return ()
 
 checkCalled :: Identifier -> Location -> VarUsageMonad ()

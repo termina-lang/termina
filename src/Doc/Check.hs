@@ -25,15 +25,15 @@ runDocCheck = listToMaybe . concatMap declaration
     declaration (ExternFunction name ps _ _ _ ann) = params (identName name) ps ann
     declaration (TypeDefinition (Class _ cls members _ _) _) = concatMap (member (identName cls)) members
     declaration (TypeDefinition (Interface _ iface _ procs _) _) =
-      concat [ params (identName iface ++ "::" ++ name) ps ann | InterfaceProcedure _ name ps _ ann <- procs ]
+      concat [ params (identName iface ++ "::" ++ (identName name)) ps ann | InterfaceProcedure _ name ps _ ann <- procs ]
     declaration _ = []
 
     member cls m = case m of
-      ClassMethod _ name ps _ _ ann -> params (qualified name) ps ann
-      ClassProcedure _ name ps _ ann -> params (qualified name) ps ann
-      ClassViewer name ps _ _ ann -> params (qualified name) ps ann
-      ClassAction _ name p _ ann -> params (qualified name) (maybe [] pure p) ann
-      ClassCase _ name ps _ ann -> params (qualified name) ps ann
+      ClassMethod _ name ps _ _ ann -> params (qualified (identName name)) ps ann
+      ClassProcedure _ name ps _ ann -> params (qualified (identName name)) ps ann
+      ClassViewer name ps _ _ ann -> params (qualified (identName name)) ps ann
+      ClassAction _ name p _ ann -> params (qualified (identName name)) (maybe [] pure p) ann
+      ClassCase _ name ps _ ann -> params (qualified (identName name)) ps ann
       ClassField _ -> []
 
       where
@@ -54,10 +54,10 @@ params name ps ann =
 
   where
 
-    names = map paramIdentifier ps
+    names = map (identName . paramIdentifier) ps
 
     paramError mode param =
-      case [ paramType p | p <- ps, paramIdentifier p == param ] of
+      case [ paramType p | p <- ps, identName (paramIdentifier p) == param ] of
         [] -> Just (EUnknownDocParam name param names)
         ty : _ | mode `elem` [ParamOut, ParamInOut] -> EDocParamDirection param <$> inputKind ty
         _ -> Nothing

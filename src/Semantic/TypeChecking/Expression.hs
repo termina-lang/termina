@@ -376,7 +376,7 @@ collectInterfaceProcedures :: Location -> Identifier -> SemanticMonad (M.Map Ide
 collectInterfaceProcedures loc ident = do
   ifaces <- collectProvidedInterfaces loc [ident]
   return $ M.fromList
-    [ (procId, procedure)
+    [ ((identName procId), procedure)
     | TypeDefinition (Interface _ _ _ procs _) _ <- ifaces
     , procedure@(InterfaceProcedure _ procId _ _ _) <- procs ]
 
@@ -411,7 +411,7 @@ getMemberField loc obj_ty ident =
       \case{
         -- Either a struct
         (TypeDefinition (Struct _identTy fields _mods) strAnn) ->
-            let mfield = Data.List.find ((ident ==) . fieldIdentifier) fields
+            let mfield = Data.List.find ((ident ==) . identName . fieldIdentifier) fields
                 strLoc = getLocation strAnn in
               maybe
               (throwError $ annotateError loc (EMemberAccessUnknownField (dident, strLoc) ident))
@@ -1035,7 +1035,7 @@ typeAssignmentExpression expected_type@(TAtomic ty) typeObj (StructInitializer f
     Nothing -> return ()
   -- | The type is ok. Now we have to check the field
   SAST.StructInitializer
-        <$> typeFieldAssignments (getLocation pann) (expected_type, Builtin) typeObj [FieldDefinition "value" ty (buildExpAnn (undocumented Internal) ty)] fs
+        <$> typeFieldAssignments (getLocation pann) (expected_type, Builtin) typeObj [FieldDefinition (internalBinderIdent "value") ty (buildExpAnn (undocumented Internal) ty)] fs
         <*> pure (buildExpAnn pann expected_type)
 typeAssignmentExpression expected_type@(TAtomicArray ty size) typeObj (StructInitializer fs mts pann) = do
   -- | Check field type
@@ -1048,7 +1048,7 @@ typeAssignmentExpression expected_type@(TAtomicArray ty size) typeObj (StructIni
     Nothing -> return ()
   -- | The type is ok. Now we have to check the field
   SAST.StructInitializer
-        <$> typeFieldAssignments (getLocation pann) (expected_type, Builtin) typeObj [FieldDefinition "values" (TArray ty size) (buildExpAnn (undocumented Internal) (TArray ty size))] fs
+        <$> typeFieldAssignments (getLocation pann) (expected_type, Builtin) typeObj [FieldDefinition (internalBinderIdent "values") (TArray ty size) (buildExpAnn (undocumented Internal) (TArray ty size))] fs
         <*> pure (buildExpAnn pann expected_type)
 typeAssignmentExpression expected_type@(TGlobal _ id_ty) typeObj (StructInitializer fs mts pann) = do
   -- | Check field type
@@ -1101,7 +1101,7 @@ typeAssignmentExpression expected_type typeObj (EnumVariantInitializer id_ty var
       >>= \case {
         TypeDefinition (Enum enumId ty_vs _mods) enumAnn ->
           let loc = getLocation enumAnn in
-          case Data.List.find ((variant ==) . variantIdentifier) ty_vs of
+          case Data.List.find ((variant ==) . identName . variantIdentifier) ty_vs of
             Nothing -> throwError $ annotateError (getLocation pann) (EEnumVariantNotFound (identName enumId) variant)
             Just (EnumVariant _ ps _) ->
               let (psLen , asLen ) = (length ps, length args) in
@@ -1672,7 +1672,7 @@ typeExpression expectedType typeObj (IsEnumVariantExpression value id_ty variant
     _ -> throwError $ annotateError (getLocation pann) (EIsVariantInvalidType obj_ty)
   case lhs_decl of
     TypeDefinition (Enum lhs_enum ty_vs _mods) _ ->
-      case Data.List.find ((variant_id ==) . variantIdentifier) ty_vs of
+      case Data.List.find ((variant_id ==) . identName . variantIdentifier) ty_vs of
         Just (EnumVariant {}) -> do
           checkExpectedTy (getLocation pann) expectedType test_ty
           return $ SAST.IsEnumVariantExpression value_typed id_ty variant_id (buildExpAnn pann test_ty)
@@ -1730,20 +1730,20 @@ typeFieldAssignment
   -> FieldAssignment ParserAnn
   -> SemanticMonad (SAST.FieldAssignment SemanticAnn)
 typeFieldAssignment tyDef typeObj (FieldDefinition fid fty _) (FieldValueAssignment faid faexp pann) =
-  if fid == faid
+  if identName fid == faid
   then
     flip (SAST.FieldValueAssignment faid) (buildExpAnn pann fty) <$> typeAssignmentExpression fty typeObj faexp
   else throwError $ annotateError (getLocation pann) (EFieldValueAssignmentUnknownFields tyDef [faid])
 typeFieldAssignment tyDef typeObj (FieldDefinition fid fty _) (FieldAddressAssignment faid addr pann) =
-  if fid == faid
+  if identName fid == faid
   then
     case fty of
       TFixedLocation _ -> 
         flip (SAST.FieldAddressAssignment faid) (buildExpAnn pann fty) <$> typeAssignmentExpression TUSize typeObj addr
-      ty -> throwError $ annotateError (getLocation pann) (EFieldNotFixedLocation fid ty)
+      ty -> throwError $ annotateError (getLocation pann) (EFieldNotFixedLocation (identName fid) ty)
   else throwError $ annotateError (getLocation pann) (EFieldValueAssignmentUnknownFields tyDef [faid])
 typeFieldAssignment tyDef _ (FieldDefinition fid fty _) (FieldPortConnection InboundPortConnection pid sid pann) =
-  if fid == pid
+  if identName fid == pid
   then
     globalObjectType <$> getGlobalEntry (getLocation pann) sid >>=
     \gentry ->
@@ -1768,11 +1768,11 @@ typeFieldAssignment tyDef _ (FieldDefinition fid fty _) (FieldPortConnection Inb
             catchMismatch (getLocation pann) (EInboundPortConnectionMsgQueueTypeMismatch sid ty) (sameTyOrError (getLocation pann) ty ty')
             return $ SAST.FieldPortConnection InboundPortConnection pid sid (buildInPortConnAnn pann cts action)
           _ -> throwError $ annotateError (getLocation pann) $ EInboundPortConnectionInvalidObject sid
-      ty -> throwError $ annotateError (getLocation pann) (EFieldNotSinkOrInboundPort fid ty)
+      ty -> throwError $ annotateError (getLocation pann) (EFieldNotSinkOrInboundPort (identName fid) ty)
   else throwError $ annotateError (getLocation pann) (EFieldValueAssignmentUnknownFields tyDef [pid])
 
 typeFieldAssignment tyDef _ (FieldDefinition fid fty _) (FieldPortConnection OutboundPortConnection pid sid pann) =
-  if fid == pid
+  if identName fid == pid
   then
     globalObjectType <$> getGlobalEntry (getLocation pann) sid >>=
     \gentry ->
@@ -1787,10 +1787,10 @@ typeFieldAssignment tyDef _ (FieldDefinition fid fty _) (FieldPortConnection Out
             catchMismatch (getLocation pann) (ETestComponentConnectionTypeMismatch sid fty) (sameTyOrError (getLocation pann) ty ty')
             return $ SAST.FieldPortConnection OutboundPortConnection pid sid (buildOutPortConnAnn pann cts)
           _ -> throwError $ annotateError (getLocation pann) $ EOutboundPortConnectionInvalidGlobal sid
-      ty -> throwError $ annotateError (getLocation pann) (EFieldNotOutboundPort fid ty)
+      ty -> throwError $ annotateError (getLocation pann) (EFieldNotOutboundPort (identName fid) ty)
   else throwError $ annotateError (getLocation pann) (EFieldValueAssignmentUnknownFields tyDef [pid])
 typeFieldAssignment tyDef _ (FieldDefinition fid fty fann) (FieldPortConnection AccessPortConnection pid sid pann) =
-  if fid == pid
+  if identName fid == pid
   then
     globalObjectType <$> getGlobalEntry (getLocation pann) sid >>=
     \gentry ->
@@ -1852,7 +1852,7 @@ typeFieldAssignment tyDef _ (FieldDefinition fid fty fann) (FieldPortConnection 
             TypeDefinition (Interface _ _ extends members _) _ -> (do
               -- Collect the procedures of the interface
               extendedMembers <- concat <$> traverse (fmap M.elems . collectInterfaceProcedures (getLocation pann)) (map identName extends)
-              let procs = [ProcedureSeman procid params ms | (InterfaceProcedure _ak procid params ms _) <- members ++ extendedMembers]
+              let procs = [ProcedureSeman (identName procid) params ms | (InterfaceProcedure _ak procid params ms _) <- members ++ extendedMembers]
               -- Check that the resource provides the interface
               (rts, provided) <- providedInterfaces gentry
               case Data.List.find (iface ==) provided of
@@ -1866,7 +1866,7 @@ typeFieldAssignment tyDef _ (FieldDefinition fid fty fann) (FieldPortConnection 
             );
             _ -> throwError $ annotateError Internal EExpectedInterfaceType
           }
-      ty -> throwError $ annotateError (getLocation pann) (EFieldNotAccessPort fid ty)
+      ty -> throwError $ annotateError (getLocation pann) (EFieldNotAccessPort (identName fid) ty)
   else throwError $ annotateError (getLocation pann) (EFieldValueAssignmentUnknownFields tyDef [pid])
 
   where
@@ -1899,22 +1899,23 @@ typeFieldAssignments faLoc tyDef typeObj fds fas
   | otherwise = checkSortedFields sorted_fds sorted_fas []
   where
     tError = throwError . annotateError faLoc
+    fieldName = identName . fieldIdentifier
     getFid = \case {
       FieldValueAssignment fid _ _ -> fid;
       FieldAddressAssignment fid _ _ -> fid;
       FieldPortConnection _ fid _ _ -> fid;
     }
     -- A misspelt field is both unknown and missing, and is reported as unknown
-    unknown = filter (`notElem` map fieldIdentifier fds) (map getFid fas)
-    missing = filter (`notElem` map getFid fas) (map fieldIdentifier fds)
-    sorted_fds = Data.List.sortOn fieldIdentifier fds
+    unknown = filter (`notElem` map fieldName fds) (map getFid fas)
+    missing = filter (`notElem` map getFid fas) (map fieldName fds)
+    sorted_fds = Data.List.sortOn fieldName fds
     sorted_fas = Data.List.sortOn getFid fas
     -- Same length monadic Zipwith
     checkSortedFields [] [] xs = return $ reverse xs
     checkSortedFields [] es _ = tError (EFieldValueAssignmentUnknownFields tyDef (fmap getFid es))
-    checkSortedFields ms [] _ = tError (EFieldValueAssignmentMissingFields tyDef (fmap fieldIdentifier ms))
+    checkSortedFields ms [] _ = tError (EFieldValueAssignmentMissingFields tyDef (fmap fieldName ms))
     checkSortedFields (d:ds) (a:as) acc =
-      if fieldIdentifier d == getFid a then
+      if fieldName d == getFid a then
         typeFieldAssignment tyDef typeObj d a >>= checkSortedFields ds as . (:acc)
       else
-        throwError $ annotateError faLoc (EFieldValueAssignmentMissingFields tyDef [fieldIdentifier d])
+        throwError $ annotateError faLoc (EFieldValueAssignmentMissingFields tyDef [fieldName d])

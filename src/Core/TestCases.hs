@@ -52,7 +52,7 @@ programCases classOf elements =
         instances = [ (identName ident, cls, getLocation ann)
                     | GlobalDeclaration (Test ident ty _ _ ann) <- elements, Just cls <- [classOf ty] ]
 
-        classes = M.fromList [ (identName ident, [ (name, getLocation ann) | ClassCase _ name _ _ ann <- members ])
+        classes = M.fromList [ (identName ident, [ (identName name, getLocation ann) | ClassCase _ name _ _ ann <- members ])
                              | TypeDefinition (Class TestClass ident members _ _) _ <- elements ]
 
         notTestClass (ident, cls) =

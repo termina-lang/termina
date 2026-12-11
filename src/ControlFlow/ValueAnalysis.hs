@@ -1023,19 +1023,19 @@ classOfReceiver obj = snd <$> getObjectSAnns (getAnnotation obj) >>= named
 
 checkClassMember :: Identifier -> ClassMember SemanticAnn -> ValueAnalysisMonad ()
 checkClassMember className (ClassMethod _ak member _ps _mTy body _ann) =
-  checkReturning (memberName className member) body
+  checkReturning (memberName className (identName member)) body
 checkClassMember className (ClassViewer member _ps _mTy body _ann) =
-  checkReturning (memberName className member) body
+  checkReturning (memberName className (identName member)) body
 -- | An action answers its task or handler and a procedure answers a port, so
 -- neither is called by a name this pass can resolve. Their bodies are walked
 -- for the conditions in them, and whatever summary they leave nobody reads.
 checkClassMember className (ClassAction _ak member _mp body _ann) =
-  checkReturning (memberName className member) body
+  checkReturning (memberName className (identName member)) body
 checkClassMember className (ClassProcedure _ak member _ps body _ann) =
-  checkReturning (memberName className member) body
+  checkReturning (memberName className (identName member)) body
 -- | The harness runs a case, which nothing else calls.
 checkClassMember className (ClassCase _ak member _ps body _ann) =
-  checkReturning (memberName className member) body
+  checkReturning (memberName className (identName member)) body
 checkClassMember _ (ClassField {}) = return ()
 
 checkTypeDef :: TypeDef SemanticAnn -> ValueAnalysisMonad ()

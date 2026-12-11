@@ -259,7 +259,7 @@ checkClass members
 
   where
 
-    dequeFields = [(fid, getLocation ann) | ClassField (FieldDefinition fid (TAccessPort (TDequeAccess _)) ann) <- members]
+    dequeFields = [(identName fid, getLocation ann) | ClassField (FieldDefinition fid (TAccessPort (TDequeAccess _)) ann) <- members]
     deques = map fst dequeFields
     (taken, put) = dequeOperations members
 
@@ -271,12 +271,12 @@ checkClass members
     go _ [] = []
     go summaries (member : rest) = case member of
       ClassMethod _ m _ _ body _ ->
-        let (summary, found) = summarize summaries m deques body in
-        map snd found ++ go (M.insert m summary summaries) rest
+        let (summary, found) = summarize summaries (identName m) deques body in
+        map snd found ++ go (M.insert (identName m) summary summaries) rest
       ClassProcedure _ p _ body _ ->
-        map snd (findings (walkBody summaries (unknownEntry p deques) body)) ++ go summaries rest
+        map snd (findings (walkBody summaries (unknownEntry (identName p) deques) body)) ++ go summaries rest
       ClassAction _ a _ body _ ->
-        map snd (findings (walkBody summaries (unknownEntry a deques) body)) ++ go summaries rest
+        map snd (findings (walkBody summaries (unknownEntry (identName a) deques) body)) ++ go summaries rest
       _ -> go summaries rest
 
 checkElement :: AnnASTElement SemanticAnn -> [DequeUsageError]

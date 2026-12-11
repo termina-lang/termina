@@ -41,28 +41,28 @@ import qualified Data.List as L
 typeProcedureParameter :: Location -> Parameter ParserAnn -> SemanticMonad (SAST.Parameter SemanticAnn)
 typeProcedureParameter loc (Parameter ident ts pann) = do
   ty <- typeTypeSpecifier loc typeRHSObject ts
-  let procParam = SAST.Parameter ident ty (buildExpAnn pann ty)
+  let procParam = SAST.Parameter (binderIdent ident) ty (buildExpAnn pann ty)
   checkProcedureParameterType loc procParam
   return procParam
 
 typeViewerParameter :: Location -> Parameter ParserAnn -> SemanticMonad (SAST.Parameter SemanticAnn)
 typeViewerParameter loc (Parameter ident ts pann) = do
   ty <- typeTypeSpecifier loc typeRHSObject ts
-  let param = SAST.Parameter ident ty (buildExpAnn pann ty)
+  let param = SAST.Parameter (binderIdent ident) ty (buildExpAnn pann ty)
   checkViewerParameterType loc param
   return param
 
 typeParameter :: Location -> Parameter ParserAnn -> SemanticMonad (SAST.Parameter SemanticAnn)
 typeParameter loc (Parameter ident ts pann) = do
   ty <- typeTypeSpecifier loc typeRHSObject ts
-  let param = SAST.Parameter ident ty (buildExpAnn pann ty)
+  let param = SAST.Parameter (binderIdent ident) ty (buildExpAnn pann ty)
   checkParameterType loc param
   return param
 
 typeActionParameter :: Location -> Parameter ParserAnn -> SemanticMonad (SAST.Parameter SemanticAnn)
 typeActionParameter loc (Parameter ident ts pann) = do
   ty <- typeTypeSpecifier loc typeRHSObject ts
-  let param = SAST.Parameter ident ty (buildExpAnn pann ty)
+  let param = SAST.Parameter (binderIdent ident) ty (buildExpAnn pann ty)
   checkActionParameterType loc param
   return param
 
@@ -71,11 +71,11 @@ typeClassFieldDefinition ::
   -> ClassMember ParserAnn
   -> SemanticMonad (SAST.ClassMember SemanticAnn)
 typeClassFieldDefinition fldDependencies (ClassField (FieldDefinition fs_id fs_ts annCF)) = do
-  checkReservedMemberName (getLocation annCF) fs_id
+  checkReservedMemberName (getLocation annCF) (identName fs_id)
   fs_ty <- typeTypeSpecifier (getLocation annCF) typeGlobalObject fs_ts
   checkTerminaType (getLocation annCF) fs_ty
   classFieldTyorFail (getLocation annCF) fs_ty
-  let fieldDef = SAST.FieldDefinition fs_id fs_ty
+  let fieldDef = SAST.FieldDefinition (binderIdent fs_id) fs_ty
   case fs_ty of
     TAccessPort (TInterface _ iface) -> do
       procedures <- collectInterfaceProcedures (getLocation annCF) iface
@@ -96,7 +96,7 @@ typeTypeDefinition ann (Struct ident fs_ts mds_ts) = do
   -- Check that every field is well-defined
   fs_ty <- mapM typeFieldDefinition fs_ts
   -- Check field names are unique
-  checkUniqueNames ann EStructDefNotUniqueField (Data.List.map fieldIdentifier fs_ty)
+  checkUniqueNames ann EStructDefNotUniqueField (Data.List.map (identName . fieldIdentifier) fs_ty)
   -- Type the modifiers
   mds_ty <- typeModifiers ann StructDeclaration typeGlobalObject mds_ts
   -- If everything is fine, return same struct
@@ -107,7 +107,7 @@ typeTypeDefinition ann (Enum ident evs_ts mds_ts) = do
   -- Check the enum variants are well-defined
   evs_ty <- mapM (typeEnumVariant ann) evs_ts
   -- Check names are unique
-  checkUniqueNames ann EEnumDefNotUniqueVariant (Data.List.map variantIdentifier evs_ty)
+  checkUniqueNames ann EEnumDefNotUniqueVariant (Data.List.map (identName . variantIdentifier) evs_ty)
   -- Type the modifiers
   mds_ty <- typeModifiers ann EnumDeclaration typeGlobalObject mds_ts
   -- If everything is fine, return the same definition.
@@ -120,7 +120,7 @@ typeTypeDefinition ann (Interface RegularInterface ident extends members mds_ts)
   -- Check procedure names are unique
   checkUniqueNames ann
     EInterfaceNotUniqueProcedure
-      (Data.List.map (\case InterfaceProcedure _ ifaceId _ _ _ -> ifaceId) members)
+      (Data.List.map (\case InterfaceProcedure _ ifaceId _ _ _ -> (identName ifaceId)) members)
   -- Check that every procedure is well-defined
   procedures <- mapM typeInterfaceProcedure members
   -- Check that the name of the procedures is not repeated in the extended interfaces
@@ -134,14 +134,14 @@ typeTypeDefinition ann (Interface RegularInterface ident extends members mds_ts)
 
     typeInterfaceProcedure :: InterfaceMember ParserAnn -> SemanticMonad (SAST.InterfaceMember SemanticAnn)
     typeInterfaceProcedure (InterfaceProcedure ak procId ps_ts mds_ts' annIP) = do
-      checkReservedMemberName (getLocation annIP) procId
+      checkReservedMemberName (getLocation annIP) (identName procId)
       ps_ty <- localScope $ do
           forM ps_ts (\param@(Parameter paramId _ pann) -> do
             typedParam <- typeProcedureParameter (getLocation annIP) param
-            insertLocalImmutObj (getLocation pann) paramId (paramType typedParam)
+            insertLocalImmutObj (getLocation pann) (identName paramId) (paramType typedParam)
             return typedParam)
       mds_ty' <- typeModifiers ann ProcedureDeclaration typeGlobalObject mds_ts'
-      return $ InterfaceProcedure ak procId ps_ty mds_ty' (buildExpAnn annIP TUnit)
+      return $ InterfaceProcedure ak (binderIdent procId) ps_ty mds_ty' (buildExpAnn annIP TUnit)
     
     -- | Checks that the procedures incorporated from the extended interfaces
     -- are not duplicated
@@ -160,9 +160,9 @@ typeTypeDefinition ann (Interface RegularInterface ident extends members mds_ts)
       forM_ members $ \(InterfaceProcedure _ procId _ _ procAnn) -> do
         forM_ (M.keys prevProcedures) $ \prevIface -> do
           let prevProcedueresMap = prevProcedures M.! prevIface
-          case M.lookup procId prevProcedueresMap of
+          case M.lookup (identName procId) prevProcedueresMap of
             Nothing -> return ()
-            Just _ -> throwError $ annotateError (getLocation procAnn) (EInterfaceProcedurePreviouslyExtended procId prevIface)
+            Just _ -> throwError $ annotateError (getLocation procAnn) (EInterfaceProcedurePreviouslyExtended (identName procId) prevIface)
 
       where
 
@@ -271,7 +271,7 @@ typeTypeDefinition ann (Class kind ident members provides mds_ts) =
     ty_fls <- mapM (
       \case { 
         fld@(ClassField (FieldDefinition fid _ _)) -> 
-          (case M.lookup fid fldDependenciesMap of
+          (case M.lookup (identName fid) fldDependenciesMap of
             Just s -> typeClassFieldDefinition s fld
             Nothing -> typeClassFieldDefinition S.empty fld);
         _ -> error "Internal Error: not a field";
@@ -280,13 +280,13 @@ typeTypeDefinition ann (Class kind ident members provides mds_ts) =
     unless (kind == TestClass) $
       case cases of
         (ClassCase _ caseId _ _ caseAnn) : _ ->
-          throwError $ annotateError (getLocation caseAnn) (ECaseOutsideTestClass (identName ident, ann) caseId)
+          throwError $ annotateError (getLocation caseAnn) (ECaseOutsideTestClass (identName ident, ann) (identName caseId))
         _ -> return ()
     -- | Only a test class reaches the clock and the components of a unit test
     unless (kind == TestClass) $
       forM_ ty_fls $ \case
         ClassField (FieldDefinition fid fty@(TAccessPort accessTy) fieldAnn)
-          | testAccess accessTy -> throwError $ annotateError (getLocation fieldAnn) (ETestAccessOutsideTestClass (identName ident, ann) fid fty)
+          | testAccess accessTy -> throwError $ annotateError (getLocation fieldAnn) (ETestAccessOutsideTestClass (identName ident, ann) (identName fid) fty)
         _ -> return ()
     checkClassKind ann (identName ident) kind (ty_fls, prcs, acts, mths, vws, cases) (map identName provides)
 
@@ -333,11 +333,11 @@ typeTypeDefinition ann (Class kind ident members provides mds_ts) =
                   insertLocalImmutObj (getLocation mann) "self" (TReference ak (TGlobal kind (identName ident)))
                   ps_ty <- forM ps_ts (\param@(Parameter paramId _ pann) -> do
                       typedParam <- typeProcedureParameter (getLocation mann) param
-                      insertLocalImmutObj (getLocation pann) paramId (paramType typedParam)
+                      insertLocalImmutObj (getLocation pann) (identName paramId) (paramType typedParam)
                       return typedParam)
                   typed_bret <- typeBlock Nothing blk
                   return (ps_ty, typed_bret)
-              let newPrc = SAST.ClassProcedure ak mIdent ps_ty typed_bret (buildExpAnn mann TUnit)
+              let newPrc = SAST.ClassProcedure ak (binderIdent mIdent) ps_ty typed_bret (buildExpAnn mann TUnit)
               return (newPrc : prevMembers)
             ClassMethod ak mIdent ps_ts mts mbody mann -> do
               mty <- mapM (typeTypeSpecifier (getLocation mann) typeGlobalObject >=>
@@ -346,11 +346,11 @@ typeTypeDefinition ann (Class kind ident members provides mds_ts) =
                   insertLocalImmutObj (getLocation mann) "self" (TReference ak (TGlobal kind (identName ident)))
                   ps_ty <- forM ps_ts (\param@(Parameter paramId _ pann) -> do
                       typedParam <- typeParameter (getLocation mann) param
-                      insertLocalImmutObj (getLocation pann) paramId (paramType typedParam)
+                      insertLocalImmutObj (getLocation pann) (identName paramId) (paramType typedParam)
                       return typedParam)
                   typed_bret <- typeBlock mty mbody
                   return (ps_ty, typed_bret)
-              let newMth = SAST.ClassMethod ak mIdent ps_ty mty typed_bret (buildExpAnn mann (fromMaybe TUnit mty))
+              let newMth = SAST.ClassMethod ak (binderIdent mIdent) ps_ty mty typed_bret (buildExpAnn mann (fromMaybe TUnit mty))
               return (newMth : prevMembers)
             ClassViewer mIdent ps_ts mts mbody mann -> do
               mty <- mapM (typeTypeSpecifier (getLocation mann) typeGlobalObject >=>
@@ -359,33 +359,33 @@ typeTypeDefinition ann (Class kind ident members provides mds_ts) =
                   insertLocalImmutObj (getLocation mann) "self" (TReference Immutable (TGlobal kind (identName ident)))
                   ps_ty <- forM ps_ts (\param@(Parameter paramId _ pann) -> do
                       typedParam <- typeViewerParameter (getLocation mann) param
-                      insertLocalImmutObj (getLocation pann) paramId (paramType typedParam)
+                      insertLocalImmutObj (getLocation pann) (identName paramId) (paramType typedParam)
                       return typedParam)
                   typed_bret <- typeBlock mty mbody
                   return (ps_ty, typed_bret)
-              let newVw = SAST.ClassViewer mIdent ps_ty mty typed_bret (buildExpAnn mann (fromMaybe TUnit mty))
+              let newVw = SAST.ClassViewer (binderIdent mIdent) ps_ty mty typed_bret (buildExpAnn mann (fromMaybe TUnit mty))
               return (newVw : prevMembers)
             ClassAction ak mIdent param mbody mann -> do
               param_ty <- mapM (typeActionParameter (getLocation mann)) param
               typed_bret <- localScope $ do
                   insertLocalImmutObj (getLocation mann) "self" (TReference ak (TGlobal kind (identName ident)))
-                  mapM_ (\p_ty -> insertLocalImmutObj (getLocation (paramAnnotation p_ty)) (paramIdentifier p_ty) (paramType p_ty)) param_ty
+                  mapM_ (\p_ty -> insertLocalImmutObj (getLocation (paramAnnotation p_ty)) ((identName . paramIdentifier) p_ty) (paramType p_ty)) param_ty
                   typeBlock Nothing mbody
-              let newAct = SAST.ClassAction ak mIdent param_ty typed_bret (buildExpAnn mann TUnit)
+              let newAct = SAST.ClassAction ak (binderIdent mIdent) param_ty typed_bret (buildExpAnn mann TUnit)
               return (newAct : prevMembers)
             -- | A case has no parameters, which checkClassKind has checked
             ClassCase ak cIdent _ps_ts cbody cann -> do
               typed_bret <- localScope $ do
                   insertLocalImmutObj (getLocation cann) "self" (TReference ak (TGlobal kind (identName ident)))
                   typeBlock Nothing cbody
-              let newCase = SAST.ClassCase ak cIdent [] typed_bret (buildExpAnn cann TUnit)
+              let newCase = SAST.ClassCase ak (binderIdent cIdent) [] typed_bret (buildExpAnn cann TUnit)
               return (newCase : prevMembers)
         ) [] topSortOrder
     -- Check that the sink and in ports are well defined, i.e., that the actions
     -- triggered by the ports are defined in the class.
     let ty_action_map = foldl (\accumulatedActions m ->
           case m of
-              ClassAction _ act mparam _ actann  -> M.insert act (mparam, getLocation actann) accumulatedActions
+              ClassAction _ act mparam _ actann  -> M.insert (identName act) (mparam, getLocation actann) accumulatedActions
               _ -> accumulatedActions) M.empty fnChecked
     mapM_ (checkTriggeredAction ty_action_map) ty_fls
       
@@ -435,13 +435,13 @@ typeTypeDefinition ann (Class kind ident members provides mds_ts) =
 -- Field definition helpers.
 typeFieldDefinition :: FieldDefinition ParserAnn -> SemanticMonad (SAST.FieldDefinition SemanticAnn)
 typeFieldDefinition (FieldDefinition ident ts ann) = do
-  checkReservedMemberName (getLocation ann) ident
+  checkReservedMemberName (getLocation ann) (identName ident)
   -- First we check its type is well-defined
   ty <- typeTypeSpecifier (getLocation ann) typeGlobalObject ts
   checkTerminaType (getLocation ann) ty
   -- and that it is simply (see simple types).
   structFieldTyOrFail (getLocation ann) ty
-  return $ SAST.FieldDefinition ident ty (buildFieldAnn ann)
+  return $ SAST.FieldDefinition (binderIdent ident) ty (buildFieldAnn ann)
 
 -- Enum Variant definition helpers.
 typeEnumVariant :: Location -> EnumVariant ParserAnn -> SemanticMonad (SAST.EnumVariant SemanticAnn)
@@ -451,7 +451,7 @@ typeEnumVariant loc (EnumVariant ident ps_ts ann) = do
         ty <- typeTypeSpecifier loc typeGlobalObject ts
         enumParamTyOrFail loc ty
         return ty) ps_ts
-  return $ SAST.EnumVariant ident ptys (buildEnumVariantAnn ann)
+  return $ SAST.EnumVariant (binderIdent ident) ptys (buildEnumVariantAnn ann)
 
 checkMemberFunctionAccessKind :: Location -> ClassKind -> AccessKind -> Identifier -> SemanticMonad ()
 checkMemberFunctionAccessKind loc clsKind ak ident = do
@@ -487,20 +487,20 @@ checkClassKind anns clsId ResourceClass (fs, prcs, acts, _methods, viewers, _cas
   case acts of
     [] -> return ()
     (ClassAction _ actionId _ _ ann):_  ->
-        throwError $ annotateError (getLocation ann) (EResourceClassAction (clsId, anns) actionId)
+        throwError $ annotateError (getLocation ann) (EResourceClassAction (clsId, anns) (identName actionId))
     _ -> throwError (annotateError Internal EMalformedClassTyping)
   case viewers of
     [] -> return ()
     (ClassViewer viewerId _ _ _ ann):_  ->
-        throwError $ annotateError (getLocation ann) (EResourceClassViewer (clsId, anns) viewerId)
+        throwError $ annotateError (getLocation ann) (EResourceClassViewer (clsId, anns) (identName viewerId))
     _ -> throwError (annotateError Internal EMalformedClassTyping)
   -- Check that the resource class does not define any in and out ports
   mapM_ (
     \case {
       ClassField (FieldDefinition fs_id fs_ty fieldAnn) ->
         case fs_ty of
-          TInPort _ _ -> throwError $ annotateError (getLocation fieldAnn) (EResourceClassInPort (clsId, anns) fs_id)
-          TOutPort _ -> throwError $ annotateError (getLocation fieldAnn) (EResourceClassOutPort (clsId, anns) fs_id)
+          TInPort _ _ -> throwError $ annotateError (getLocation fieldAnn) (EResourceClassInPort (clsId, anns) (identName fs_id))
+          TOutPort _ -> throwError $ annotateError (getLocation fieldAnn) (EResourceClassOutPort (clsId, anns) (identName fs_id))
           _ -> return ()
       ;
       _ -> return ();
@@ -520,20 +520,20 @@ checkClassKind anns clsId ResourceClass (fs, prcs, acts, _methods, viewers, _cas
 
     checkSortedProcedures :: [(SAST.InterfaceMember SemanticAnn, Identifier)] -> [ClassMember ParserAnn] -> SemanticMonad ()
     checkSortedProcedures [] [] = return ()
-    checkSortedProcedures [] ((ClassProcedure _ prcId _ _ ann):_) = throwError $ annotateError (getLocation ann) (EProcedureNotFromProvidedInterfaces (clsId, anns) prcId)
-    checkSortedProcedures ((InterfaceProcedure _ procId _ _ _, ifaceId) : _) [] = throwError $ annotateError anns (EMissingProcedure ifaceId procId)
+    checkSortedProcedures [] ((ClassProcedure _ prcId _ _ ann):_) = throwError $ annotateError (getLocation ann) (EProcedureNotFromProvidedInterfaces (clsId, anns) (identName prcId))
+    checkSortedProcedures ((InterfaceProcedure _ procId _ _ _, ifaceId) : _) [] = throwError $ annotateError anns (EMissingProcedure ifaceId (identName procId))
     checkSortedProcedures ((InterfaceProcedure ak prcId ps _ procAnn, ifaceId) : ds) ((ClassProcedure ak' prcId' ps' _ ann):as) =
-      unless (prcId == prcId') (throwError $ annotateError anns (EMissingProcedure ifaceId prcId)) >> do
+      unless (identName prcId == identName prcId') (throwError $ annotateError anns (EMissingProcedure ifaceId (identName prcId))) >> do
       let loc = getLocation procAnn
-      unless (ak == ak') (throwError $ annotateError (getLocation ann) (EProcedureSelfAccessKindMismatch (ifaceId, prcId, ak, loc) ak'))
+      unless (ak == ak') (throwError $ annotateError (getLocation ann) (EProcedureSelfAccessKindMismatch (ifaceId, (identName prcId), ak, loc) ak'))
       let psLen = length ps
           psLen' = length ps'
-      when (psLen < psLen') (throwError $ annotateError (getLocation ann) (EProcedureExtraParams (ifaceId, prcId, map paramType ps, loc) (fromIntegral psLen')))
-      when (psLen > psLen') (throwError $ annotateError (getLocation ann) (EProcedureMissingParams (ifaceId, prcId, map paramType ps, loc) (fromIntegral psLen')))
+      when (psLen < psLen') (throwError $ annotateError (getLocation ann) (EProcedureExtraParams (ifaceId, (identName prcId), map paramType ps, loc) (fromIntegral psLen')))
+      when (psLen > psLen') (throwError $ annotateError (getLocation ann) (EProcedureMissingParams (ifaceId, (identName prcId), map paramType ps, loc) (fromIntegral psLen')))
       localScope $ zipWithM_ (\p@(Parameter _ ty _) (Parameter pId ts pann) -> do
           ty' <- typeTypeSpecifier loc typeRHSObject ts
-          unless (sameTy ty ty') (throwError $ annotateError (getLocation ann) (EProcedureParamTypeMismatch (ifaceId, prcId, paramType p, loc) ty'))
-          insertLocalImmutObj (getLocation pann) pId ty'
+          unless (sameTy ty ty') (throwError $ annotateError (getLocation ann) (EProcedureParamTypeMismatch (ifaceId, (identName prcId), paramType p, loc) ty'))
+          insertLocalImmutObj (getLocation pann) (identName pId) ty'
         ) ps ps'
       checkSortedProcedures ds as
     checkSortedProcedures _ _ = throwError (annotateError Internal EMalformedClassTyping)
@@ -601,17 +601,17 @@ checkClassKind anns clsId TaskClass (_fs, prcs, acts, methods, _viewers, _cases)
   case prcs of
     [] -> return ()
     (ClassProcedure _ procId _ _ ann):_  ->
-        throwError $ annotateError (getLocation ann) (ETaskClassProcedure (clsId, anns) procId)
+        throwError $ annotateError (getLocation ann) (ETaskClassProcedure (clsId, anns) (identName procId))
     _ -> throwError (annotateError Internal EMalformedClassTyping)
   case methods of
     [] -> return ()
     (ClassMethod _ methodId _ _ _ ann):_  ->
-        throwError $ annotateError (getLocation ann) (ETaskClassMethod (clsId, anns) methodId)
+        throwError $ annotateError (getLocation ann) (ETaskClassMethod (clsId, anns) (identName methodId))
     _ -> throwError (annotateError Internal EMalformedClassTyping)
   -- A task must implement at least one action
   when (null acts) (throwError $ annotateError anns (ETaskClassNoActions clsId))
   mapM_ (\case {
-    ClassAction ak ident _ _ ann -> checkMemberFunctionAccessKind (getLocation ann) TaskClass ak ident;
+    ClassAction ak ident _ _ ann -> checkMemberFunctionAccessKind (getLocation ann) TaskClass ak (identName ident);
     _ -> return ();
   }) acts
 checkClassKind anns clsId HandlerClass (fs, prcs, acts, methods, _viewers, _cases) provides = do
@@ -621,12 +621,12 @@ checkClassKind anns clsId HandlerClass (fs, prcs, acts, methods, _viewers, _case
   case prcs of
     [] -> return ()
     (ClassProcedure _ procId _ _ ann):_  ->
-        throwError $ annotateError (getLocation ann) (EHandlerClassProcedure (clsId, anns) procId)
+        throwError $ annotateError (getLocation ann) (EHandlerClassProcedure (clsId, anns) (identName procId))
     _ -> throwError (annotateError Internal EMalformedClassTyping)
   case methods of
     [] -> return ()
     (ClassMethod _ methodId _ _ _ ann):_  ->
-        throwError $ annotateError (getLocation ann) (EHandlerClassMethod (clsId, anns) methodId)
+        throwError $ annotateError (getLocation ann) (EHandlerClassMethod (clsId, anns) (identName methodId))
     _ -> throwError (annotateError Internal EMalformedClassTyping)
   -- A handler must implement only one action
   case acts of
@@ -638,7 +638,7 @@ checkClassKind anns clsId HandlerClass (fs, prcs, acts, methods, _viewers, _case
   -- A handler must have one single sink port and cannot define any in ports
   checkHandlerPorts Nothing fs
   mapM_ (\case {
-    ClassAction ak ident _ _ ann -> checkMemberFunctionAccessKind (getLocation ann) HandlerClass ak ident;
+    ClassAction ak ident _ _ ann -> checkMemberFunctionAccessKind (getLocation ann) HandlerClass ak (identName ident);
     _ -> return ();
   }) acts
 
@@ -654,7 +654,7 @@ checkClassKind anns clsId HandlerClass (fs, prcs, acts, methods, _viewers, _case
           case prev of
             Nothing -> checkHandlerPorts (Just loc) xfs
             Just prevPort -> throwError $ annotateError loc (EHandlerClassMultipleSinkPorts clsId prevPort)
-        TInPort _ _ -> throwError $ annotateError loc (EHandlerClassInPort (clsId, anns) fs_id)
+        TInPort _ _ -> throwError $ annotateError loc (EHandlerClassInPort (clsId, anns) (identName fs_id))
         _ -> checkHandlerPorts prev xfs
     checkHandlerPorts _ _ = throwError $ annotateError Internal EMalformedClassTyping
 
@@ -670,23 +670,23 @@ checkClassKind anns clsId TestClass (fs, prcs, acts, _methods, viewers, cases) p
         case fs_ty of
           TAccessPort _ -> return ()
           TOutPort _ -> return ()
-          TInPort _ _ -> throwError $ annotateError loc (ETestClassInputPort (clsId, anns) fs_id)
-          TSinkPort _ _ -> throwError $ annotateError loc (ETestClassInputPort (clsId, anns) fs_id)
-          _ -> throwError $ annotateError loc (ETestClassField (clsId, anns) fs_id)
+          TInPort _ _ -> throwError $ annotateError loc (ETestClassInputPort (clsId, anns) (identName fs_id))
+          TSinkPort _ _ -> throwError $ annotateError loc (ETestClassInputPort (clsId, anns) (identName fs_id))
+          _ -> throwError $ annotateError loc (ETestClassField (clsId, anns) (identName fs_id))
       ;
       _ -> return ();
     }) fs
   case acts of
     (ClassAction _ actionId _ _ ann):_ ->
-        throwError $ annotateError (getLocation ann) (ETestClassMember (clsId, anns) actionId)
+        throwError $ annotateError (getLocation ann) (ETestClassMember (clsId, anns) (identName actionId))
     _ -> return ()
   case prcs of
     (ClassProcedure _ procId _ _ ann):_ ->
-        throwError $ annotateError (getLocation ann) (ETestClassMember (clsId, anns) procId)
+        throwError $ annotateError (getLocation ann) (ETestClassMember (clsId, anns) (identName procId))
     _ -> return ()
   case viewers of
     (ClassViewer viewerId _ _ _ ann):_ ->
-        throwError $ annotateError (getLocation ann) (ETestClassMember (clsId, anns) viewerId)
+        throwError $ annotateError (getLocation ann) (ETestClassMember (clsId, anns) (identName viewerId))
     _ -> return ()
   when (null cases) (throwError $ annotateError anns (ETestClassNoCases clsId))
   -- | A case takes self and nothing else
@@ -696,7 +696,7 @@ checkClassKind anns clsId TestClass (fs, prcs, acts, _methods, viewers, cases) p
 
     checkCase :: ClassMember ParserAnn -> SemanticMonad ()
     checkCase (ClassCase _ak caseId ps _ ann) =
-      unless (null ps) (throwError $ annotateError (getLocation ann) (ECaseParameters caseId))
+      unless (null ps) (throwError $ annotateError (getLocation ann) (ECaseParameters (identName caseId)))
     checkCase _ = throwError (annotateError Internal EMalformedClassTyping)
 
 checkClassKind _anns _clsId _kind _members _provides = return ()

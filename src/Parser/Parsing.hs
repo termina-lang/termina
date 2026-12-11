@@ -395,10 +395,14 @@ identifierParser = do
 
 -- | An identifier with the location of its characters.
 identParser :: TerminaParser (Ident ParserAnn)
-identParser = do
+identParser = locatedIdent identifierParser
+
+-- | The identifier that a parser reads, with the location of its characters.
+locatedIdent :: TerminaParser Identifier -> TerminaParser (Ident ParserAnn)
+locatedIdent parser = do
   current <- getState
   startPos <- getPosition
-  ident <- identifierParser
+  ident <- parser
   return $ Ident ident (located current startPos (incSourceColumn startPos (length ident)))
 
 -- | Checks that an identifier does not contain two consecutive underscores.
@@ -520,11 +524,15 @@ objectIdentifierParser = do
   ident <- lexeme (try ((char '_' >> Tok.identifier lexer) <&> ('_' :)) <|> Tok.identifier lexer)
   checkUnderscores startPos ident
 
+-- | An object identifier with the location of its characters.
+objectIdentParser :: TerminaParser (Ident ParserAnn)
+objectIdentParser = locatedIdent objectIdentifierParser
+
 parameterParser :: TerminaParser (Parameter ParserAnn)
 parameterParser = do
   current <- getState
   startPos <- getPosition
-  identifier <- objectIdentifierParser
+  identifier <- objectIdentParser
   reservedOp ":"
   typeSpecifier <- typeSpecifierParser
   Parameter identifier typeSpecifier . located current startPos <$> getPosition
@@ -1412,7 +1420,7 @@ fieldDefinitionParser :: TerminaParser (FieldDefinition ParserAnn)
 fieldDefinitionParser = do
   current <- getState
   startPos <- getPosition
-  identifier <- identifierParser
+  identifier <- identParser
   _ <- reservedOp ":"
   typeSpecifier <- typeSpecifierParser
   endPos <- getPosition
@@ -1435,7 +1443,7 @@ classFieldDefinitionParser :: TerminaParser (ClassMember ParserAnn)
 classFieldDefinitionParser = do
   current <- getState
   startPos <- getPosition
-  identifier <- identifierParser
+  identifier <- identParser
   _ <- reservedOp ":"
   typeSpecifier <- typeSpecifierParser
   endPos <- getPosition
@@ -1454,7 +1462,7 @@ classMethodParser = do
   current <- getState
   startPos <- getPosition
   reserved "method"
-  name <- identifierParser
+  name <- identParser
   (ak, params) <- parens $
     do
       ak <- selfAccessKindParser
@@ -1469,7 +1477,7 @@ classActionParser = do
   current <- getState
   startPos <- getPosition
   reserved "action"
-  name <- identifierParser
+  name <- identParser
   (ak, param) <- parens $
     do
       ak <- selfAccessKindParser
@@ -1486,7 +1494,7 @@ classCaseParser = do
   current <- getState
   startPos <- getPosition
   reserved "case"
-  name <- identifierParser
+  name <- identParser
   (ak, params) <- parens $
     do
       ak <- selfAccessKindParser
@@ -1500,7 +1508,7 @@ classProcedureParser = do
   current <- getState
   startPos <- getPosition
   reserved "procedure"
-  name <- identifierParser
+  name <- identParser
   (ak, params) <- parens $
     do
       ak <- selfAccessKindParser
@@ -1514,7 +1522,7 @@ interfaceProcedureParser = do
   current <- getState
   startPos <- getPosition
   reserved "procedure"
-  name <- identifierParser
+  name <- identParser
   (ak, params) <- parens $
     do
       ak <- selfAccessKindParser
@@ -1530,7 +1538,7 @@ classViewerParser = do
   current <- getState
   startPos <- getPosition
   reserved "viewer"
-  name <- identifierParser
+  name <- identParser
   params <- parens viewerParamsParser
   typeSpec <- optionMaybe (reservedOp "->" >>  typeSpecifierParser)
   blockRet <- blockParser
@@ -1584,7 +1592,7 @@ variantDefinitionParser :: TerminaParser (EnumVariant ParserAnn)
 variantDefinitionParser = do
   current <- getState
   startPos <- getPosition
-  identifier <- identifierParser
+  identifier <- identParser
   params <- try (parens (sepBy1 typeSpecifierParser comma)) <|> return []
   EnumVariant identifier params . located current startPos <$> getPosition
 

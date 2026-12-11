@@ -297,7 +297,7 @@ checkBody ps body =
 
   where
 
-    unstableParams = S.fromList ("self" : [paramIdentifier p | p <- ps, isReference p])
+    unstableParams = S.fromList ("self" : [(identName . paramIdentifier) p | p <- ps, isReference p])
 
     isReference p = case paramType p of
       TReference {} -> True

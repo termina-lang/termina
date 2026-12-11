@@ -242,22 +242,22 @@ genClassMemberWCEPs :: Identifier -> ClassMember STYPES.SemanticAnn -> [WCEPath 
 genClassMemberWCEPs className (ClassMethod _ak ident _params _mrty blk _) =
     let wcePaths = genWCEPaths [] (blockBody blk) in
     zipWith (\pathName path -> 
-        WCEPath className ident pathName path Generated) 
+        WCEPath className (identName ident) pathName path Generated) 
         ["path" ++ show idx | idx <- [(0 :: Integer) ..]] (reverse <$> wcePaths)
 genClassMemberWCEPs className (ClassProcedure _ak ident _params blk _) =
     let wcePaths = genWCEPaths [] (blockBody blk) in
     zipWith (\pathName path -> 
-        WCEPath className ident pathName path Generated) 
+        WCEPath className (identName ident) pathName path Generated) 
         ["path" ++ show idx | idx <- [(0 :: Integer) ..]] (reverse <$> wcePaths)
 genClassMemberWCEPs className (ClassAction _ak ident _param blk _) =
     let wcePaths = genWCEPaths [] (blockBody blk) in
     zipWith (\pathName path -> 
-        WCEPath className ident pathName path Generated) 
+        WCEPath className (identName ident) pathName path Generated) 
         ["path" ++ show idx | idx <- [(0 :: Integer) ..]] (reverse <$> wcePaths)
 genClassMemberWCEPs className (ClassViewer ident _params _mrty blk _) =
     let wcePaths = genWCEPaths [] (blockBody blk) in
     zipWith (\pathName path -> 
-        WCEPath className ident pathName path Generated) 
+        WCEPath className (identName ident) pathName path Generated) 
         ["path" ++ show idx | idx <- [(0 :: Integer) ..]] (reverse <$> wcePaths)
 genClassMemberWCEPs _ _ = []
 

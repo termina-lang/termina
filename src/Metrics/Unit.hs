@@ -56,11 +56,11 @@ unitsOf text = concatMap topLevel
     member cls m =
       case m of
         ClassField _ -> []
-        ClassMethod _ name params _ body ann -> [mk (Just cls) name MethodUnit (length params) body ann]
-        ClassProcedure _ name params body ann -> [mk (Just cls) name ProcedureUnit (length params) body ann]
-        ClassViewer name params _ body ann -> [mk (Just cls) name ViewerUnit (length params) body ann]
-        ClassAction _ name param body ann -> [mk (Just cls) name ActionUnit (maybe 0 (const 1) param) body ann]
-        ClassCase _ name params body ann -> [mk (Just cls) name CaseUnit (length params) body ann]
+        ClassMethod _ name params _ body ann -> [mk (Just cls) (identName name) MethodUnit (length params) body ann]
+        ClassProcedure _ name params body ann -> [mk (Just cls) (identName name) ProcedureUnit (length params) body ann]
+        ClassViewer name params _ body ann -> [mk (Just cls) (identName name) ViewerUnit (length params) body ann]
+        ClassAction _ name param body ann -> [mk (Just cls) (identName name) ActionUnit (maybe 0 (const 1) param) body ann]
+        ClassCase _ name params body ann -> [mk (Just cls) (identName name) CaseUnit (length params) body ann]
 
 unit :: CodeStarts -> Maybe Identifier -> Identifier -> UnitKind -> Int -> Block a -> SemanticAnn -> Unit
 unit starts cls name kind params body ann =
