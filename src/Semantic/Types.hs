@@ -34,7 +34,7 @@ data TypeDefSeman a
 data ExprSeman a
   = SimpleType (TerminaType a)
   | ObjectType AccessKind (TerminaType a)
-  | AccessPortObjType AccessKind (M.Map Identifier (InterfaceMember a)) (TerminaType a)
+  | AccessPortObjType AccessKind (TerminaType a)
   | AppType [Parameter a] (TerminaType a)
   deriving (Show, Functor)
 
@@ -231,12 +231,12 @@ getResultingType (ETy ty) =
       SimpleType t -> t; 
       ObjectType _ t -> t; 
       AppType _ t -> t;
-      AccessPortObjType _ _ t -> t;})
+      AccessPortObjType _ t -> t;})
 getResultingType _        = Nothing
 
 getObjectSAnns :: SemanticAnn -> Maybe (AccessKind, TerminaType SemanticAnn)
 getObjectSAnns (SemanticAnn (ETy (ObjectType ak ty)) _) = Just (ak, ty)
-getObjectSAnns (SemanticAnn (ETy (AccessPortObjType ak _ ty)) _) = Just (ak, ty)
+getObjectSAnns (SemanticAnn (ETy (AccessPortObjType ak ty)) _) = Just (ak, ty)
 getObjectSAnns _                                    = Nothing
 
 getArgumentsType :: SemanticElems a -> Maybe [Parameter a]
@@ -265,8 +265,8 @@ buildExpAnn = flip $ SemanticAnn . ETy . SimpleType
 buildExpAnnObj :: ParserAnn -> AccessKind -> TerminaType SemanticAnn -> SemanticAnn
 buildExpAnnObj src ak ty = SemanticAnn (ETy (ObjectType ak ty)) src
 
-buildExpAnnAccessPortObj :: ParserAnn -> AccessKind -> M.Map Identifier (InterfaceMember SemanticAnn) -> TerminaType SemanticAnn -> SemanticAnn
-buildExpAnnAccessPortObj src ak ifaces pty = SemanticAnn (ETy (AccessPortObjType ak ifaces pty)) src
+buildExpAnnAccessPortObj :: ParserAnn -> AccessKind -> TerminaType SemanticAnn -> SemanticAnn
+buildExpAnnAccessPortObj src ak pty = SemanticAnn (ETy (AccessPortObjType ak pty)) src
 
 buildExpAnnApp :: ParserAnn -> [Parameter SemanticAnn] -> TerminaType SemanticAnn -> SemanticAnn
 buildExpAnnApp src params rty = SemanticAnn (ETy (AppType params rty)) src

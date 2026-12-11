@@ -169,9 +169,9 @@ foldAnnotation (SemanticAnn (ETy (SimpleType ty)) src) = do
 foldAnnotation (SemanticAnn (ETy (ObjectType ak ty)) src) = do
   ty' <- foldType (getLocation src) ty
   return $ SemanticAnn (ETy (ObjectType ak ty')) src
-foldAnnotation (SemanticAnn (ETy (AccessPortObjType ak fields ty)) src) = do
+foldAnnotation (SemanticAnn (ETy (AccessPortObjType ak ty)) src) = do
   ty' <- foldType (getLocation src) ty
-  return $ SemanticAnn (ETy (AccessPortObjType ak fields ty')) src
+  return $ SemanticAnn (ETy (AccessPortObjType ak ty')) src
 foldAnnotation (SemanticAnn (ETy (AppType params ty)) src) = do
   ty' <- foldType (getLocation src) ty
   params' <- mapM (foldParam (getLocation src)) params
