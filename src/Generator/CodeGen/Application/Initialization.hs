@@ -22,32 +22,32 @@ import Generator.CodeGen.Expression
 import Generator.CodeGen.Application.Config (genConfigPathName)
 
 genInitializeObj :: Location -> Bool -> Global SemanticAnn -> CGenerator [CCompoundBlockItem]
-genInitializeObj loc before (Resource identifier ty@(TAtomic {}) (Just expr) _ _) = do
+genInitializeObj loc before (Resource (Ident identifier _) ty@(TAtomic {}) (Just expr) _ _) = do
     cType <- genType noqual ty
-    let cObj = identName identifier @: cType
+    let cObj = identifier @: cType
     genAtomicInitialization loc before 0 cObj expr
-genInitializeObj loc before (Resource identifier ty@(TAtomicArray {}) (Just expr) _ _) = do
+genInitializeObj loc before (Resource (Ident identifier _) ty@(TAtomicArray {}) (Just expr) _ _) = do
     cType <- genType noqual ty
-    let cObj = identName identifier @: cType
+    let cObj = identifier @: cType
     genAtomicArrayInitialization loc before 0 cObj expr
 -- | A deque starts empty, over the array that holds its boxes
-genInitializeObj loc before (Resource identifier (TDeque _ size) _ _ _) = do
+genInitializeObj loc before (Resource (Ident identifier _) (TDeque _ size) _ _ _) = do
     cSize <- genConstExpression size
     let initCall = termina__deque__init @@
-            [addrOf (identName identifier @: termina__deque_t), dequeItems (identName identifier) @: CTArray termina__box_t cSize, cSize] |>> loc
+            [addrOf (identifier @: termina__deque_t), dequeItems identifier @: CTArray termina__box_t cSize, cSize] |>> loc
     if before
         then return [pre_cr initCall |>> loc]
         else return [no_cr initCall |>> loc]
 -- | The lock of a TestPool is the one of the pool inside it
-genInitializeObj loc before (Resource identifier (TTestPool {}) _ _ _) = do
+genInitializeObj loc before (Resource (Ident identifier _) (TTestPool {}) _ _ _) = do
     let cLockNone =
-            ((identName identifier @: typeDef testPool) @. "pool" @: termina__pool_t) @. resourceLockTypeField @: termina__resource_lock_type_t
+            ((identifier @: typeDef testPool) @. "pool" @: termina__pool_t) @. resourceLockTypeField @: termina__resource_lock_type_t
                 @. "type" @: enumFieldType @= "termina__resource_lock_type__none" @: enumFieldType
     if before
         then return [pre_cr cLockNone |>> loc]
         else return [no_cr cLockNone |>> loc]
-genInitializeObj loc before (Resource identifier _ mexpr _ _) = do
-    let cObj = identName identifier @: typeDef (identName identifier)
+genInitializeObj loc before (Resource (Ident identifier _) _ mexpr _ _) = do
+    let cObj = identifier @: typeDef identifier
     let cLockNone = 
             cObj @. resourceLockTypeField @: termina__resource_lock_type_t @. "type" @: enumFieldType
                 @= "termina__resource_lock_type__none" @: enumFieldType
@@ -62,17 +62,17 @@ genInitializeObj loc before (Resource identifier _ mexpr _ _) = do
             if before
                 then return [pre_cr cLockNone]
                 else return [no_cr cLockNone]
-genInitializeObj loc before (Task identifier _ (Just expr) _ _) = do
-    let cObj = identName identifier @: typeDef (identName identifier)
+genInitializeObj loc before (Task (Ident identifier _) _ (Just expr) _ _) = do
+    let cObj = identifier @: typeDef identifier
     genStructAssign loc before 0 cObj expr
-genInitializeObj loc before (Handler identifier _ (Just expr) _ _) = do
-    let cObj = identName identifier @: typeDef (identName identifier)
+genInitializeObj loc before (Handler (Ident identifier _) _ (Just expr) _ _) = do
+    let cObj = identifier @: typeDef identifier
     genStructAssign loc before 0 cObj expr
-genInitializeObj loc before (Emitter identifier _ (Just expr) _ _) = do
-    let cObj = identName identifier @: typeDef (identName identifier)
+genInitializeObj loc before (Emitter (Ident identifier _) _ (Just expr) _ _) = do
+    let cObj = identifier @: typeDef identifier
     genStructAssign loc before 0 cObj expr
-genInitializeObj loc before (Test identifier _ (Just expr) _ _) = do
-    let cObj = identName identifier @: typeDef (identName identifier)
+genInitializeObj loc before (Test (Ident identifier _) _ (Just expr) _ _) = do
+    let cObj = identifier @: typeDef identifier
     genStructAssign loc before 0 cObj expr
 genInitializeObj _ _ _ = return []
 

@@ -148,15 +148,15 @@ genParameterType :: TerminaType SemanticAnn -> CGenerator CType
 genParameterType ts = _const <$> genType noqual ts
 
 genParameterDeclaration :: Parameter SemanticAnn -> CGenerator CDeclaration
-genParameterDeclaration (Parameter identifier ts _) = do
+genParameterDeclaration (Parameter (Ident identifier _) ts _) = do
     cParamType <- genParameterType ts
-    return $ CDecl (CTypeSpec cParamType) (Just (genParameterIdentifier (identName identifier))) Nothing
+    return $ CDecl (CTypeSpec cParamType) (Just (genParameterIdentifier identifier)) Nothing
 
 -- | The same parameter as part of the prototype of a function pointer, where
 -- C asks for the name as well as the type.
 genCParameter :: Parameter SemanticAnn -> CGenerator CParameter
-genCParameter (Parameter identifier ts _) =
-    CParameter (genParameterIdentifier (identName identifier)) <$> genParameterType ts
+genCParameter (Parameter (Ident identifier _) ts _) =
+    CParameter (genParameterIdentifier identifier) <$> genParameterType ts
 
 
 -- | Generates a constant expression of the semantic AST, such as the size of
@@ -742,13 +742,13 @@ genInitializerExpr e@(StructInitializer fas ann) = do
     cFields <- mapM genFieldInit fas
     return $ cFields @.: cType |>> getLocation ann
     where
-        genFieldInit (FieldValueAssignment fld fexpr _) = do
+        genFieldInit (FieldValueAssignment (Ident fld _) fexpr _) = do
             ce <- genInitializerExpr fexpr
-            return ((identName fld) @.= ce)
-        genFieldInit (FieldAddressAssignment fld addr (SemanticAnn (ESem (SimpleType ts)) _)) = do
+            return (fld @.= ce)
+        genFieldInit (FieldAddressAssignment (Ident fld _) addr (SemanticAnn (ESem (SimpleType ts)) _)) = do
             cTs <- genType noqual ts
             cAddr <- genExpression addr
-            return ((identName fld) @.= cast cTs cAddr)
+            return (fld @.= cast cTs cAddr)
         genFieldInit fa = throwError $ InternalError $ "Unsupported field in data struct initializer: " ++ show fa
 genInitializerExpr e@(MonadicVariantInitializer mv ann) = do
     cType <- getExprType e >>= genType noqual

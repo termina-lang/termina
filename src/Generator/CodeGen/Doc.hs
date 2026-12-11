@@ -29,7 +29,7 @@ import Data.Maybe (fromMaybe)
 import qualified Data.Text as T
 
 import ControlFlow.Architecture.Types (ResourceLock(..))
-import Core.AST (AccessKind(..), ClassKind(..), identName, Lit'(..), DocComment, FieldAssignment'(..), Identifier, Parameter'(..), TInteger(..), TerminaType'(..))
+import Core.AST (AccessKind(..), ClassKind(..), Ident(..), Lit'(..), DocComment, FieldAssignment'(..), Identifier, Parameter'(..), TInteger(..), TerminaType'(..))
 import Doc.Facts
 import Doc.Model
 import Generator.CodeGen.Common
@@ -57,7 +57,7 @@ genProcedureDoc ann params (ifaceAnn, ifaceParams) = do
 
     where
 
-        names = map (identName . paramIdentifier)
+        names ps = [ name | Parameter (Ident name _) _ _ <- ps ]
 
 -- | The Doxygen comment of the declaration of an instance of the deployment:
 -- the comment of the author and the facts of the instance.
@@ -194,7 +194,7 @@ factInlines fact = case fact of
                 secs ++ " s" ++ (if usecs == "0" then "" else " " ++ usecs ++ " us")
         timeVal e = expression e
 
-        field name fields = case [ expression e | FieldValueAssignment f e _ <- fields, identName f == name ] of
+        field name fields = case [ expression e | FieldValueAssignment (Ident f _) e _ <- fields, f == name ] of
             value : _ -> Just value
             [] -> Nothing
 
@@ -290,7 +290,7 @@ cDoc params (DocModel summary body tags _) =
         direction ParamOut _ = CParamOut
         direction ParamInOut _ = CParamInOut
         direction ParamPlain name =
-            case [ ts | Parameter pid ts _ <- params, identName pid == name ] of
+            case [ ts | Parameter (Ident pid _) ts _ <- params, pid == name ] of
                 TReference Mutable _ : _ -> CParamInOut
                 _ -> CParamIn
 

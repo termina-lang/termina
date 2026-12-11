@@ -436,44 +436,44 @@ genStructAssign loc before level cObj expr = do
 
             genFieldAssignments :: Bool -> [FieldAssignment SemanticAnn] -> CGenerator [CCompoundBlockItem]
             genFieldAssignments _ [] = return []
-            genFieldAssignments before' (FieldValueAssignment fld expr' _: xs) = do
-                fieldInit <- genFieldAssign loc before' level cObj (identName fld) expr'
+            genFieldAssignments before' (FieldValueAssignment (Ident fld _) expr' _: xs) = do
+                fieldInit <- genFieldAssign loc before' level cObj fld expr'
                 rest <- genFieldAssignments False xs
                 return $ fieldInit ++ rest
-            genFieldAssignments before' (FieldAddressAssignment fld addr (SemanticAnn (ESem (SimpleType ts)) _):xs) = do
+            genFieldAssignments before' (FieldAddressAssignment (Ident fld _) addr (SemanticAnn (ESem (SimpleType ts)) _):xs) = do
                 cAddress <- genExpression addr
                 cTs <- genType noqual ts
-                let fieldObj = cObj @. (identName fld) @: cTs
+                let fieldObj = cObj @. fld @: cTs
                 rest <- genFieldAssignments False xs
                 if before' then
                     return $ pre_cr (fieldObj @= cast cTs cAddress) : rest
                 else
                     return $ no_cr (fieldObj @= cast cTs cAddress) : rest
-            genFieldAssignments before' (FieldPortConnection OutboundPortConnection fld channel (SemanticAnn (SSem (PortConnection (OutPConn _))) _) : xs) = do
+            genFieldAssignments before' (FieldPortConnection OutboundPortConnection (Ident fld _) (Ident channel _) (SemanticAnn (SSem (PortConnection (OutPConn _))) _) : xs) = do
                 let cMsgQueue = typeDef msgQueue
                 let cPtrMsgQueue = ptr cMsgQueue
-                let channelExpr = addrOf (identName channel @: cMsgQueue)
+                let channelExpr = addrOf (channel @: cMsgQueue)
                 rest <- genFieldAssignments False xs
                 if before' then
-                    return $ pre_cr (cObj @. (identName fld) @: cPtrMsgQueue @= channelExpr) : rest
+                    return $ pre_cr (cObj @. fld @: cPtrMsgQueue @= channelExpr) : rest
                 else
-                    return $ no_cr (cObj @. (identName fld) @: cPtrMsgQueue @= channelExpr) : rest
-            genFieldAssignments before' (FieldPortConnection AccessPortConnection fid resource (SemanticAnn (SSem (PortConnection (APConn (TInterface _ iface) rts procedures))) _) : xs) = do
+                    return $ no_cr (cObj @. fld @: cPtrMsgQueue @= channelExpr) : rest
+            genFieldAssignments before' (FieldPortConnection AccessPortConnection (Ident fid _) (Ident resource _) (SemanticAnn (SSem (PortConnection (APConn (TInterface _ iface) rts procedures))) _) : xs) = do
                 cResourceType <- genType noqual rts
                 let cInterfaceType = typeDef iface
-                    resourceExpr = addrOf (identName resource @: cResourceType)
+                    resourceExpr = addrOf (resource @: cResourceType)
                 rest <- genFieldAssignments False xs
-                cProcedures <- mapM (genProcedureAssignment (identName fid) rts) procedures
+                cProcedures <- mapM (genProcedureAssignment fid rts) procedures
                 if before' then
-                    return $ pre_cr (((cObj @. (identName fid) @: cInterfaceType) @. thatField @: void_ptr) @= resourceExpr) : (cProcedures ++ rest)
+                    return $ pre_cr (((cObj @. fid @: cInterfaceType) @. thatField @: void_ptr) @= resourceExpr) : (cProcedures ++ rest)
                 else
-                    return $ no_cr (((cObj @. (identName fid) @: cInterfaceType) @. thatField @: void_ptr) @= resourceExpr) : (cProcedures ++ rest)
-            genFieldAssignments before' (FieldPortConnection AccessPortConnection fld resource (SemanticAnn (SSem (PortConnection (APPoolConn {}))) _) : xs) =
-                genAllocatorConnection before' (identName fld) (identName resource @: termina__pool_t) (terminafy "pool") xs
-            genFieldAssignments before' (FieldPortConnection AccessPortConnection fld resource (SemanticAnn (SSem (PortConnection (APTestPoolConn {}))) _) : xs) =
-                genAllocatorConnection before' (identName fld) (identName resource @: typeDef testPool) (terminafy ("test" <::> "pool")) xs
+                    return $ no_cr (((cObj @. fid @: cInterfaceType) @. thatField @: void_ptr) @= resourceExpr) : (cProcedures ++ rest)
+            genFieldAssignments before' (FieldPortConnection AccessPortConnection (Ident fld _) (Ident resource _) (SemanticAnn (SSem (PortConnection (APPoolConn {}))) _) : xs) =
+                genAllocatorConnection before' fld (resource @: termina__pool_t) (terminafy "pool") xs
+            genFieldAssignments before' (FieldPortConnection AccessPortConnection (Ident fld _) (Ident resource _) (SemanticAnn (SSem (PortConnection (APTestPoolConn {}))) _) : xs) =
+                genAllocatorConnection before' fld (resource @: typeDef testPool) (terminafy ("test" <::> "pool")) xs
             -- | The ports of a case to a TestEmitter or a TestChannel take the functions of the runtime
-            genFieldAssignments before' (FieldPortConnection AccessPortConnection fld resource (SemanticAnn (SSem (PortConnection (APConn accessTy rts procedures))) _) : xs) = do
+            genFieldAssignments before' (FieldPortConnection AccessPortConnection (Ident fld _) (Ident resource _) (SemanticAnn (SSem (PortConnection (APConn accessTy rts procedures))) _) : xs) = do
                 rest <- genFieldAssignments False xs
                 cPortType <- genType noqual accessTy
                 cResourceType <- genType noqual rts
@@ -481,8 +481,8 @@ genStructAssign loc before level cObj expr = do
                     TTestEmitterAccess _ -> return "emitter"
                     TTestChannelAccess _ -> return "channel"
                     _ -> throwError $ InternalError $ "invalid access port connection: " ++ show accessTy
-                let portFieldObj = cObj @. (identName fld) @: cPortType
-                    thatAssignment = portFieldObj @. thatField @: void_ptr @= addrOf (identName resource @: cResourceType)
+                let portFieldObj = cObj @. fld @: cPortType
+                    thatAssignment = portFieldObj @. thatField @: void_ptr @= addrOf (resource @: cResourceType)
                 let assignFunction :: Identifier -> CType -> CCompoundBlockItem
                     assignFunction procid cFunctionType =
                         no_cr (portFieldObj @. procid @: cFunctionType
@@ -497,30 +497,30 @@ genStructAssign loc before level cObj expr = do
                     return $ pre_cr thatAssignment : (cProcedures ++ rest)
                 else
                     return $ no_cr thatAssignment : (cProcedures ++ rest)
-            genFieldAssignments before' (FieldPortConnection AccessPortConnection fld res (SemanticAnn (SSem (PortConnection (APAtomicArrayConn ts size _))) _) : xs) = do
+            genFieldAssignments before' (FieldPortConnection AccessPortConnection (Ident fld _) (Ident res _) (SemanticAnn (SSem (PortConnection (APAtomicArrayConn ts size _))) _) : xs) = do
                 rest <- genFieldAssignments False xs
                 cTs <- genType noqual (TArray ts size)
-                let portFieldObj = cObj @. (identName fld) @: cTs
+                let portFieldObj = cObj @. fld @: cTs
                 if before' then
-                    return $ pre_cr (portFieldObj @= (identName res @: cTs)) : rest
+                    return $ pre_cr (portFieldObj @= (res @: cTs)) : rest
                 else
-                    return $ no_cr (portFieldObj @= (identName res @: cTs)) : rest
-            genFieldAssignments before' (FieldPortConnection AccessPortConnection fld res (SemanticAnn (SSem (PortConnection (APAtomicConn ts))) _) : xs) = do
+                    return $ no_cr (portFieldObj @= (res @: cTs)) : rest
+            genFieldAssignments before' (FieldPortConnection AccessPortConnection (Ident fld _) (Ident res _) (SemanticAnn (SSem (PortConnection (APAtomicConn ts))) _) : xs) = do
                 rest <- genFieldAssignments False xs
                 cTs <- genType noqual ts
-                let portFieldObj = cObj @. (identName fld) @: ptr cTs
-                    cResourceType = CTTypeDef (identName res) noqual
+                let portFieldObj = cObj @. fld @: ptr cTs
+                    cResourceType = CTTypeDef res noqual
                 if before' then
-                    return $ pre_cr (portFieldObj @= addrOf (identName res @: cResourceType)) : rest
+                    return $ pre_cr (portFieldObj @= addrOf (res @: cResourceType)) : rest
                 else
-                    return $ no_cr (portFieldObj @= addrOf (identName res @: cResourceType)) : rest
-            genFieldAssignments before' (FieldPortConnection AccessPortConnection fld res (SemanticAnn (SSem (PortConnection (APDequeConn {}))) _) : xs) = do
+                    return $ no_cr (portFieldObj @= addrOf (res @: cResourceType)) : rest
+            genFieldAssignments before' (FieldPortConnection AccessPortConnection (Ident fld _) (Ident res _) (SemanticAnn (SSem (PortConnection (APDequeConn {}))) _) : xs) = do
                 rest <- genFieldAssignments False xs
-                let portFieldObj = cObj @. (identName fld) @: ptr termina__deque_t
+                let portFieldObj = cObj @. fld @: ptr termina__deque_t
                 if before' then
-                    return $ pre_cr (portFieldObj @= addrOf (identName res @: termina__deque_t)) : rest
+                    return $ pre_cr (portFieldObj @= addrOf (res @: termina__deque_t)) : rest
                 else
-                    return $ no_cr (portFieldObj @= addrOf (identName res @: termina__deque_t)) : rest
+                    return $ no_cr (portFieldObj @= addrOf (res @: termina__deque_t)) : rest
             genFieldAssignments before' (_ : xs) = genFieldAssignments before' xs
 
     _ -> throwError $ InternalError $ "Incorrect initialization expression: " ++ show expr
@@ -713,13 +713,13 @@ genBasicBlock (IfElseBlock (CondIf expr ifBlks _) elifsBlks elseBlk ann) = do
                 Nothing -> return . Just $ _if cExpr' cBlk |>> getLocation ann'
                 Just prev' -> return . Just $ _if_else cExpr' cBlk prev' |>> getLocation ann'
 
-genBasicBlock (ForLoopBlock iterator iteratorTS initValue endValue breakCond body ann) = do
+genBasicBlock (ForLoopBlock (Ident iterator _) iteratorTS initValue endValue breakCond body ann) = do
     initExpr <- genExpression initValue
     endExpr <- genExpression endValue
     cIteratorType <- genType noqual iteratorTS
     covered <- gets (isJust . coverageState)
     let loc = getLocation ann
-        cIteratorExpr = identName iterator @: cIteratorType |>> loc
+        cIteratorExpr = iterator @: cIteratorType |>> loc
         cRange = cIteratorExpr @< endExpr |>> loc
     condExpr <-
         case breakCond of
@@ -741,9 +741,9 @@ genBasicBlock (ForLoopBlock iterator iteratorTS initValue endValue breakCond bod
     cBody <- concat <$> traverse genBlocks (blockBody body)
     return
         [pre_cr (_for_let
-            (var (identName iterator) cIteratorType @:= initExpr)
+            (var iterator cIteratorType @:= initExpr)
             condExpr
-            (identName iterator @: cIteratorType @= (cIteratorExpr @+ dec 1 @: cIteratorType) @: cIteratorType)
+            (iterator @: cIteratorType @= (cIteratorExpr @+ dec 1 @: cIteratorType) @: cIteratorType)
             (trail_cr . block $ cBody)) |>> getLocation ann]
 genBasicBlock match@(MatchBlock expr matchCases mDefaultCase ann) = do
     exprType <- withoutConst <$> getExprType expr
@@ -778,28 +778,28 @@ genBasicBlock match@(MatchBlock expr matchCases mDefaultCase ann) = do
             case matchCases of
                 -- | If there is only one case, we only need to check the variant if
                 -- there is no default case
-                [m@(MatchCase identifier _ _ ann')] -> do
+                [m@(MatchCase (Ident identifier _) _ _ ann')] -> do
                     let loc' = getLocation ann'
-                    paramsStructName <- genParamsStructName (identName identifier)
+                    paramsStructName <- genParamsStructName identifier
                     cTy <- genType noqual (TStruct paramsStructName)
                     case mDefaultCase of
                         Just d@(DefaultCase {}) -> do
                             let cEnumVariantsFieldExpr = cObj @. variant @: uint32_t
-                                cCasePrefixIdentExpr = casePrefix (identName identifier) @: uint32_t
+                                cCasePrefixIdentExpr = casePrefix identifier @: uint32_t
                             (cTest, test) <- matchTest loc' (cEnumVariantsFieldExpr @== cCasePrefixIdentExpr)
                             theCase <- caseBlock m . flip CSCompound (buildCompoundAnn ann' False True) <$> genMatchCase cObj cTy m
                             cDefaultCase <- genDefaultCase test d
                             return [pre_cr (_if_else cTest theCase cDefaultCase) |>> loc']
                         Nothing -> commentFirst ann' <$> genSoleMatchCase cObj cTy m
                 -- | The first one must add a preceding blank line
-                m@(MatchCase identifier _ _ ann') : xs -> do
+                m@(MatchCase (Ident identifier _) _ _ ann') : xs -> do
                     let loc' = getLocation ann'
-                    paramsStructName <- genParamsStructName (identName identifier)
+                    paramsStructName <- genParamsStructName identifier
                     cTy <- genType noqual (TStruct paramsStructName)
                     -- | TODO: The size of the enum field has been hardcoded, it should be
                     -- platform dependent
                     let cEnumVariantsFieldExpr = cObj @. variant @: uint32_t |>> getLocation ann
-                        cCasePrefixIdentExpr = casePrefix (identName identifier) @: uint32_t |>> getLocation ann
+                        cCasePrefixIdentExpr = casePrefix identifier @: uint32_t |>> getLocation ann
                     (cTest, test) <- matchTest loc' (cEnumVariantsFieldExpr @== cCasePrefixIdentExpr)
                     cBlk <- caseBlock m . flip CSCompound (buildCompoundAnn ann' False True) <$> genMatchCase cObj cTy m
                     rest <- genMatchCases cObj casePrefix genParamsStructName test xs
@@ -810,28 +810,28 @@ genBasicBlock match@(MatchBlock expr matchCases mDefaultCase ann) = do
             case matchCases of
                 -- | If there is only one case, we only need to check the variant if
                 -- there is no default case
-                [m@(MatchCase identifier _ _ ann')] -> do
+                [m@(MatchCase (Ident identifier _) _ _ ann')] -> do
                     let loc' = getLocation ann'
-                    paramsStructName <- genParamsStructName (identName identifier)
+                    paramsStructName <- genParamsStructName identifier
                     cTy <- genType noqual (TStruct paramsStructName)
                     case mDefaultCase of
                         Just d@(DefaultCase {}) -> do
                             let cEnumVariantsFieldExpr = cObj @. variant @: uint32_t
-                                cCasePrefixIdentExpr = casePrefix (identName identifier) @: uint32_t
+                                cCasePrefixIdentExpr = casePrefix identifier @: uint32_t
                             (cTest, test) <- matchTest loc' (cEnumVariantsFieldExpr @== cCasePrefixIdentExpr)
                             theCase <- caseBlock m . flip CSCompound (buildCompoundAnn ann' False True) <$> genMatchCase cObj cTy m
                             cDefaultCase <- genDefaultCase test d
                             return [pre_cr (_if_else cTest theCase cDefaultCase) |>> loc']
                         Nothing -> commentFirst ann' <$> genSoleMatchCase cObj cTy m
                 -- | The first one must add a preceding blank line
-                m@(MatchCase identifier _ _ ann') : xs -> do
+                m@(MatchCase (Ident identifier _) _ _ ann') : xs -> do
                     let loc' = getLocation ann'
-                    paramsStructName <- genParamsStructName (identName identifier)
+                    paramsStructName <- genParamsStructName identifier
                     cTy <- genType noqual (TStruct paramsStructName)
                     -- | TODO: The size of the enum field has been hardcoded, it should be
                     -- platform dependent
                     let cEnumVariantsFieldExpr = cObj @. variant @: uint32_t
-                        cCasePrefixIdentExpr = casePrefix (identName identifier) @: uint32_t
+                        cCasePrefixIdentExpr = casePrefix identifier @: uint32_t
                     (cTest, test) <- matchTest loc' (cEnumVariantsFieldExpr @== cCasePrefixIdentExpr)
                     cBlk <- caseBlock m . flip CSCompound (buildCompoundAnn ann' False True) <$> genMatchCase cObj cTy m
                     rest <- genMatchCases cObj casePrefix genParamsStructName test xs
@@ -843,14 +843,14 @@ genBasicBlock match@(MatchBlock expr matchCases mDefaultCase ann) = do
             let decl = var (terminafy "match") cType @:= cExpr
                 cObj' = terminafy "match" @: cType
             case matchCases of
-                [m@(MatchCase identifier _ _ ann')] -> do
+                [m@(MatchCase (Ident identifier _) _ _ ann')] -> do
                     let loc' = getLocation ann'
-                    paramsStructName <- genParamsStructName (identName identifier)
+                    paramsStructName <- genParamsStructName identifier
                     cTy <- genType noqual (TStruct paramsStructName)
                     case mDefaultCase of
                         Just d@(DefaultCase {}) -> do
                             let cEnumVariantsFieldExpr = cObj' @. variant @: uint32_t
-                                cCasePrefixIdentExpr = casePrefix (identName identifier) @: uint32_t
+                                cCasePrefixIdentExpr = casePrefix identifier @: uint32_t
                             (cTest, test) <- matchTest loc' (cEnumVariantsFieldExpr @== cCasePrefixIdentExpr)
                             cBlk <- caseBlock m . trail_cr . block <$> genMatchCase cObj' cTy m
                             cDefaultCase <- genDefaultCase test d
@@ -860,11 +860,11 @@ genBasicBlock match@(MatchBlock expr matchCases mDefaultCase ann) = do
                             soleCasePoint ann'
                             cBlk <- commentFirst ann' <$> genMatchCase cObj' cTy m
                             return [no_cr $ (trail_cr . block) (pre_cr decl : cBlk)]
-                m@(MatchCase identifier _ _ ann') : xs -> do
-                    paramsStructName <- genParamsStructName (identName identifier)
+                m@(MatchCase (Ident identifier _) _ _ ann') : xs -> do
+                    paramsStructName <- genParamsStructName identifier
                     cTy <- genType noqual (TStruct paramsStructName)
                     let cEnumVariantsFieldExpr = cObj' @. variant @: uint32_t
-                        cCasePrefixIdentExpr = casePrefix (identName identifier) @: uint32_t
+                        cCasePrefixIdentExpr = casePrefix identifier @: uint32_t
                     (cTest, test) <- matchTest (getLocation ann') (cEnumVariantsFieldExpr @== cCasePrefixIdentExpr)
                     cBlk <- caseBlock m . trail_cr . block <$> genMatchCase cObj' cTy m
                     rest <- genMatchCases cObj' casePrefix genParamsStructName test xs
@@ -889,13 +889,13 @@ genBasicBlock match@(MatchBlock expr matchCases mDefaultCase ann) = do
         -- | This should never happen
         genMatchCases _ _ _ _ [] = throwError $ InternalError "Match statement without cases"
         -- | The last one does not need to check the variant
-        genMatchCases cObj casePrefix genParamsStructName previous [m@(MatchCase identifier _ _ ann')] = do
-            paramsStructName <- genParamsStructName (identName identifier)
+        genMatchCases cObj casePrefix genParamsStructName previous [m@(MatchCase (Ident identifier _) _ _ ann')] = do
+            paramsStructName <- genParamsStructName identifier
             cTy <- genType noqual (TStruct paramsStructName)
             case mDefaultCase of
                 Just d -> do
                     let cEnumVariantsFieldExpr = cObj @. variant @: uint32_t |>> getLocation ann
-                        cCasePrefixIdentExpr = casePrefix (identName identifier) @: uint32_t |>> getLocation ann
+                        cCasePrefixIdentExpr = casePrefix identifier @: uint32_t |>> getLocation ann
                     (cExpr', test) <- matchTest (getLocation ann') (cEnumVariantsFieldExpr @== cCasePrefixIdentExpr |>> getLocation ann')
                     cBlk <- caseBlock m . trail_cr . block <$> genMatchCase cObj cTy m
                     cDefaultCase <- genDefaultCase test d
@@ -904,11 +904,11 @@ genBasicBlock match@(MatchBlock expr matchCases mDefaultCase ann) = do
                     mapM_ (\p -> casePoint (AfterCase p) (getLocation ann')) previous
                     cBlk <- caseBlock m . trail_cr . block <$> genMatchCase cObj cTy m
                     return $ cBlk |>> getLocation ann'
-        genMatchCases cObj casePrefix genParamsStructName _ (m@(MatchCase identifier _ _ ann') : xs) = do
+        genMatchCases cObj casePrefix genParamsStructName _ (m@(MatchCase (Ident identifier _) _ _ ann') : xs) = do
             let cEnumVariantsFieldExpr = cObj @. variant @: uint32_t |>> getLocation ann'
-                cCasePrefixIdentExpr = casePrefix (identName identifier) @: uint32_t |>> getLocation ann'
+                cCasePrefixIdentExpr = casePrefix identifier @: uint32_t |>> getLocation ann'
             (cExpr', test) <- matchTest (getLocation ann') (cEnumVariantsFieldExpr @== cCasePrefixIdentExpr |>> getLocation ann')
-            paramsStructName <- genParamsStructName (identName identifier)
+            paramsStructName <- genParamsStructName identifier
             cTs <- genType noqual (TStruct paramsStructName)
             cBlk <- caseBlock m . trail_cr . block <$> genMatchCase cObj cTs m
             rest <- genMatchCases cObj casePrefix genParamsStructName test xs
@@ -956,7 +956,7 @@ genBasicBlock match@(MatchBlock expr matchCases mDefaultCase ann) = do
         soleCasePoint ann' = currentStatement >>= mapM_ (\s -> casePoint (WithStatement s) (getLocation ann'))
 
         genMatchCaseParams :: CObject -> CType -> MatchCase SemanticAnn -> CGenerator [CCompoundBlockItem]
-        genMatchCaseParams cObj cParamsStructType (MatchCase this_variant params _ ann'@(SemanticAnn semann _)) = do
+        genMatchCaseParams cObj cParamsStructType (MatchCase (Ident this_variant _) params _ ann'@(SemanticAnn semann _)) = do
             let loc' = getLocation ann'
             -- | The variables a case binds are immutable, as a let is, so they
             -- are const in C
@@ -966,7 +966,7 @@ genBasicBlock match@(MatchBlock expr matchCases mDefaultCase ann) = do
             -- The parameters are numbered before the ignored ones are dropped,
             -- so that each one reads the field of its own position.
             let paramDecl param index cParamType =
-                    let cField = (cObj @. (identName this_variant) @: cParamsStructType) @. variantParamField index in
+                    let cField = (cObj @. this_variant @: cParamsStructType) @. variantParamField index in
                     case cParamType of
                         CTPointer {} -> var param cParamType @:= addrOf (cField @: cParamType)
                         _ -> var param cParamType @:= cField @: cParamType
@@ -1155,7 +1155,7 @@ genStatement (AssignmentStmt obj expr ann) = do
                     _ -> do
                         cExpr <- genExpression expr
                         return [pre_cr (cObj @= cExpr) |>> loc]
-genStatement (DeclarationStmt identifier ak ts expr ann) = do
+genStatement (DeclarationStmt (Ident identifier _) ak ts expr ann) = do
   let loc = getLocation ann
   -- | A let is lowered as a const in C
   cType <- genType (if ak == Immutable then constqual else noqual) ts
@@ -1166,10 +1166,10 @@ genStatement (DeclarationStmt identifier ak ts expr ann) = do
   -- never reaches codegen.)
   -- A deferred declaration has no initializer and emits just "T x;".
   case expr of
-    Nothing -> return [pre_cr (var (identName identifier) cType) |>> loc]
+    Nothing -> return [pre_cr (var identifier cType) |>> loc]
     Just initExpr -> do
       cInit <- genInitializerExpr initExpr
-      return [pre_cr (var (identName identifier) cType @:= cInit) |>> loc]
+      return [pre_cr (var identifier cType @:= cInit) |>> loc]
 genStatement (SingleExpStmt expr ann) = do
     let loc = getLocation ann
     cExpr <- genExpression expr
