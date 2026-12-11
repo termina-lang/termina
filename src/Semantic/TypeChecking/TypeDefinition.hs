@@ -92,7 +92,7 @@ typeTypeDefinition :: Location -> TypeDef ParserAnn -> SemanticMonad (SAST.TypeD
 typeTypeDefinition ann (Struct ident fs_ts mds_ts) = do
   -- Check every type is well-defined:
   -- Check that the struct is not empty
-  when (Prelude.null fs_ts) (throwError $ annotateError ann (EStructDefEmpty ident))
+  when (Prelude.null fs_ts) (throwError $ annotateError ann (EStructDefEmpty (identName ident)))
   -- Check that every field is well-defined
   fs_ty <- mapM typeFieldDefinition fs_ts
   -- Check field names are unique
@@ -100,10 +100,10 @@ typeTypeDefinition ann (Struct ident fs_ts mds_ts) = do
   -- Type the modifiers
   mds_ty <- typeModifiers ann StructDeclaration typeGlobalObject mds_ts
   -- If everything is fine, return same struct
-  return (SAST.Struct ident fs_ty mds_ty)
+  return (SAST.Struct (binderIdent ident) fs_ty mds_ty)
 typeTypeDefinition ann (Enum ident evs_ts mds_ts) = do
   -- Check that the enum is not empty
-  when (Prelude.null evs_ts) (throwError $ annotateError ann (EEnumDefEmpty ident))
+  when (Prelude.null evs_ts) (throwError $ annotateError ann (EEnumDefEmpty (identName ident)))
   -- Check the enum variants are well-defined
   evs_ty <- mapM (typeEnumVariant ann) evs_ts
   -- Check names are unique
@@ -111,10 +111,10 @@ typeTypeDefinition ann (Enum ident evs_ts mds_ts) = do
   -- Type the modifiers
   mds_ty <- typeModifiers ann EnumDeclaration typeGlobalObject mds_ts
   -- If everything is fine, return the same definition.
-  return (Enum ident evs_ty mds_ty)
+  return (Enum (binderIdent ident) evs_ty mds_ty)
 typeTypeDefinition ann (Interface RegularInterface ident extends members mds_ts) = do
   -- Check that the interface is not empty
-  when (null members) (throwError $ annotateError ann (EInterfaceEmpty ident))
+  when (null members) (throwError $ annotateError ann (EInterfaceEmpty (identName ident)))
   -- Check that there are no repeated extended interfaces
   checkNoDuplicatedExtendedInterfaces (map identName extends)
   -- Check procedure names are unique
@@ -128,7 +128,7 @@ typeTypeDefinition ann (Interface RegularInterface ident extends members mds_ts)
   -- Type the modifiers
   mds_ty <- typeModifiers ann InterfaceDeclaration typeGlobalObject mds_ts
   -- If everything is fine, return the same definition.
-  return (Interface RegularInterface ident (map topLevelRefIdent extends) procedures mds_ty)
+  return (Interface RegularInterface (binderIdent ident) (map topLevelRefIdent extends) procedures mds_ty)
 
   where
 
@@ -212,11 +212,11 @@ typeTypeDefinition ann (Interface RegularInterface ident extends members mds_ts)
                   Just Nothing -> throwError $ annotateError ann (EInterfacePreviouslyExtended x extendedIface)
                   Nothing -> return $ M.insert extendedIface (Just x) acc') (M.insert x Nothing accxs) extendedIfaces
 
-typeTypeDefinition _ (Interface SystemInterface ident _ _ _ ) = throwError $ annotateError Internal (ESystemInterfaceDefinition ident)
-typeTypeDefinition _ (Interface TestInterface ident _ _ _ ) = throwError $ annotateError Internal (ESystemInterfaceDefinition ident)
+typeTypeDefinition _ (Interface SystemInterface ident _ _ _ ) = throwError $ annotateError Internal (ESystemInterfaceDefinition (identName ident))
+typeTypeDefinition _ (Interface TestInterface ident _ _ _ ) = throwError $ annotateError Internal (ESystemInterfaceDefinition (identName ident))
 
 typeTypeDefinition ann (Class kind ident members provides mds_ts) =
-  when (kind == TestClass) (onlyInTest ann ("test class " ++ ident)) >>
+  when (kind == TestClass) (onlyInTest ann ("test class " ++ (identName ident))) >>
   foldM
     (\(fs, prcs, mths, vws, acts, cases) cl ->
         case cl of
@@ -280,15 +280,15 @@ typeTypeDefinition ann (Class kind ident members provides mds_ts) =
     unless (kind == TestClass) $
       case cases of
         (ClassCase _ caseId _ _ caseAnn) : _ ->
-          throwError $ annotateError (getLocation caseAnn) (ECaseOutsideTestClass (ident, ann) caseId)
+          throwError $ annotateError (getLocation caseAnn) (ECaseOutsideTestClass (identName ident, ann) caseId)
         _ -> return ()
     -- | Only a test class reaches the clock and the components of a unit test
     unless (kind == TestClass) $
       forM_ ty_fls $ \case
         ClassField (FieldDefinition fid fty@(TAccessPort accessTy) fieldAnn)
-          | testAccess accessTy -> throwError $ annotateError (getLocation fieldAnn) (ETestAccessOutsideTestClass (ident, ann) fid fty)
+          | testAccess accessTy -> throwError $ annotateError (getLocation fieldAnn) (ETestAccessOutsideTestClass (identName ident, ann) fid fty)
         _ -> return ()
-    checkClassKind ann ident kind (ty_fls, prcs, acts, mths, vws, cases) (map identName provides)
+    checkClassKind ann (identName ident) kind (ty_fls, prcs, acts, mths, vws, cases) (map identName provides)
 
     -- Map from ClassNames to their definition (usefull after sorting by name and dep)
     let nameClassMap = M.fromList (map (\e -> (className e, e)) elements)
@@ -316,7 +316,7 @@ typeTypeDefinition ann (Class kind ident members provides mds_ts) =
       foldM (\prevMembers newMember ->
         -- Intermediate Class type only containing fields, no self methods and
         -- previous (following the topsort order) to the current method.
-        let clsType = Class kind ident
+        let clsType = Class kind (binderIdent ident)
                   -- Function |kClassMember| /erases/ body of methods.
                   -- When typing, we do not need them
                   (Data.List.map kClassMember (ty_fls ++ prevMembers))
@@ -330,7 +330,7 @@ typeTypeDefinition ann (Class kind ident members provides mds_ts) =
             ClassProcedure ak mIdent ps_ts blk mann -> do
               -- We have checked the validity of the parameters when sorting the class members.
               (ps_ty, typed_bret) <- localScope $ do
-                  insertLocalImmutObj (getLocation mann) "self" (TReference ak (TGlobal kind ident))
+                  insertLocalImmutObj (getLocation mann) "self" (TReference ak (TGlobal kind (identName ident)))
                   ps_ty <- forM ps_ts (\param@(Parameter paramId _ pann) -> do
                       typedParam <- typeProcedureParameter (getLocation mann) param
                       insertLocalImmutObj (getLocation pann) paramId (paramType typedParam)
@@ -343,7 +343,7 @@ typeTypeDefinition ann (Class kind ident members provides mds_ts) =
               mty <- mapM (typeTypeSpecifier (getLocation mann) typeGlobalObject >=>
                   (\ty -> checkReturnType (getLocation mann) ty >> return ty)) mts
               (ps_ty, typed_bret) <- localScope $ do 
-                  insertLocalImmutObj (getLocation mann) "self" (TReference ak (TGlobal kind ident))
+                  insertLocalImmutObj (getLocation mann) "self" (TReference ak (TGlobal kind (identName ident)))
                   ps_ty <- forM ps_ts (\param@(Parameter paramId _ pann) -> do
                       typedParam <- typeParameter (getLocation mann) param
                       insertLocalImmutObj (getLocation pann) paramId (paramType typedParam)
@@ -356,7 +356,7 @@ typeTypeDefinition ann (Class kind ident members provides mds_ts) =
               mty <- mapM (typeTypeSpecifier (getLocation mann) typeGlobalObject >=>
                   (\ty -> checkReturnType (getLocation mann) ty >> return ty)) mts
               (ps_ty, typed_bret) <- localScope $ do
-                  insertLocalImmutObj (getLocation mann) "self" (TReference Immutable (TGlobal kind ident))
+                  insertLocalImmutObj (getLocation mann) "self" (TReference Immutable (TGlobal kind (identName ident)))
                   ps_ty <- forM ps_ts (\param@(Parameter paramId _ pann) -> do
                       typedParam <- typeViewerParameter (getLocation mann) param
                       insertLocalImmutObj (getLocation pann) paramId (paramType typedParam)
@@ -368,7 +368,7 @@ typeTypeDefinition ann (Class kind ident members provides mds_ts) =
             ClassAction ak mIdent param mbody mann -> do
               param_ty <- mapM (typeActionParameter (getLocation mann)) param
               typed_bret <- localScope $ do
-                  insertLocalImmutObj (getLocation mann) "self" (TReference ak (TGlobal kind ident))
+                  insertLocalImmutObj (getLocation mann) "self" (TReference ak (TGlobal kind (identName ident)))
                   mapM_ (\p_ty -> insertLocalImmutObj (getLocation (paramAnnotation p_ty)) (paramIdentifier p_ty) (paramType p_ty)) param_ty
                   typeBlock Nothing mbody
               let newAct = SAST.ClassAction ak mIdent param_ty typed_bret (buildExpAnn mann TUnit)
@@ -376,7 +376,7 @@ typeTypeDefinition ann (Class kind ident members provides mds_ts) =
             -- | A case has no parameters, which checkClassKind has checked
             ClassCase ak cIdent _ps_ts cbody cann -> do
               typed_bret <- localScope $ do
-                  insertLocalImmutObj (getLocation cann) "self" (TReference ak (TGlobal kind ident))
+                  insertLocalImmutObj (getLocation cann) "self" (TReference ak (TGlobal kind (identName ident)))
                   typeBlock Nothing cbody
               let newCase = SAST.ClassCase ak cIdent [] typed_bret (buildExpAnn cann TUnit)
               return (newCase : prevMembers)
@@ -393,7 +393,7 @@ typeTypeDefinition ann (Class kind ident members provides mds_ts) =
     -- checked. The methods, procedures, viewers and actions are reverse-sorted
     -- to math the order of the topological sort (they are inserted in reverse
     -- order).
-    return (SAST.Class kind ident (ty_fls ++ reverse fnChecked) (map topLevelRefIdent provides) mds_ty)
+    return (SAST.Class kind (binderIdent ident) (ty_fls ++ reverse fnChecked) (map topLevelRefIdent provides) mds_ty)
 
   where 
 

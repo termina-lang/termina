@@ -74,35 +74,35 @@ getDocumentSymbols = Prelude.concatMap toDocumentSymbol
       symbol (T.pack name) LSP.SymbolKind_Method (getLocation ann) []
 
     toGlobalSymbol :: SAST.Global SemanticAnn -> [LSP.DocumentSymbol]
-    toGlobalSymbol (SAST.Task name _ _ _ ann) = objectSymbol name ann
-    toGlobalSymbol (SAST.Resource name _ _ _ ann) = objectSymbol name ann
-    toGlobalSymbol (SAST.Handler name _ _ _ ann) = objectSymbol name ann
-    toGlobalSymbol (SAST.Channel name _ _ _ ann) = objectSymbol name ann
-    toGlobalSymbol (SAST.Emitter name _ _ _ ann) = objectSymbol name ann
-    toGlobalSymbol (SAST.Test name _ _ _ ann) = objectSymbol name ann
+    toGlobalSymbol (SAST.Task name _ _ _ ann) = objectSymbol (identName name) ann
+    toGlobalSymbol (SAST.Resource name _ _ _ ann) = objectSymbol (identName name) ann
+    toGlobalSymbol (SAST.Handler name _ _ _ ann) = objectSymbol (identName name) ann
+    toGlobalSymbol (SAST.Channel name _ _ _ ann) = objectSymbol (identName name) ann
+    toGlobalSymbol (SAST.Emitter name _ _ _ ann) = objectSymbol (identName name) ann
+    toGlobalSymbol (SAST.Test name _ _ _ ann) = objectSymbol (identName name) ann
     toGlobalSymbol (SAST.Const name _ _ _ ann) =
-      symbol (T.pack name) LSP.SymbolKind_Constant (getLocation ann) []
+      symbol (T.pack (identName name)) LSP.SymbolKind_Constant (getLocation ann) []
     toGlobalSymbol (SAST.ConstExpr name _ _ _ ann) =
-      symbol (T.pack name) LSP.SymbolKind_Constant (getLocation ann) []
+      symbol (T.pack (identName name)) LSP.SymbolKind_Constant (getLocation ann) []
 
     objectSymbol name ann = symbol (T.pack name) LSP.SymbolKind_Variable (getLocation ann) []
 
     toDocumentSymbol :: SAST.AnnASTElement SemanticAnn -> [LSP.DocumentSymbol]
     toDocumentSymbol (SAST.Function name _ _ _ _ ann) =
-      symbol (T.pack name) LSP.SymbolKind_Function (getLocation ann) []
+      symbol (T.pack (identName name)) LSP.SymbolKind_Function (getLocation ann) []
     toDocumentSymbol (SAST.ExternFunction name _ _ _ _ ann) =
-      symbol (T.pack name) LSP.SymbolKind_Function (getLocation ann) []
+      symbol (T.pack (identName name)) LSP.SymbolKind_Function (getLocation ann) []
     toDocumentSymbol (SAST.TypeDefinition (Class _ name members _ _) ann) =
-      symbol (T.pack name) LSP.SymbolKind_Class (getLocation ann)
+      symbol (T.pack (identName name)) LSP.SymbolKind_Class (getLocation ann)
         (Prelude.concatMap toClassMemberSymbol members)
     toDocumentSymbol (SAST.TypeDefinition (Struct name fields _) ann) =
-      symbol (T.pack name) LSP.SymbolKind_Struct (getLocation ann)
+      symbol (T.pack (identName name)) LSP.SymbolKind_Struct (getLocation ann)
         (Prelude.concatMap toFieldSymbol fields)
     toDocumentSymbol (SAST.TypeDefinition (Enum name variants _) ann) =
-      symbol (T.pack name) LSP.SymbolKind_Enum (getLocation ann)
+      symbol (T.pack (identName name)) LSP.SymbolKind_Enum (getLocation ann)
         [ v | SAST.EnumVariant variantName _ _ <- variants
             , v <- symbol (T.pack variantName) LSP.SymbolKind_EnumMember (getLocation ann) [] ]
     toDocumentSymbol (SAST.TypeDefinition (Interface _ name _ members _) ann) =
-      symbol (T.pack name) LSP.SymbolKind_Interface (getLocation ann)
+      symbol (T.pack (identName name)) LSP.SymbolKind_Interface (getLocation ann)
         (Prelude.concatMap toInterfaceMemberSymbol members)
     toDocumentSymbol (SAST.GlobalDeclaration glb) = toGlobalSymbol glb

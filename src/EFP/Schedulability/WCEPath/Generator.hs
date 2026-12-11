@@ -263,7 +263,7 @@ genClassMemberWCEPs _ _ = []
 
 genTransactionalWCEPS :: AnnotatedProgram STYPES.SemanticAnn -> [WCEPath GeneratorAnn]
 genTransactionalWCEPS (TypeDefinition (Class _kind ident members _ _) _ : xs) =
-    let classWCEPs = concatMap (genClassMemberWCEPs ident) members
+    let classWCEPs = concatMap (genClassMemberWCEPs (identName ident)) members
     in
         classWCEPs ++ genTransactionalWCEPS xs
 genTransactionalWCEPS (_ : xs) = genTransactionalWCEPS xs

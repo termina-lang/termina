@@ -796,7 +796,7 @@ foldGlobal (Resource ident ty mInitExpr mods ann) = do
   -- | A take leaves room for one box only if the deque can hold one
   case ty' of
     TDeque _ (Literal (I (TInteger 0 _) _) _) ->
-      throwError $ annotateError glbLoc (EDequeWithoutCapacity ident)
+      throwError $ annotateError glbLoc (EDequeWithoutCapacity (identName ident))
     _ -> return ()
   mInitExpr' <- mapM foldExpression mInitExpr
   return $ Resource ident ty' mInitExpr' mods ann'
@@ -809,7 +809,7 @@ foldGlobal (Task ident ty mInitExpr mods ann) = do
   forM_ mods' $ \case
     Modifier "priority" (Just (Literal (I (TInteger priority _) _) _)) ->
       unless (minTaskPriority <= priority && priority <= maxTaskPriority) $
-        throwError $ annotateError glbLoc (ETaskPriorityOutOfRange ident priority)
+        throwError $ annotateError glbLoc (ETaskPriorityOutOfRange (identName ident) priority)
     _ -> return ()
   return $ Task ident ty' mInitExpr' mods' ann'
 foldGlobal (Handler ident ty mInitExpr mods ann) = do
@@ -829,14 +829,14 @@ foldGlobal (Const identifier ty expr mods ann) = do
   ann' <- foldAnnotation ann
   ty' <- foldType glbLoc ty
   expr' <- foldConstInitializer ty' expr
-  recordConstant identifier ty' expr'
+  recordConstant (identName identifier) ty' expr'
   return $ Const identifier ty' expr' mods ann'
 foldGlobal (ConstExpr identifier ty expr mods ann) = do
   let glbLoc = getLocation ann
   ann' <- foldAnnotation ann
   ty' <- foldType glbLoc ty
   expr' <- foldConstInitializer ty' expr
-  recordConstant identifier ty' expr'
+  recordConstant (identName identifier) ty' expr'
   return $ ConstExpr identifier ty' expr' mods ann'
 foldGlobal (Channel ident ty mInitExpr mods ann) = do
   let glbLoc = getLocation ann
@@ -858,10 +858,10 @@ foldGlobal (Emitter ident ty mInitExpr mods ann) = do
       plt <- ST.gets targetPlatform
       let period = seconds * 1000000 + microseconds
       unless (period > 0 && period `mod` tick == 0) $
-        throwError $ annotateError glbLoc (ETimerPeriodNotInTicks ident period tick)
+        throwError $ annotateError glbLoc (ETimerPeriodNotInTicks (identName ident) period tick)
       forM_ (maxTimerPeriodTicks plt) $ \maxTicks ->
         when (period `div` tick > maxTicks) $
-          throwError $ annotateError glbLoc (ETimerPeriodTooLong ident (period `div` tick) maxTicks)
+          throwError $ annotateError glbLoc (ETimerPeriodTooLong (identName ident) (period `div` tick) maxTicks)
     _ -> return ()
   return $ Emitter ident ty' mInitExpr' mods ann'
 

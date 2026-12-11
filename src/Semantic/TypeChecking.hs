@@ -53,11 +53,11 @@ typeElement (Function ident ps_ts mts bret mds_ts anns) = do
       return (ps_ty, typedBret)
   mds_ty <- typeModifiers (getLocation anns) FunctionDeclaration typeGlobalObject mds_ts
   let functionSeman = FunctionSeman ps_ty (fromMaybe TUnit mty) Returns
-  return (Function ident ps_ty mty typedBret mds_ty (SemanticAnn (FnTy functionSeman) anns))
+  return (Function (binderIdent ident) ps_ty mty typedBret mds_ty (SemanticAnn (FnTy functionSeman) anns))
 typeElement (ExternFunction ident ps_ts mts mode mds_ts anns) = do
   -- A function that never comes back to the caller has nothing to return
   when (mode == NoReturn && isJust mts) $
-    throwError $ annotateError (getLocation anns) (ENoReturnFunctionReturnType ident)
+    throwError $ annotateError (getLocation anns) (ENoReturnFunctionReturnType (identName ident))
   -- Check the return type and the parameters with the rules of a function
   mty <- mapM (typeTypeSpecifier (getLocation anns) typeGlobalObject >=>
       (\ty -> checkReturnType (getLocation anns) ty >> return ty)) mts
@@ -67,7 +67,7 @@ typeElement (ExternFunction ident ps_ts mts mode mds_ts anns) = do
       return typedParam)
   mds_ty <- typeModifiers (getLocation anns) ExternFunctionDeclaration typeGlobalObject mds_ts
   let functionSeman = FunctionSeman ps_ty (fromMaybe TUnit mty) mode
-  return (ExternFunction ident ps_ty mty mode mds_ty (SemanticAnn (FnTy functionSeman) anns))
+  return (ExternFunction (binderIdent ident) ps_ty mty mode mds_ty (SemanticAnn (FnTy functionSeman) anns))
 typeElement (GlobalDeclaration gbl) = GlobalDeclaration <$> typeGlobal gbl
 typeElement (TypeDefinition tydef ann) = do
   typed_tydef <- typeTypeDefinition (getLocation ann) tydef

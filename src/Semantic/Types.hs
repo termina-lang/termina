@@ -96,12 +96,14 @@ data ConnectionSeman a =
     (TerminaType a)
   deriving (Show, Functor)
 
--- | What an identifier written in the source is: a reference to something
--- declared.
+-- | What an identifier written in the source is: the one that a declaration
+-- introduces, or a reference to something declared.
 data IdentSeman
+  -- | The identifier that a declaration introduces
+  = Binder
   -- | A reference to a top-level element: a type, a function, a global or a
   -- constant
-  = TopLevelRef
+  | TopLevelRef
   deriving Show
 
 -- | Semantic elements
@@ -154,8 +156,8 @@ globalDecl (TypeDefinition tydef ann) = TypeDefinition (semanTypeDef tydef) ann
 
 -- | The name that a declaration takes in the global environment.
 globalDeclName :: AnnASTElement' ty expr blk a -> Identifier
-globalDeclName (Function ident _ _ _ _ _) = ident
-globalDeclName (ExternFunction ident _ _ _ _ _) = ident
+globalDeclName (Function ident _ _ _ _ _) = identName ident
+globalDeclName (ExternFunction ident _ _ _ _ _) = identName ident
 globalDeclName (GlobalDeclaration glb) = getGlobalIdentifier glb
 globalDeclName (TypeDefinition tydef _) = getTypeIdentifier tydef
 
@@ -285,6 +287,14 @@ topLevelRefIdent (Ident ident src) = Ident ident (SemanticAnn (ITy TopLevelRef) 
 internalTopLevelRefIdent :: Identifier -> Ident SemanticAnn
 internalTopLevelRefIdent ident = topLevelRefIdent (Ident ident (undocumented Internal))
 
+-- | The identifier that a declaration introduces.
+binderIdent :: Ident ParserAnn -> Ident SemanticAnn
+binderIdent (Ident ident src) = Ident ident (SemanticAnn (ITy Binder) src)
+
+-- | The identifier of a declaration that the transpiler builds by hand.
+internalBinderIdent :: Identifier -> Ident SemanticAnn
+internalBinderIdent ident = binderIdent (Ident ident (undocumented Internal))
+
 buildResourceClassAnn :: ParserAnn -> [GlobalDecl SemanticAnn] -> SemanticAnn
 buildResourceClassAnn ann ifaces = SemanticAnn (TTy (ResourceClassTypeDef ifaces)) ann
 
@@ -307,7 +317,7 @@ internalTypeDefinition tydef@(Class ResourceClass _ members provides _) =
 
   where
 
-    internalInterface iface = TypeDefinition (Interface RegularInterface iface [] procs []) (buildTypeAnn (undocumented Internal))
+    internalInterface iface = TypeDefinition (Interface RegularInterface (internalBinderIdent iface) [] procs []) (buildTypeAnn (undocumented Internal))
     procs = [ InterfaceProcedure ak name params [] (buildExpAnn (undocumented Internal) TUnit)
             | ClassProcedure ak name params _ _ <- members ]
 internalTypeDefinition tydef = TypeDefinition tydef (buildTypeAnn (undocumented Internal))

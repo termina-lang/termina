@@ -87,14 +87,14 @@ checkExports root parsed manifest =
     -- | An exported module declares no test class.
     testClassErrors m ast =
         [ at m (locationLine (getLocation loc)) ++ "the exported module " ++ dottedName (moduleSegments m) ++ " declares the test class "
-            ++ ident ++ ", which only a test or a module that is not exported may hold"
+            ++ identName ident ++ ", which only a test or a module that is not exported may hold"
         | TypeDefinition (Class TestClass ident _ _ _) loc <- frags ast ]
 
     -- | An exported module declares no instance, which a deployment only
     -- takes from its main module (AE-023).
     instanceErrors m ast =
         [ at m (locationLine (getLocation loc)) ++ "the exported module " ++ dottedName (moduleSegments m) ++ " declares the instance "
-            ++ ident ++ ", which only the app.fin of an application or the test.fin of a test may hold"
+            ++ identName ident ++ ", which only the app.fin of an application or the test.fin of a test may hold"
         | GlobalDeclaration g <- frags ast, Just (ident, loc) <- [instanceOf g] ]
 
     instanceOf = \case

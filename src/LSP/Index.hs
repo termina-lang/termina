@@ -102,35 +102,35 @@ indexModule program =
         entries = concatMap elemRefs program
 
         topLevelOf :: SAST.AnnASTElement SemanticAnn -> [(Identifier, Location)]
-        topLevelOf (SAST.Function ident _ _ _ _ ann) = [(ident, getLocation ann)]
-        topLevelOf (SAST.ExternFunction ident _ _ _ _ ann) = [(ident, getLocation ann)]
+        topLevelOf (SAST.Function ident _ _ _ _ ann) = [((SAST.identName ident), getLocation ann)]
+        topLevelOf (SAST.ExternFunction ident _ _ _ _ ann) = [((SAST.identName ident), getLocation ann)]
         topLevelOf (SAST.GlobalDeclaration glb) = [(globalName glb, getLocation (getAnnotation glb))]
         topLevelOf (SAST.TypeDefinition tydef ann) = [(typeName tydef, getLocation ann)]
 
         globalName :: SAST.Global SemanticAnn -> Identifier
-        globalName (SAST.Task ident _ _ _ _) = ident
-        globalName (SAST.Resource ident _ _ _ _) = ident
-        globalName (SAST.Channel ident _ _ _ _) = ident
-        globalName (SAST.Emitter ident _ _ _ _) = ident
-        globalName (SAST.Handler ident _ _ _ _) = ident
-        globalName (SAST.Test ident _ _ _ _) = ident
-        globalName (SAST.Const ident _ _ _ _) = ident
-        globalName (SAST.ConstExpr ident _ _ _ _) = ident
+        globalName (SAST.Task ident _ _ _ _) = (SAST.identName ident)
+        globalName (SAST.Resource ident _ _ _ _) = (SAST.identName ident)
+        globalName (SAST.Channel ident _ _ _ _) = (SAST.identName ident)
+        globalName (SAST.Emitter ident _ _ _ _) = (SAST.identName ident)
+        globalName (SAST.Handler ident _ _ _ _) = (SAST.identName ident)
+        globalName (SAST.Test ident _ _ _ _) = (SAST.identName ident)
+        globalName (SAST.Const ident _ _ _ _) = (SAST.identName ident)
+        globalName (SAST.ConstExpr ident _ _ _ _) = (SAST.identName ident)
 
         typeName :: SAST.TypeDef SemanticAnn -> Identifier
-        typeName (SAST.Struct ident _ _) = ident
-        typeName (SAST.Enum ident _ _) = ident
-        typeName (SAST.Class _ ident _ _ _) = ident
-        typeName (SAST.Interface _ ident _ _ _) = ident
+        typeName (SAST.Struct ident _ _) = (SAST.identName ident)
+        typeName (SAST.Enum ident _ _) = (SAST.identName ident)
+        typeName (SAST.Class _ ident _ _ _) = (SAST.identName ident)
+        typeName (SAST.Interface _ ident _ _ _) = (SAST.identName ident)
 
         membersOf :: SAST.AnnASTElement SemanticAnn -> [((Identifier, Identifier), Location)]
         membersOf (SAST.TypeDefinition (SAST.Class _ ident members _ _) _) =
-            concatMap (memberOf ident) members
+            concatMap (memberOf (SAST.identName ident)) members
         membersOf (SAST.TypeDefinition (SAST.Struct ident fields _) _) =
-            [ ((ident, SAST.fieldIdentifier field), getLocation (SAST.fieldAnnotation field))
+            [ (((SAST.identName ident), SAST.fieldIdentifier field), getLocation (SAST.fieldAnnotation field))
             | field <- fields ]
         membersOf (SAST.TypeDefinition (SAST.Interface _ ident _ members _) _) =
-            concatMap (interfaceMemberOf ident) members
+            concatMap (interfaceMemberOf (SAST.identName ident)) members
         membersOf _ = []
 
         -- | A call through a port reaches the interface, not the class that

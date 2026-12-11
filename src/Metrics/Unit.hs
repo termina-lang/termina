@@ -49,8 +49,8 @@ unitsOf text = concatMap topLevel
 
     topLevel el =
       case el of
-        Function name params _ body _ ann -> [mk Nothing name FunctionUnit (length params) body ann]
-        TypeDefinition (Class _ cls members _ _) _ -> concatMap (member cls) members
+        Function name params _ body _ ann -> [mk Nothing (identName name) FunctionUnit (length params) body ann]
+        TypeDefinition (Class _ cls members _ _) _ -> concatMap (member (identName cls)) members
         _ -> []
 
     member cls m =

@@ -999,7 +999,7 @@ functionParser = do
   modifiers <- many modifierParser
   startPos <- getPosition
   reserved "function"
-  name <- identifierParser
+  name <- identParser
   params <- parens (sepBy parameterParser comma)
   typeSpec <- optionMaybe (do
     reservedOp "->"
@@ -1020,7 +1020,7 @@ externFunctionParser = do
   reserved "extern"
   returnMode <- option Returns (NoReturn <$ reserved "noreturn")
   reserved "function"
-  name <- identifierParser
+  name <- identParser
   params <- parens (sepBy parameterParser comma)
   typeSpec <- optionMaybe (do
     reservedOp "->"
@@ -1273,7 +1273,7 @@ taskDeclParser = do
   modifiers <- many modifierParser
   startPos <- getPosition
   reserved "task"
-  identifier <- identifierParser
+  identifier <- identParser
   reservedOp ":"
   typeSpecifier <- typeSpecifierParser
   initializer <- optionMaybe (do
@@ -1289,7 +1289,7 @@ emitterDeclParser = do
   modifiers <- many modifierParser
   startPos <- getPosition
   reserved "emitter"
-  identifier <- identifierParser
+  identifier <- identParser
   reservedOp ":"
   typeSpecifier <- typeSpecifierParser
   initializer <- optionMaybe (do
@@ -1305,7 +1305,7 @@ channelDeclParser = do
   modifiers <- many modifierParser
   startPos <- getPosition
   reserved "channel"
-  identifier <- identifierParser
+  identifier <- identParser
   reservedOp ":"
   typeSpecifier <- typeSpecifierParser
   initializer <- optionMaybe (do
@@ -1321,7 +1321,7 @@ resourceDeclParser = do
   modifiers <- many modifierParser
   startPos <- getPosition
   reserved "resource"
-  identifier <- identifierParser
+  identifier <- identParser
   reservedOp ":"
   typeSpecifier <- typeSpecifierParser
   initializer <- optionMaybe (do
@@ -1337,7 +1337,7 @@ handlerDeclParser = do
   modifiers <- many modifierParser
   startPos <- getPosition
   reserved "handler"
-  identifier <- identifierParser
+  identifier <- identParser
   reservedOp ":"
   typeSpecifier <- typeSpecifierParser
   initializer <- optionMaybe (do
@@ -1353,7 +1353,7 @@ testDeclParser = do
   modifiers <- many modifierParser
   startPos <- getPosition
   reserved "test"
-  identifier <- identifierParser
+  identifier <- identParser
   reservedOp ":"
   typeSpecifier <- typeSpecifierParser
   initializer <- optionMaybe (do
@@ -1369,7 +1369,7 @@ constExprDeclParser = do
   modifiers <- many modifierParser
   startPos <- getPosition
   reserved "constexpr"
-  identifier <- identifierParser
+  identifier <- identParser
   reservedOp ":"
   typeSpecifier <- typeSpecifierParser
   _ <- reservedOp "="
@@ -1384,7 +1384,7 @@ constDeclParser = do
   modifiers <- many modifierParser
   startPos <- getPosition
   reserved "const"
-  identifier <- identifierParser
+  identifier <- identParser
   reservedOp ":"
   typeSpecifier <- typeSpecifierParser
   _ <- reservedOp "="
@@ -1425,7 +1425,7 @@ structDefinitionParser = do
   modifiers <- many modifierParser
   startPos <- getPosition
   reserved "struct"
-  identifier <- identifierParser
+  identifier <- identParser
   fields <- braces (many1 $ documentedAfter (documented (try fieldDefinitionParser)))
   endPos <- getPosition
   _ <- semi
@@ -1546,7 +1546,7 @@ interfaceDefinitionParser = do
   modifiers <- many modifierParser
   startPos <- getPosition
   reserved "interface"
-  identifier <- identifierParser
+  identifier <- identParser
   extends <- option [] (reserved "extends" >> sepBy identParser comma)
   procedures <- braces (many1 (documented interfaceProcedureParser))
   endPos <- getPosition
@@ -1560,7 +1560,7 @@ classDefinitionParser = do
   startPos <- getPosition
   classKind <- classKindParser
   reserved "class"
-  identifier <- identifierParser
+  identifier <- identParser
   provides <- option [] (reserved "provides" >> sepBy identParser comma)
   fields <-
     braces (many1 $ documented (classMethodParser
@@ -1607,7 +1607,7 @@ enumDefinitionParser = do
   modifiers <- many modifierParser
   startPos <- getPosition
   reserved "enum"
-  identifier <- identifierParser
+  identifier <- identParser
   variants <- braces variantListParser
   endPos <- getPosition
   _ <- semi

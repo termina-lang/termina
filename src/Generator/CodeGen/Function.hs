@@ -21,13 +21,13 @@ genFunctionDecl (Function identifier parameters rts _ _ ann) = do
     cRetType <- maybe (return (CTVoid noqual)) (genType noqual) rts
     cParamDecls <- mapM genParameterDeclaration parameters
     doc <- genDoc ann parameters
-    return [documented doc (CExtDecl (CEDFunction Nothing [] cRetType identifier cParamDecls) (buildDeclarationAnn ann True))]
+    return [documented doc (CExtDecl (CEDFunction Nothing [] cRetType (identName identifier) cParamDecls) (buildDeclarationAnn ann True))]
 genFunctionDecl (ExternFunction identifier parameters rts mode _ ann) = do
     cRetType <- maybe (return (CTVoid noqual)) (genType noqual) rts
     cParamDecls <- mapM genParameterDeclaration parameters
     let funspecs = [CNoReturn | mode == NoReturn]
     doc <- genDoc ann parameters
-    return [documented doc (CExtDecl (CEDFunction Nothing funspecs cRetType identifier cParamDecls) (buildDeclarationAnn ann True))]
+    return [documented doc (CExtDecl (CEDFunction Nothing funspecs cRetType (identName identifier) cParamDecls) (buildDeclarationAnn ann True))]
 genFunctionDecl item = throwError $ InternalError $ "Not a function: " ++ show item
 
 genFunction :: AnnASTElement SemanticAnn -> CGenerator [CFileItem]
@@ -36,13 +36,13 @@ genFunction (Function identifier parameters rts (Block stmts _) _ ann) = do
     cParamDecls <- mapM (\(Parameter pid pty _) -> do
         cPty <- genParameterType pty
         return $ genParameterIdentifier pid @: cPty) parameters
-    setCoveredFunction identifier
+    setCoveredFunction (identName identifier)
     cBody <- foldM (\acc x -> do
         cStmt <- genBlocks x
         return $ acc ++ cStmt) [] stmts
     ignored <- mapM (\(Parameter pid pty _) -> do
         cPty <- genType noqual pty
         return (genParameterIdentifier pid, cPty)) [p | p@(Parameter pid _ _) <- parameters, isIgnoredParameter pid]
-    return [ pre_cr $ function identifier cParamDecls @-> cRetType $
+    return [ pre_cr $ function (identName identifier) cParamDecls @-> cRetType $
                     ((trail_cr . block $ genDiscardedParameters ignored ++ cBody) |>> getLocation ann) |>> getLocation ann]
 genFunction item = throwError $ InternalError $ "Not a function: " ++ show item

@@ -172,7 +172,7 @@ typeStatement retTy (MatchStmt matchE cases mDefaultCase ann) = do
                 caseMap = M.fromList (map (\c@(MatchCase i _ _ _) -> (i, c)) cases)
             when total (foldM (checkMissingCase caseMap) [] flsDefIdents >>=
               \case { [] -> return (); cs -> throwError $ annotateError (getLocation ann) (EMatchMissingCases cs); })
-            typedCases <- mapM (typeMatchCase ident eloc caseMap variantMap) casesIdents
+            typedCases <- mapM (typeMatchCase (identName ident) eloc caseMap variantMap) casesIdents
             when (not total && (length flsDefIdents == length casesIdents)) $
               throwError $ annotateError (getLocation ann) EInvalidDefaultCase
             return $ SAST.MatchStmt typed_matchE typedCases mTypedDefCase (buildStmtAnn ann)
@@ -193,7 +193,7 @@ typeStatement retTy (MatchStmt matchE cases mDefaultCase ann) = do
                 caseMap = M.fromList (map (\c@(MatchCase i _ _ _) -> (i, c)) cases)
             when total (foldM (checkMissingCase caseMap) [] flsDefIdents >>=
               \case { [] -> return (); cs -> throwError $ annotateError (getLocation ann) (EMatchMissingCases cs); })
-            typedCases <- localScope (moveExpression typed_matchE >> mapM (typeMatchCase ident eloc caseMap variantMap) casesIdents)
+            typedCases <- localScope (moveExpression typed_matchE >> mapM (typeMatchCase (identName ident) eloc caseMap variantMap) casesIdents)
             when (not total && (length flsDefIdents == length casesIdents)) $
               throwError $ annotateError (getLocation ann) EInvalidDefaultCase
             return $ SAST.MatchStmt typed_matchE typedCases mTypedDefCase (buildStmtAnn ann)

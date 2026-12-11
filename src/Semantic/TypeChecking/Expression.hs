@@ -960,10 +960,10 @@ typeTypeSpecifier loc _typeObj (TSDefinedType (Ident ident _) []) = do
     _ -> return ()
 
   case glbTypeDecl of
-    TypeDefinition (Struct s _ _) _ -> return $ TStruct s
-    TypeDefinition (Enum e _ _) _ -> return $ TEnum e
-    TypeDefinition (Class clsKind c _ _ _) _ -> return $ TGlobal clsKind c
-    TypeDefinition (Interface kind i _ _ _) _ -> return $ TInterface kind i
+    TypeDefinition (Struct s _ _) _ -> return $ TStruct (identName s)
+    TypeDefinition (Enum e _ _) _ -> return $ TEnum (identName e)
+    TypeDefinition (Class clsKind c _ _ _) _ -> return $ TGlobal clsKind (identName c)
+    TypeDefinition (Interface kind i _ _ _) _ -> return $ TInterface kind (identName i)
     _ -> throwError $ annotateError loc (EGlobalNotType (ident, loc'))
 typeTypeSpecifier loc typeObj (TSReference ak ts) = 
   TReference ak <$> typeTypeSpecifier loc typeObj ts
@@ -1102,7 +1102,7 @@ typeAssignmentExpression expected_type typeObj (EnumVariantInitializer id_ty var
         TypeDefinition (Enum enumId ty_vs _mods) enumAnn ->
           let loc = getLocation enumAnn in
           case Data.List.find ((variant ==) . variantIdentifier) ty_vs of
-            Nothing -> throwError $ annotateError (getLocation pann) (EEnumVariantNotFound enumId variant)
+            Nothing -> throwError $ annotateError (getLocation pann) (EEnumVariantNotFound (identName enumId) variant)
             Just (EnumVariant _ ps _) ->
               let (psLen , asLen ) = (length ps, length args) in
               if psLen == asLen
@@ -1111,12 +1111,12 @@ typeAssignmentExpression expected_type typeObj (EnumVariantInitializer id_ty var
                   <$> zipWithM (\(ty, position) e ->
                     -- | A parameter of a constant is itself a constant.
                     catchError (typeAssignmentExpression (partTy expected_type ty) typeObj e) (\err -> case getError err of
-                      EMismatch _ actualTy -> throwError $ annotateError (getLocation (getAnnotation e)) (EEnumVariantParamTypeMismatch (enumId, loc) (variant, position, ty) actualTy)
-                      EAssignmentExprMismatch _ actualTy -> throwError $ annotateError (getLocation (getAnnotation e)) (EEnumVariantParamTypeMismatch (enumId, loc) (variant, position, ty) actualTy)
+                      EMismatch _ actualTy -> throwError $ annotateError (getLocation (getAnnotation e)) (EEnumVariantParamTypeMismatch (identName enumId, loc) (variant, position, ty) actualTy)
+                      EAssignmentExprMismatch _ actualTy -> throwError $ annotateError (getLocation (getAnnotation e)) (EEnumVariantParamTypeMismatch (identName enumId, loc) (variant, position, ty) actualTy)
                       _ -> throwError err)) (zip ps [0 :: Integer ..]) args
               else if psLen < asLen
-              then throwError $ annotateError (getLocation pann) (EEnumVariantExtraParams (enumId, loc) (variant, ps) (fromIntegral asLen))
-              else throwError $ annotateError (getLocation pann) (EEnumVariantMissingParams (enumId, loc) (variant, ps) (fromIntegral asLen))
+              then throwError $ annotateError (getLocation pann) (EEnumVariantExtraParams (identName enumId, loc) (variant, ps) (fromIntegral asLen))
+              else throwError $ annotateError (getLocation pann) (EEnumVariantMissingParams (identName enumId, loc) (variant, ps) (fromIntegral asLen))
          ;
         _ -> throwError $ annotateError Internal EExpectedEnumType
       }
@@ -1676,7 +1676,7 @@ typeExpression expectedType typeObj (IsEnumVariantExpression value id_ty variant
         Just (EnumVariant {}) -> do
           checkExpectedTy (getLocation pann) expectedType test_ty
           return $ SAST.IsEnumVariantExpression value_typed id_ty variant_id (buildExpAnn pann test_ty)
-        Nothing -> throwError $ annotateError (getLocation pann) (EEnumVariantNotFound lhs_enum variant_id)
+        Nothing -> throwError $ annotateError (getLocation pann) (EEnumVariantNotFound (identName lhs_enum) variant_id)
     _ -> throwError $ annotateError Internal EExpectedEnumType
 typeExpression expectedType typeObj (IsMonadicVariantExpression value variant_id pann) = do
   case variant_id of

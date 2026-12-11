@@ -13,7 +13,7 @@ import Codegen.Positive.Printer.Common
 import Semantic.Environment (builtinParameter)
 
 classWithOneProcedureAndZeroFields :: AnnASTElement SemanticAnn
-classWithOneProcedureAndZeroFields = internalTypeDefinition (Class ResourceClass "Class0" [
+classWithOneProcedureAndZeroFields = internalTypeDefinition (Class ResourceClass (internalBinderIdent "Class0") [
     ClassProcedure Mutable "procedure0" [
       builtinParameter "param0" TUInt8,
       builtinParameter "param1" TUInt16,
@@ -27,7 +27,7 @@ classWithOneProcedureAndZeroFields = internalTypeDefinition (Class ResourceClass
   ] [internalTopLevelRefIdent "Interface0"] [])
 
 classWithTwoProceduresAndZeroFields :: AnnASTElement SemanticAnn
-classWithTwoProceduresAndZeroFields = internalTypeDefinition (Class ResourceClass "Class0" [
+classWithTwoProceduresAndZeroFields = internalTypeDefinition (Class ResourceClass (internalBinderIdent "Class0") [
     ClassProcedure Mutable "procedure0" [
       builtinParameter "param0" TUInt8,
       builtinParameter "param1" (TOption (TBoxSubtype (TStruct "TMPacket")))
@@ -39,13 +39,13 @@ classWithTwoProceduresAndZeroFields = internalTypeDefinition (Class ResourceClas
   ] [internalTopLevelRefIdent "Interface0"] [])
 
 noHandlerClassWithoutOneProcedureAndZeroFields :: AnnASTElement SemanticAnn
-noHandlerClassWithoutOneProcedureAndZeroFields = internalTypeDefinition (Class ResourceClass "Class0" [
+noHandlerClassWithoutOneProcedureAndZeroFields = internalTypeDefinition (Class ResourceClass (internalBinderIdent "Class0") [
     ClassProcedure Mutable "procedure0" [] (Block [ReturnStmt Nothing undefined] stmtSemAnn) internalProcedureAnn
   ] [internalTopLevelRefIdent "Interface0"] [])
 
 classWithOneProcedureAndTwoFields :: AnnASTElement SemanticAnn
 classWithOneProcedureAndTwoFields = internalTypeDefinition
-  (Class ResourceClass "Class0" [
+  (Class ResourceClass (internalBinderIdent "Class0") [
     ClassField (internalField "field0" TUInt8),
     ClassField (internalField "field1" (TArray TUInt64 (buildConstExprTUSize 24))),
     ClassProcedure Mutable "procedure0" [] (Block [ReturnStmt Nothing undefined] stmtSemAnn) internalProcedureAnn
@@ -53,7 +53,7 @@ classWithOneProcedureAndTwoFields = internalTypeDefinition
 
 noHandlerClassWithOneEmptyProcedure :: AnnASTElement SemanticAnn
 noHandlerClassWithOneEmptyProcedure = internalTypeDefinition
-  (Class ResourceClass "Class0" [
+  (Class ResourceClass (internalBinderIdent "Class0") [
     ClassField (internalField "field0" TUInt8),
     ClassField (internalField "field1" (TArray TUInt64 (buildConstExprTUSize 24))),
     ClassProcedure Mutable "procedure0" [] (Block [ReturnStmt Nothing undefined] stmtSemAnn) internalProcedureAnn
@@ -61,7 +61,7 @@ noHandlerClassWithOneEmptyProcedure = internalTypeDefinition
 
 packedClass :: AnnASTElement SemanticAnn
 packedClass = internalTypeDefinition
-  (Class ResourceClass "Class0" [
+  (Class ResourceClass (internalBinderIdent "Class0") [
     ClassField (internalField "field0" TUInt64),
     ClassField (internalField "field1" TUInt16),
     ClassField (internalField "field2" (TArray (TStruct "TMDescriptor") (buildConstExprTUSize 32))),
@@ -73,7 +73,7 @@ packedClass = internalTypeDefinition
 
 classWithFixedLocationField :: AnnASTElement SemanticAnn
 classWithFixedLocationField = internalTypeDefinition
-  (Class ResourceClass "Class0" [
+  (Class ResourceClass (internalBinderIdent "Class0") [
     ClassField (internalField "field0" TUInt32),
     ClassField (internalField "field1" (TFixedLocation TUInt32)),
     ClassField (internalField "field2" (TFixedLocation (TArray TUInt32 (buildConstExprTUSize 32)))),
@@ -83,7 +83,7 @@ classWithFixedLocationField = internalTypeDefinition
 
 classWithAccessPortField :: AnnASTElement SemanticAnn
 classWithAccessPortField = internalTypeDefinition
-  (Class ResourceClass "Class0" [
+  (Class ResourceClass (internalBinderIdent "Class0") [
     ClassField (internalField "field0" TUInt32),
     ClassField (internalAccessPortField "field1" (TAccessPort (TInterface RegularInterface "Interface1"))
       (M.fromList [("test0", InterfaceProcedure Mutable "test0" [] [] (buildExpAnn (undocumented Internal) TUnit))])),

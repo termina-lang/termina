@@ -21,11 +21,11 @@ runDocCheck = listToMaybe . concatMap declaration
 
   where
 
-    declaration (Function name ps _ _ _ ann) = params name ps ann
-    declaration (ExternFunction name ps _ _ _ ann) = params name ps ann
-    declaration (TypeDefinition (Class _ cls members _ _) _) = concatMap (member cls) members
+    declaration (Function name ps _ _ _ ann) = params (identName name) ps ann
+    declaration (ExternFunction name ps _ _ _ ann) = params (identName name) ps ann
+    declaration (TypeDefinition (Class _ cls members _ _) _) = concatMap (member (identName cls)) members
     declaration (TypeDefinition (Interface _ iface _ procs _) _) =
-      concat [ params (iface ++ "::" ++ name) ps ann | InterfaceProcedure _ name ps _ ann <- procs ]
+      concat [ params (identName iface ++ "::" ++ name) ps ann | InterfaceProcedure _ name ps _ ann <- procs ]
     declaration _ = []
 
     member cls m = case m of

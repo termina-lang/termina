@@ -12,26 +12,26 @@ import qualified Data.Map.Strict as M
 
 enumWithOneRegularField :: AnnASTElement SemanticAnn
 enumWithOneRegularField = internalTypeDefinition
-  (Enum "id0" [
+  (Enum (internalBinderIdent "id0") [
     internalVariant "variant0" []
   ] [])
 
 enumWithTwoRegularFields :: AnnASTElement SemanticAnn
 enumWithTwoRegularFields = internalTypeDefinition
-  (Enum "id0" [
+  (Enum (internalBinderIdent "id0") [
     internalVariant "variant0" [],
     internalVariant "variant1" []
   ] [])
 
 enumWithOneParameterizedField :: AnnASTElement SemanticAnn
 enumWithOneParameterizedField = internalTypeDefinition
-  (Enum "id0" [
+  (Enum (internalBinderIdent "id0") [
     internalVariant "variant0" [TUInt32]
   ] [])
 
 enumWithMultipleParameterizedFields :: AnnASTElement SemanticAnn
 enumWithMultipleParameterizedFields = internalTypeDefinition
-  (Enum "id0" [
+  (Enum (internalBinderIdent "id0") [
     internalVariant "variant0" [TUInt32],
     internalVariant "variant1" [],
     internalVariant "variant2" [TUInt64, TEnum "id1", TChar],

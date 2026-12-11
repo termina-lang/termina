@@ -186,7 +186,7 @@ verifyLoadedExterns console mainModule mainSection project sections =
 -- | The extern functions of a module that the build has loaded.
 parsedExterns :: ParsedModule -> ModuleExterns
 parsedExterns m = ModuleExterns (splitDirectories (qualifiedName m)) (fullPath m)
-  [ (ident, getLocation ann) | ExternFunction ident _ _ _ _ ann <- parsedAST (metadata m) ]
+  [ (identName ident, getLocation ann) | ExternFunction ident _ _ _ _ ann <- parsedAST (metadata m) ]
 
 -- | The source folder next to an "extern" folder.
 sourceFolderOf :: FilePath -> FilePath

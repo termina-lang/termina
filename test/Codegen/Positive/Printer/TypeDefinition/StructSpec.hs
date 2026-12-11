@@ -20,7 +20,7 @@ struct id0 {
 -}
 structWithOneField :: AnnASTElement SemanticAnn
 structWithOneField = internalTypeDefinition 
-  (Struct "id0" [
+  (Struct (internalBinderIdent "id0") [
     FieldDefinition "field0" TUInt8 (buildExpAnn (undocumented Internal) TUInt8)
   ] [])
 
@@ -33,7 +33,7 @@ struct id0 {
 -}
 structWithTwoFields :: AnnASTElement SemanticAnn
 structWithTwoFields = internalTypeDefinition
-  (Struct "id0" [
+  (Struct (internalBinderIdent "id0") [
     FieldDefinition "field0" TUInt8 (buildExpAnn (undocumented Internal) TUInt8),
     FieldDefinition "field1" TUInt16 (buildExpAnn (undocumented Internal) TUInt16)
   ] [])
@@ -49,7 +49,7 @@ struct id0 {
 -}
 packedStruct :: AnnASTElement SemanticAnn
 packedStruct = internalTypeDefinition
-  (Struct "id0" [
+  (Struct (internalBinderIdent "id0") [
     FieldDefinition "field0" TUInt8 (buildExpAnn (undocumented Internal) TUInt8),
     FieldDefinition "field1" TUInt16 (buildExpAnn (undocumented Internal) TUInt16),
     FieldDefinition "field2" (TArray TUInt32 (buildConstExprTUSize 10)) 

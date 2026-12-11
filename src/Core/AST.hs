@@ -82,7 +82,7 @@ instance ShowText TFloat where
 data AnnASTElement' ty expr blk a =
   -- | Function constructor
   Function
-    Identifier -- ^ function identifier (name)
+    (Ident a) -- ^ function identifier (name)
     [Parameter' ty a] -- ^ list of parameters (possibly empty)
     (Maybe (ty a)) -- ^ type of the return value (optional)
     (blk a) -- ^ statements block (with return)
@@ -91,7 +91,7 @@ data AnnASTElement' ty expr blk a =
 
   -- | Declaration of a function implemented in C, outside Termina
   | ExternFunction
-    Identifier -- ^ function identifier, which is also the C symbol
+    (Ident a) -- ^ function identifier, which is also the C symbol
     [Parameter' ty a] -- ^ list of parameters (possibly empty)
     (Maybe (ty a)) -- ^ type of the return value (optional)
     ReturnMode -- ^ whether a call comes back to the caller
@@ -143,8 +143,7 @@ data Modifier' expr a = Modifier Identifier (Maybe (expr a))
 type Identifier = String
 
 -- | A name written in the source, with the annotation of the place it is
--- written. Two of them are equal when their names are, wherever they are
--- written.
+-- written. Equality and order compare the names and ignore the annotations.
 data Ident a = Ident {
   identName :: Identifier
   , identAnnotation :: a
@@ -430,28 +429,28 @@ data Global' ty expr a
   =
     -- | Task global variable constructor
     Task
-      Identifier -- ^ name of the task
+      (Ident a) -- ^ name of the task
       (ty a) -- ^ type of the variable
       (Maybe (expr a)) -- ^ initialization expression (optional)
       [Modifier' expr a] -- ^ list of possible modifiers
       a -- ^ transpiler annotations
     -- | Shared resource global variable constructor
     | Resource
-      Identifier -- ^ name of the variable
+      (Ident a) -- ^ name of the variable
       (ty a) -- ^ type of the variable
       (Maybe (expr a)) -- ^ initialization expression (optional)
       [Modifier' expr a] -- ^ list of possible modifiers
       a -- ^ transpiler annotations
 
     | Channel
-      Identifier -- ^ name of the variable
+      (Ident a) -- ^ name of the variable
       (ty a) -- ^ type of the variable
       (Maybe (expr a)) -- ^ initialization expression (optional)
       [Modifier' expr a] -- ^ list of possible modifiers
       a -- ^ transpiler annotations
 
     | Emitter
-      Identifier -- ^ name of the variable
+      (Ident a) -- ^ name of the variable
       (ty a) -- ^ type of the variable
       (Maybe (expr a)) -- ^ initialization expression (optional)
       [Modifier' expr a] -- ^ list of possible modifiers
@@ -459,7 +458,7 @@ data Global' ty expr a
 
     -- | Handler global variable constructor
     | Handler
-      Identifier -- ^ name of the variable
+      (Ident a) -- ^ name of the variable
       (ty a) -- ^ type of the variable
       (Maybe (expr a)) -- ^ initialization expression (optional)
       [Modifier' expr a] -- ^ list of possible modifiers
@@ -467,7 +466,7 @@ data Global' ty expr a
 
     -- | Instance of a test class, only in a test
     | Test
-      Identifier -- ^ name of the variable
+      (Ident a) -- ^ name of the variable
       (ty a) -- ^ type of the variable
       (Maybe (expr a)) -- ^ initialization expression (optional)
       [Modifier' expr a] -- ^ list of possible modifiers
@@ -475,14 +474,14 @@ data Global' ty expr a
 
     -- | Constant constructor
     | Const
-      Identifier -- ^ name of the constant
+      (Ident a) -- ^ name of the constant
       (ty a) -- ^ type of the constant
       (expr a) -- ^ initialization expression
       [Modifier' expr a] -- ^ list of possible modifiers
       a -- ^ transpiler annotations
     -- | Constant expression constructor
     | ConstExpr
-      Identifier -- ^ name of the constant
+      (Ident a) -- ^ name of the constant
       (ty a) -- ^ type of the constant
       (expr a) -- ^ initialization expression
       [Modifier' expr a] -- ^ list of possible modifiers
@@ -511,24 +510,24 @@ instance Annotated (Global' ty expr) where
 
 -- Extremelly internal type definition
 data TypeDef' ty expr blk a
-  = Struct Identifier [FieldDefinition' ty a]  [Modifier' expr a]
-  | Enum Identifier [EnumVariant' ty a] [Modifier' expr a]
-  | Class ClassKind Identifier [ClassMember' ty blk a] [Ident a] [Modifier' expr a]
-  | Interface InterfaceKind Identifier [Ident a] [InterfaceMember' ty expr a] [Modifier' expr a]
+  = Struct (Ident a) [FieldDefinition' ty a]  [Modifier' expr a]
+  | Enum (Ident a) [EnumVariant' ty a] [Modifier' expr a]
+  | Class ClassKind (Ident a) [ClassMember' ty blk a] [Ident a] [Modifier' expr a]
+  | Interface InterfaceKind (Ident a) [Ident a] [InterfaceMember' ty expr a] [Modifier' expr a]
   deriving (Show, Functor, Foldable)
 
 instance ShowText (TypeDef' ty expr blk a) where
-    showText (Struct ident _ _) = T.pack $ "struct " <> ident
-    showText (Enum ident _ _) = T.pack $ "enum " <> ident
-    showText (Class TaskClass ident _ _ _) = T.pack $ "task class " <> ident
-    showText (Class ResourceClass ident _ _ _) = T.pack $ "resource class " <> ident
-    showText (Class HandlerClass ident _ _ _) = T.pack $ "handler class " <> ident
-    showText (Class TestClass ident _ _ _) = T.pack $ "test class " <> ident
-    showText (Class EmitterClass ident _ _ _) = T.pack $ "emitter class " <> ident
-    showText (Class ChannelClass ident _ _ _) = T.pack $ "channel class " <> ident
-    showText (Interface RegularInterface ident _ _ _) = T.pack $ "interface " <> ident
-    showText (Interface SystemInterface ident _ _ _) = T.pack $ "system interface " <> ident
-    showText (Interface TestInterface ident _ _ _) = T.pack $ "test interface " <> ident
+    showText (Struct ident _ _) = T.pack $ "struct " <> (identName ident)
+    showText (Enum ident _ _) = T.pack $ "enum " <> (identName ident)
+    showText (Class TaskClass ident _ _ _) = T.pack $ "task class " <> (identName ident)
+    showText (Class ResourceClass ident _ _ _) = T.pack $ "resource class " <> (identName ident)
+    showText (Class HandlerClass ident _ _ _) = T.pack $ "handler class " <> (identName ident)
+    showText (Class TestClass ident _ _ _) = T.pack $ "test class " <> (identName ident)
+    showText (Class EmitterClass ident _ _ _) = T.pack $ "emitter class " <> (identName ident)
+    showText (Class ChannelClass ident _ _ _) = T.pack $ "channel class " <> (identName ident)
+    showText (Interface RegularInterface ident _ _ _) = T.pack $ "interface " <> (identName ident)
+    showText (Interface SystemInterface ident _ _ _) = T.pack $ "system interface " <> (identName ident)
+    showText (Interface TestInterface ident _ _ _) = T.pack $ "test interface " <> (identName ident)
 
 -- | Who declares an interface: the programmer (RegularInterface) or the
 -- transpiler (SystemInterface, and TestInterface, which only a test class

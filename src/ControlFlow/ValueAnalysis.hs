@@ -1040,7 +1040,7 @@ checkClassMember _ (ClassField {}) = return ()
 
 checkTypeDef :: TypeDef SemanticAnn -> ValueAnalysisMonad ()
 checkTypeDef (Class _kind className members _provides _mods) =
-  mapM_ (checkClassMember className) members
+  mapM_ (checkClassMember (identName className)) members
 checkTypeDef _ = return ()
 
 -- | The expression a body gives back. A body has at most one return and it is
@@ -1073,7 +1073,7 @@ checkReturning name body = do
           g { returnedValues = M.insert name returned (returnedValues g) })
 
 checkElement :: AnnASTElement SemanticAnn -> ValueAnalysisMonad ()
-checkElement (Function ident _ps _mTy body _mods _ann) = checkReturning ident body
+checkElement (Function ident _ps _mTy body _mods _ann) = checkReturning (identName ident) body
 checkElement (ExternFunction {}) = return ()
 checkElement (TypeDefinition tyDef _ann) = checkTypeDef tyDef
 checkElement (GlobalDeclaration {}) = return ()

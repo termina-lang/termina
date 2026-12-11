@@ -442,20 +442,20 @@ harnessTaskPriority :: Integer
 harnessTaskPriority = 254
 
 getTypeIdentifier :: TypeDef' ty expr blk a -> Identifier
-getTypeIdentifier (Struct ident _ _)        = ident
-getTypeIdentifier (Enum ident _ _)          = ident
-getTypeIdentifier (Class _ ident _ _ _)     = ident
-getTypeIdentifier (Interface _ ident _ _ _) = ident
+getTypeIdentifier (Struct ident _ _)        = identName ident
+getTypeIdentifier (Enum ident _ _)          = identName ident
+getTypeIdentifier (Class _ ident _ _ _)     = identName ident
+getTypeIdentifier (Interface _ ident _ _ _) = identName ident
 
 getGlobalIdentifier :: Global' ty expr a -> Identifier
-getGlobalIdentifier (Task ident _ _ _ _)     = ident
-getGlobalIdentifier (Resource ident _ _ _ _) = ident
-getGlobalIdentifier (Channel ident _ _ _ _)  = ident
-getGlobalIdentifier (Emitter ident _ _ _ _)  = ident
-getGlobalIdentifier (Handler ident _ _ _ _)  = ident
-getGlobalIdentifier (Test ident _ _ _ _)  = ident
-getGlobalIdentifier (Const ident _ _ _ _)    = ident
-getGlobalIdentifier (ConstExpr ident _ _ _ _) = ident
+getGlobalIdentifier (Task ident _ _ _ _)     = identName ident
+getGlobalIdentifier (Resource ident _ _ _ _) = identName ident
+getGlobalIdentifier (Channel ident _ _ _ _)  = identName ident
+getGlobalIdentifier (Emitter ident _ _ _ _)  = identName ident
+getGlobalIdentifier (Handler ident _ _ _ _)  = identName ident
+getGlobalIdentifier (Test ident _ _ _ _)  = identName ident
+getGlobalIdentifier (Const ident _ _ _ _)    = identName ident
+getGlobalIdentifier (ConstExpr ident _ _ _ _) = identName ident
 
 getGlobalType :: Global' ty expr a -> ty a
 getGlobalType (Task _ ty _ _ _)     = ty

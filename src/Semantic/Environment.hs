@@ -63,8 +63,8 @@ declaredNames = foldr addName M.empty
   where
 
     addName :: Located a => AnnASTElement' ty expr blk a -> DeclaredEnv -> DeclaredEnv
-    addName element'@(Function ident _ _ _ _ _) = M.insert ident (locationOf element')
-    addName element'@(ExternFunction ident _ _ _ _ _) = M.insert ident (locationOf element')
+    addName element'@(Function ident _ _ _ _ _) = M.insert (identName ident) (locationOf element')
+    addName element'@(ExternFunction ident _ _ _ _ _) = M.insert (identName ident) (locationOf element')
     addName element'@(GlobalDeclaration glb) = M.insert (getGlobalIdentifier glb) (locationOf element')
     addName element'@(TypeDefinition tydef _) = M.insert (getTypeIdentifier tydef) (locationOf element')
 
@@ -79,7 +79,7 @@ builtinParameter ident ty = Parameter ident ty (buildExpAnn (undocumented Intern
 -- | A function of the language whose body the OSAL provides.
 builtinFunction :: Identifier -> [Parameter SemanticAnn] -> TerminaType SemanticAnn -> GlobalDecl SemanticAnn
 builtinFunction ident params ty =
-  ExternFunction ident params (Just ty) Returns [] (SemanticAnn (FnTy (FunctionSeman params ty Returns)) (undocumented Internal))
+  ExternFunction (internalBinderIdent ident) params (Just ty) Returns [] (SemanticAnn (FnTy (FunctionSeman params ty Returns)) (undocumented Internal))
 
 -- | A type that the language or the platform declares.
 builtinType :: SemanTypeDef SemanticAnn -> GlobalDecl SemanticAnn
@@ -88,12 +88,12 @@ builtinType tydef = TypeDefinition tydef (buildTypeAnn (undocumented Internal))
 -- | An emitter and a resource that the system declares, given their names and
 -- the names of their classes.
 builtinEmitter, builtinResource :: Identifier -> Identifier -> GlobalDecl SemanticAnn
-builtinEmitter ident cls = GlobalDeclaration (Emitter ident ty Nothing [] (buildGlobalAnn (undocumented Internal) ty))
+builtinEmitter ident cls = GlobalDeclaration (Emitter (internalBinderIdent ident) ty Nothing [] (buildGlobalAnn (undocumented Internal) ty))
 
   where
 
     ty = TGlobal EmitterClass cls
-builtinResource ident cls = GlobalDeclaration (Resource ident ty Nothing [] (buildGlobalAnn (undocumented Internal) ty))
+builtinResource ident cls = GlobalDeclaration (Resource (internalBinderIdent ident) ty Nothing [] (buildGlobalAnn (undocumented Internal) ty))
 
   where
 
@@ -109,12 +109,12 @@ stdlibGlobalEnv outBufSize inBufSize =
     builtinFunction "f32_from_bits" [builtinParameter "bits" TUInt32] TFloat32,
     builtinFunction "f64_to_bits" [builtinParameter "value" TFloat64] TUInt64,
     builtinFunction "f64_from_bits" [builtinParameter "bits" TUInt64] TFloat64,
-    builtinType (Struct "TimeVal" [FieldDefinition "tv_sec" TUInt32 (buildExpAnn (undocumented Internal) TUInt32), FieldDefinition "tv_usec" TUInt32 (buildExpAnn (undocumented Internal) TUInt32)] []),
-    builtinType (Class EmitterClass "Interrupt" [] [] []),
-    builtinType (Class EmitterClass "PeriodicTimer" [ClassField (FieldDefinition "period" (TStruct "TimeVal") (buildExpAnn (undocumented Internal) (TStruct "TimeVal")))] [] []),
-    builtinType (Enum "SysPrintBase" [internalVariant "Decimal" [], internalVariant "Hexadecimal" []] []),
-    builtinType (Enum "MutexProtocol" [internalVariant "Ceiling" [TUInt32]] []),
-    builtinType (Enum "Exception" [
+    builtinType (Struct (internalBinderIdent "TimeVal") [FieldDefinition "tv_sec" TUInt32 (buildExpAnn (undocumented Internal) TUInt32), FieldDefinition "tv_usec" TUInt32 (buildExpAnn (undocumented Internal) TUInt32)] []),
+    builtinType (Class EmitterClass (internalBinderIdent "Interrupt") [] [] []),
+    builtinType (Class EmitterClass (internalBinderIdent "PeriodicTimer") [ClassField (FieldDefinition "period" (TStruct "TimeVal") (buildExpAnn (undocumented Internal) (TStruct "TimeVal")))] [] []),
+    builtinType (Enum (internalBinderIdent "SysPrintBase") [internalVariant "Decimal" [], internalVariant "Hexadecimal" []] []),
+    builtinType (Enum (internalBinderIdent "MutexProtocol") [internalVariant "Ceiling" [TUInt32]] []),
+    builtinType (Enum (internalBinderIdent "Exception") [
       -- | Error sending a message to a message queue
       internalVariant "EMsgQueueSendError" [
         -- | Address of the call to the runtime that sent the message, or 0
@@ -203,12 +203,12 @@ stdlibGlobalEnv outBufSize inBufSize =
         TUSize]
       ] []),
     -- | SysTime interface
-    builtinType (Interface SystemInterface "SysTime" [] [
+    builtinType (Interface SystemInterface (internalBinderIdent "SysTime") [] [
       -- | procedure clock_get_uptime (&mut self, current_time : &mut TimeVal)
       InterfaceProcedure Immutable "clock_get_uptime" [builtinParameter "current_time" (TReference Mutable (TStruct "TimeVal"))] [] (buildExpAnn (undocumented Internal) TUnit)
     ] []),
     -- | SysPrint interface
-    builtinType (Interface SystemInterface "SysPrint" [] [
+    builtinType (Interface SystemInterface (internalBinderIdent "SysPrint") [] [
       -- | procedure clock_get_uptime (&mut self, current_time : &mut TimeVal)
       InterfaceProcedure Mutable "print" [builtinParameter "str" (TReference Immutable (TArray TChar (Literal (I (TInteger outBufSize DecRepr) (Just (TConstSubtype TUSize))) (buildExpAnn (undocumented Internal) (TConstSubtype TUSize)))))] [] (buildExpAnn (undocumented Internal) TUnit),
       InterfaceProcedure Mutable "println" [builtinParameter "str" (TReference Immutable (TArray TChar (Literal (I (TInteger outBufSize DecRepr) (Just (TConstSubtype TUSize))) (buildExpAnn (undocumented Internal) (TConstSubtype TUSize)))))] [] (buildExpAnn (undocumented Internal) TUnit),
@@ -237,7 +237,7 @@ stdlibGlobalEnv outBufSize inBufSize =
       InterfaceProcedure Mutable "print_f64" [builtinParameter "value" TFloat64] [] (buildExpAnn (undocumented Internal) TUnit),
       InterfaceProcedure Mutable "println_f64" [builtinParameter "value" TFloat64] [] (buildExpAnn (undocumented Internal) TUnit)
     ] []),
-    builtinType (Interface SystemInterface "SysGetChar" [] [
+    builtinType (Interface SystemInterface (internalBinderIdent "SysGetChar") [] [
       InterfaceProcedure Mutable "read" [ 
           builtinParameter "str" (TReference Mutable (TArray TChar (Literal (I (TInteger inBufSize DecRepr) (Just (TConstSubtype TUSize))) (buildExpAnn (undocumented Internal) (TConstSubtype TUSize))))),
           builtinParameter "read_bytes" (TReference Mutable TUSize)] [] (buildExpAnn (undocumented Internal) TUnit)
@@ -246,17 +246,17 @@ stdlibGlobalEnv outBufSize inBufSize =
 
 sysInitGlobalEnv :: [GlobalDecl SemanticAnn]
 sysInitGlobalEnv =
-  [builtinType (Class EmitterClass "SystemInit" [] [] []),
+  [builtinType (Class EmitterClass (internalBinderIdent "SystemInit") [] [] []),
    builtinEmitter "system_init" "SystemInit"]
 
 sysExceptGlobalEnv :: [GlobalDecl SemanticAnn]
 sysExceptGlobalEnv =
-  [builtinType (Class EmitterClass "SystemExcept" [] [] []),
+  [builtinType (Class EmitterClass (internalBinderIdent "SystemExcept") [] [] []),
    builtinEmitter "system_except" "SystemExcept"]
 
 systemEntryGlobalEnv :: [GlobalDecl SemanticAnn]
 systemEntryGlobalEnv =
-  [builtinType (Class ResourceClass "SystemEntry" [] [internalTopLevelRefIdent "SystemAPI"] []),
+  [builtinType (Class ResourceClass (internalBinderIdent "SystemEntry") [] [internalTopLevelRefIdent "SystemAPI"] []),
     builtinResource "system_entry" "SystemEntry"
   ]
 
@@ -267,29 +267,29 @@ systemEntryGlobalEnv =
 -- the whole deployment.
 testGlobalEnv :: [GlobalDecl SemanticAnn]
 testGlobalEnv =
-  [builtinType (Interface SystemInterface "TestChecks" [] (
+  [builtinType (Interface SystemInterface (internalBinderIdent "TestChecks") [] (
       [ procedure "check" [builtinParameter "cond" TBool] ]
       ++ [ procedure ("check_eq_" ++ suffix) [builtinParameter "actual" ty, builtinParameter "expected" ty]
          | (suffix, ty) <- checkedTypes ]
       ++ [ procedure "check_elapsed" [builtinParameter "t0" (TStruct "TimeVal"), builtinParameter "max" (TStruct "TimeVal")],
            procedure "fail" [],
            procedure "step" [builtinParameter "n" TUSize] ]) []),
-   builtinType (Class ResourceClass "TestChecksEntry" [] [internalTopLevelRefIdent "TestChecks"] []),
+   builtinType (Class ResourceClass (internalBinderIdent "TestChecksEntry") [] [internalTopLevelRefIdent "TestChecks"] []),
    builtinResource "test_checks" "TestChecksEntry",
    -- | Only a test class reaches the clock
-   builtinType (Interface TestInterface "TestClock" [] [
+   builtinType (Interface TestInterface (internalBinderIdent "TestClock") [] [
       procedure "advance" [builtinParameter "dt" (TStruct "TimeVal")]
    ] []),
-   builtinType (Class ResourceClass "TestClockEntry" [] [internalTopLevelRefIdent "TestClock"] []),
+   builtinType (Class ResourceClass (internalBinderIdent "TestClockEntry") [] [internalTopLevelRefIdent "TestClock"] []),
    builtinResource "test_clock" "TestClockEntry",
-   builtinType (Interface SystemInterface "TestScenario" [] [
+   builtinType (Interface SystemInterface (internalBinderIdent "TestScenario") [] [
       procedure "finish" []
    ] []),
-   builtinType (Class ResourceClass "TestScenarioEntry" [] [internalTopLevelRefIdent "TestScenario"] []),
+   builtinType (Class ResourceClass (internalBinderIdent "TestScenarioEntry") [] [internalTopLevelRefIdent "TestScenario"] []),
    builtinResource "test_scenario" "TestScenarioEntry",
    -- | The interface that a TestPool provides to a case, beside the
    -- Allocator<T> through which the unit reaches it
-   builtinType (Interface TestInterface "TestPoolAccess" [] [
+   builtinType (Interface TestInterface (internalBinderIdent "TestPoolAccess") [] [
       viewProcedure "in_use" [builtinParameter "n" (TReference Mutable TUSize)],
       viewProcedure "max_in_use" [builtinParameter "n" (TReference Mutable TUSize)],
       procedure "fail_allocs" [builtinParameter "n" TUSize]

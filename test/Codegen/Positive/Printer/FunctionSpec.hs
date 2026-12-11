@@ -98,13 +98,13 @@ returnStructField0 :: Statement SemanticAnn
 returnStructField0 = ReturnStmt (Just struct0field0) uint32ExprSemAnn
 
 function0 :: AnnASTElement SemanticAnn
-function0 = Function "function0" [] Nothing (Block [struct0Declaration0, struct1Declaration, struct0Assignment0, returnVoid] stmtSemAnn) [] unitSemAnn
+function0 = Function (internalBinderIdent "function0") [] Nothing (Block [struct0Declaration0, struct1Declaration, struct0Assignment0, returnVoid] stmtSemAnn) [] unitSemAnn
 
 function1 :: AnnASTElement SemanticAnn
-function1 = Function "function1" [] (Just TUInt32) (Block [struct0Declaration0, struct1Declaration, struct0Assignment0, returnStructField0] stmtSemAnn) [] unitSemAnn
+function1 = Function (internalBinderIdent "function1") [] (Just TUInt32) (Block [struct0Declaration0, struct1Declaration, struct0Assignment0, returnStructField0] stmtSemAnn) [] unitSemAnn
 
 function2 :: AnnASTElement SemanticAnn
-function2 = Function "function2" [builtinParameter "param0" TUInt32] (Just TUInt32)
+function2 = Function (internalBinderIdent "function2") [builtinParameter "param0" TUInt32] (Just TUInt32)
   (Block [
     struct0Declaration1, 
     struct1Declaration, 
@@ -112,7 +112,7 @@ function2 = Function "function2" [builtinParameter "param0" TUInt32] (Just TUInt
     returnStructField0] stmtSemAnn) [] unitSemAnn
 
 function3 :: AnnASTElement SemanticAnn
-function3 = Function "function3" [builtinParameter "param0" TUInt32, builtinParameter "param1" (TReference Mutable (TArray TUInt32 (buildConstExprTUSize 10)))] (Just TUInt32) 
+function3 = Function (internalBinderIdent "function3") [builtinParameter "param0" TUInt32, builtinParameter "param1" (TReference Mutable (TArray TUInt32 (buildConstExprTUSize 10)))] (Just TUInt32) 
   (Block [
     struct0Declaration2, 
     struct1Declaration, 

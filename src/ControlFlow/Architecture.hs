@@ -79,7 +79,7 @@ genArchTypeDef ann tydef@(Class TaskClass ident _ _ _) = do
       Left err -> throwError err
       Right boxMap -> return boxMap
   let tskCls = TPClass {
-    classIdentifier = ident,
+    classIdentifier = (identName ident),
     classKind = TaskClass,
     classProvides = [],
     classActions = getActions members,
@@ -96,7 +96,7 @@ genArchTypeDef ann tydef@(Class TaskClass ident _ _ _) = do
   }
   ST.modify $ \tp ->
     tp {
-      taskClasses = M.insert ident tskCls (taskClasses tp)
+      taskClasses = M.insert (identName ident) tskCls (taskClasses tp)
     }
 genArchTypeDef ann tydef@(Class HandlerClass ident _ _ _) = do
   let members = getClassMembers tydef
@@ -105,7 +105,7 @@ genArchTypeDef ann tydef@(Class HandlerClass ident _ _ _) = do
       Left err -> throwError err
       Right boxMap -> return boxMap
   let hdlCls = TPClass {
-    classIdentifier = ident,
+    classIdentifier = (identName ident),
     classKind = HandlerClass,
     classProvides = [],
     classActions = getActions members,
@@ -122,7 +122,7 @@ genArchTypeDef ann tydef@(Class HandlerClass ident _ _ _) = do
   }
   ST.modify $ \tp ->
     tp {
-      handlerClasses = M.insert ident hdlCls (handlerClasses tp)
+      handlerClasses = M.insert (identName ident) hdlCls (handlerClasses tp)
     }
 genArchTypeDef ann tydef@(Class ResourceClass ident _ provides _) = do
   let members = getClassMembers tydef
@@ -132,7 +132,7 @@ genArchTypeDef ann tydef@(Class ResourceClass ident _ provides _) = do
       Right boxMap -> return boxMap
   -- | Resources do not have forwarding actions
   let resCls = TPClass {
-    classIdentifier = ident,
+    classIdentifier = (identName ident),
     classKind = ResourceClass,
     classProvides = map identName provides,
     classActions = M.empty,
@@ -149,7 +149,7 @@ genArchTypeDef ann tydef@(Class ResourceClass ident _ provides _) = do
   } 
   ST.modify $ \tp ->
     tp {
-      resourceClasses = M.insert ident resCls (resourceClasses tp)
+      resourceClasses = M.insert (identName ident) resCls (resourceClasses tp)
     }
 genArchTypeDef ann tydef@(Class TestClass ident _ _ _) = do
   let members = getClassMembers tydef
@@ -158,7 +158,7 @@ genArchTypeDef ann tydef@(Class TestClass ident _ _ _) = do
       Left err -> throwError err
       Right boxMap -> return boxMap
   let testCls = TPClass {
-    classIdentifier = ident,
+    classIdentifier = (identName ident),
     classKind = TestClass,
     classProvides = [],
     classActions = M.empty,
@@ -175,7 +175,7 @@ genArchTypeDef ann tydef@(Class TestClass ident _ _ _) = do
   }
   ST.modify $ \tp ->
     tp {
-      testClasses = M.insert ident testCls (testClasses tp)
+      testClasses = M.insert (identName ident) testCls (testClasses tp)
     }
 genArchTypeDef _ _ = return ()
 
@@ -183,7 +183,7 @@ genArchGlobal :: QualifiedName -> Global SemanticAnn -> ArchitectureMonad ()
 genArchGlobal _ (Const identifier ty expr _ ann) = do
   ST.modify $ \tp ->
     tp {
-      globalConstants = M.insert identifier (TPGlobalConstant identifier ty expr ann) (globalConstants tp)
+      globalConstants = M.insert (identName identifier) (TPGlobalConstant (identName identifier) ty expr ann) (globalConstants tp)
     }
 -- | Const expressions have been already substituted by the type checker
 -- | Nothing to do here
@@ -191,28 +191,28 @@ genArchGlobal _ (ConstExpr {}) = return ()
 genArchGlobal modName (Emitter ident (TTestEmitter ety) _ _ ann) =
   ST.modify $ \tp ->
     tp {
-      testEmitters = M.insert ident (TPTestEmitter ident ety modName ann) (testEmitters tp)
+      testEmitters = M.insert (identName ident) (TPTestEmitter (identName ident) ety modName ann) (testEmitters tp)
     }
 genArchGlobal modName (Emitter ident emitterCls mExpr _ ann) = do
   case emitterCls of
     (TGlobal EmitterClass "Interrupt") -> ST.modify $ \tp ->
       tp {
-        emitters = M.insert ident (TPInterruptEmitter ident ann) (emitters tp)
+        emitters = M.insert (identName ident) (TPInterruptEmitter (identName ident) ann) (emitters tp)
       }
     (TGlobal EmitterClass "PeriodicTimer") -> 
       case mExpr of
         Just expr -> ST.modify $ \tp ->
           tp {
-            emitters = M.insert ident (TPPeriodicTimerEmitter ident expr modName ann) (emitters tp)
+            emitters = M.insert (identName ident) (TPPeriodicTimerEmitter (identName ident) expr modName ann) (emitters tp)
           }
         Nothing -> throwError $ annotateError Internal EMissingPeriodicTimerInitializer
     (TGlobal EmitterClass "SystemInit") -> ST.modify $ \tp ->
       tp {
-        emitters = M.insert ident (TPSystemInitEmitter ident ann) (emitters tp)
+        emitters = M.insert (identName ident) (TPSystemInitEmitter (identName ident) ann) (emitters tp)
       }
     (TGlobal EmitterClass "SystemExcept") -> ST.modify $ \tp ->
       tp {
-        emitters = M.insert ident (TPSystemExceptEmitter ident ann) (emitters tp)
+        emitters = M.insert (identName ident) (TPSystemExceptEmitter (identName ident) ann) (emitters tp)
       }
     -- | Any other emitter class is not supported (this should not happen)
     _ -> throwError $ annotateError Internal EUnsupportedEmitterClass
@@ -227,7 +227,7 @@ genArchGlobal modName (Task ident (TGlobal TaskClass tcls) (Just (StructInitiali
             -- | Check if the target channel is already connected to an in port
             case M.lookup target connectedTargets of
               Nothing -> do
-                addChannelTarget target ident pname cann
+                addChannelTarget target (identName ident) pname cann
                 return (M.insert pname (target, cann) inp, sink, outp, accp)
               Just (_, _, prevcann) ->
                 throwError $ annotateError (getLocation cann) (EDuplicatedChannelConnection target (getLocation prevcann))
@@ -240,7 +240,7 @@ genArchGlobal modName (Task ident (TGlobal TaskClass tcls) (Just (StructInitiali
                   Nothing -> do
                     ST.modify $ \tp ->
                       tp {
-                        emitterTargets = M.insert target (ident, pname, cann) connectedEmitters
+                        emitterTargets = M.insert target (identName ident, pname, cann) connectedEmitters
                       }
                     return (inp, M.insert pname (target, cann) sink, outp, accp)
                   Just (_, _, prevcann) ->
@@ -249,17 +249,17 @@ genArchGlobal modName (Task ident (TGlobal TaskClass tcls) (Just (StructInitiali
       FieldPortConnection OutboundPortConnection pname target cann ->
         case M.lookup pname (outputPorts tpClass) of
           Just _ -> do
-            addChannelSource ident pname target cann
+            addChannelSource (identName ident) pname target cann
             return (inp, sink, M.insert pname (target, cann) outp, accp)
           Nothing -> error $ "Internal error: port " ++ pname ++ " is not an out port"
       FieldPortConnection AccessPortConnection pname target cann -> do
-        addResourceSource target ident pname cann
+        addResourceSource target (identName ident) pname cann
         return (inp, sink, outp, M.insert pname (target, cann) accp)
       _ -> return (inp, sink, outp, accp)
     ) (M.empty, M.empty, M.empty, M.empty) assignments
   ST.modify $ \tp ->
     tp {
-      tasks = M.insert ident (TPTask ident tcls inpConns sinkConns outpConns apConns modifiers modName tann) (tasks tp)
+      tasks = M.insert (identName ident) (TPTask (identName ident) tcls inpConns sinkConns outpConns apConns modifiers modName tann) (tasks tp)
     }
 -- | Task declaration without struct initializer or a proper type specifier
 -- This should not happen, since a task must define at least one inbound port
@@ -268,19 +268,19 @@ genArchGlobal modName (Resource ident (TGlobal ResourceClass rcls) initializer m
   case initializer of
     Nothing -> ST.modify $ \tp ->
       tp {
-        resources = M.insert ident (TPResource ident rcls M.empty modifiers (Just modName) rann) (resources tp)
+        resources = M.insert (identName ident) (TPResource (identName ident) rcls M.empty modifiers (Just modName) rann) (resources tp)
       }
     Just (StructInitializer assignments _) -> do
       apConns <- foldM (\accps assignment -> do
         case assignment of
           FieldPortConnection AccessPortConnection pname target cann  -> do
-            addResourceSource target ident pname cann
+            addResourceSource target (identName ident) pname cann
             return $ M.insert pname (target, cann) accps
           _ -> return accps
         ) M.empty assignments
       ST.modify $ \tp ->
         tp {
-          resources = M.insert ident (TPResource ident rcls apConns modifiers (Just modName) rann) (resources tp)
+          resources = M.insert (identName ident) (TPResource (identName ident) rcls apConns modifiers (Just modName) rann) (resources tp)
         }
     -- | Resource initializer is not a struct initializer
     -- This should not happen, since the type checker must not allow initializing a
@@ -289,27 +289,27 @@ genArchGlobal modName (Resource ident (TGlobal ResourceClass rcls) initializer m
 genArchGlobal modName (Resource ident (TAtomic aty) _ _ rann) =
   ST.modify $ \tp ->
     tp {
-      atomics = M.insert ident (TPAtomic ident aty modName rann)  (atomics tp)
+      atomics = M.insert (identName ident) (TPAtomic (identName ident) aty modName rann)  (atomics tp)
     }
 genArchGlobal modName (Resource ident (TAtomicArray aty size) _ _ rann) =
   ST.modify $ \tp ->
     tp {
-      atomicArrays = M.insert ident (TPAtomicArray ident aty size modName rann) (atomicArrays tp)
+      atomicArrays = M.insert (identName ident) (TPAtomicArray (identName ident) aty size modName rann) (atomicArrays tp)
     }
 genArchGlobal modName (Resource ident (TPool aty size) _ _ rann) =
   ST.modify $ \tp ->
     tp {
-      pools = M.insert ident (TPPool ident aty size modName rann) (pools tp)
+      pools = M.insert (identName ident) (TPPool (identName ident) aty size modName rann) (pools tp)
     }
 genArchGlobal modName (Resource ident (TDeque aty size) _ _ rann) =
   ST.modify $ \tp ->
     tp {
-      deques = M.insert ident (TPDeque ident aty size modName rann) (deques tp)
+      deques = M.insert (identName ident) (TPDeque (identName ident) aty size modName rann) (deques tp)
     }
 genArchGlobal modName (Resource ident (TTestPool aty size) _ _ rann) =
   ST.modify $ \tp ->
     tp {
-      testPools = M.insert ident (TPPool ident aty size modName rann) (testPools tp)
+      testPools = M.insert (identName ident) (TPPool (identName ident) aty size modName rann) (testPools tp)
     }
 genArchGlobal _ (Resource {}) = error "Internal error: invalid resource declaration"
 genArchGlobal modName (Handler ident (TGlobal HandlerClass hcls) (Just (StructInitializer assignments _)) modifiers hann) = do
@@ -325,7 +325,7 @@ genArchGlobal modName (Handler ident (TGlobal HandlerClass hcls) (Just (StructIn
               Nothing -> do
                 ST.modify $ \tp ->
                   tp {
-                    emitterTargets = M.insert target (ident, pname, cann) connectedEmitters
+                    emitterTargets = M.insert target (identName ident, pname, cann) connectedEmitters
                   }
                 return (Just (pname, target, cann), outp, accp)
               Just (_, _, prevcann) ->
@@ -334,17 +334,17 @@ genArchGlobal modName (Handler ident (TGlobal HandlerClass hcls) (Just (StructIn
       FieldPortConnection OutboundPortConnection pname target cann ->
         case M.lookup pname (outputPorts tpClass) of
           Just _ -> do
-            addChannelSource ident pname target cann
+            addChannelSource (identName ident) pname target cann
             return (sink, M.insert pname (target, cann) outp, accp)
           Nothing -> error $ "Internal error: port " ++ pname ++ " is not an out port"
       FieldPortConnection AccessPortConnection pname target cann  -> do
-        addResourceSource target ident pname cann
+        addResourceSource target (identName ident) pname cann
         return (sink, outp, M.insert pname (target, cann) accp)
       _ -> return (sink, outp, accp)
     ) (Nothing, M.empty, M.empty) assignments
   ST.modify $ \tp ->
     tp {
-      handlers = M.insert ident (TPHandler ident hcls (fromJust sinkConn) outpConns apConns modifiers modName hann) (handlers tp)
+      handlers = M.insert (identName ident) (TPHandler (identName ident) hcls (fromJust sinkConn) outpConns apConns modifiers modName hann) (handlers tp)
     }
 -- | Handler declaration without struct initializer or a proper type specifier
 -- This should not happen, since a handler must define one sink port
@@ -352,13 +352,13 @@ genArchGlobal _ (Handler {}) = error "Internal error: invalid handler declaratio
 genArchGlobal modName (Channel ident (TMsgQueue mty size) _ _ cann) =
   ST.modify $ \tp ->
     tp {
-      channels = M.insert ident (TPMsgQueue ident mty size modName cann) (channels tp)
+      channels = M.insert (identName ident) (TPMsgQueue (identName ident) mty size modName cann) (channels tp)
     }
 -- | A channel of a unit test is a message queue that a case reads
 genArchGlobal modName (Channel ident (TTestChannel mty size) _ _ cann) =
   ST.modify $ \tp ->
     tp {
-      testChannels = M.insert ident (TPMsgQueue ident mty size modName cann) (testChannels tp)
+      testChannels = M.insert (identName ident) (TPMsgQueue (identName ident) mty size modName cann) (testChannels tp)
     }
 genArchGlobal _ (Channel {}) = error "Internal error: invalid channel declaration"
 genArchGlobal modName (Test ident (TGlobal TestClass tcls) initializer _ tann) = do
@@ -373,17 +373,17 @@ genArchGlobal modName (Test ident (TGlobal TestClass tcls) initializer _ tann) =
       FieldPortConnection OutboundPortConnection pname target cann ->
         case M.lookup pname (outputPorts tpClass) of
           Just _ -> do
-            addChannelSource ident pname target cann
+            addChannelSource (identName ident) pname target cann
             return (M.insert pname (target, cann) outp, accp)
           Nothing -> error $ "Internal error: port " ++ pname ++ " is not an out port"
       FieldPortConnection AccessPortConnection pname target cann -> do
-        addResourceSource target ident pname cann
+        addResourceSource target (identName ident) pname cann
         return (outp, M.insert pname (target, cann) accp)
       _ -> return (outp, accp)
     ) (M.empty, M.empty) assignments
   ST.modify $ \tp ->
     tp {
-      testInstances = M.insert ident (TPTest ident tcls outpConns apConns modName tann) (testInstances tp)
+      testInstances = M.insert (identName ident) (TPTest (identName ident) tcls outpConns apConns modName tann) (testInstances tp)
     }
 genArchGlobal _ (Test {}) = error "Internal error: invalid test declaration"
 
@@ -391,7 +391,7 @@ genArchElement :: QualifiedName -> AnnASTElement SemanticAnn -> ArchitectureMona
 genArchElement _ (Function identifier params mRet block _ ann) = 
   ST.modify $ \tp ->
     tp {
-      functions = M.insert identifier (TPFunction identifier params mRet block ann) (functions tp)
+      functions = M.insert (identName identifier) (TPFunction (identName identifier) params mRet block ann) (functions tp)
     }
 -- | An extern function has no body for the architecture to keep
 genArchElement _ (ExternFunction {}) = return ()

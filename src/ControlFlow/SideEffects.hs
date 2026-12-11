@@ -503,7 +503,7 @@ mutableSelfMethodNames members = S.fromList
 
 checkElement :: AnnASTElement SemanticAnn -> SideEffectsMonad ()
 checkElement (Function ident _ps _ty body _mods _ann) =
-    startCallable >> checkBlock body >> endFunction ident
+    startCallable >> checkBlock body >> endFunction (identName ident)
 checkElement (ExternFunction {})                       = return ()
 checkElement (TypeDefinition tyDef _ann)               = checkTypeDef tyDef
 checkElement (GlobalDeclaration {})                    = return ()
