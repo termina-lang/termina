@@ -223,7 +223,7 @@ genPaths (RebootBlock ann) =
 genPaths (NoReturnCall expr ann) =
     case expr of
         (FunctionCall ident _args _) ->
-            [WCEPNoReturnCall ident (loc2BlockPos . getLocation $ ann) Generated]
+            [WCEPNoReturnCall (identName ident) (loc2BlockPos . getLocation $ ann) Generated]
         _ -> error "Unexpected expression in NoReturnCall block when generating WCE paths"
 genPaths (SystemCall _obj syscallId _args ann) = do
     [WCEPSystemCall syscallId (loc2BlockPos . getLocation $ ann) Generated]

@@ -262,7 +262,7 @@ exprRefs locals (SAST.BinOp _ lhs rhs _) = exprRefs locals lhs ++ exprRefs local
 exprRefs locals (SAST.ReferenceExpression _ obj _) = objRefs locals obj
 exprRefs locals (SAST.Casting e _ _) = exprRefs locals e
 exprRefs locals (SAST.FunctionCall ident args ann) =
-    Ref (getLocation ann) (TopLevel ident) : concatMap (exprRefs locals) args
+    Ref (getLocation ann) (TopLevel (SAST.identName ident)) : concatMap (exprRefs locals) args
 exprRefs locals (SAST.MemberFunctionCall obj ident args ann) =
     memberCall locals obj ident args ann
 exprRefs locals (SAST.DerefMemberFunctionCall obj ident args ann) =

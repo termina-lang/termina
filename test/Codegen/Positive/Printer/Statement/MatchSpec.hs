@@ -39,16 +39,16 @@ param0ToFoo1 = AssignmentStmt foo1 (AccessObject (Unbox param0 (objSemAnn Mutabl
 constToFoo1 = AssignmentStmt foo1 uint32Const0 stmtSemAnn
 
 matchCaseSome0 :: MatchCase SemanticAnn
-matchCaseSome0 = MatchCase "Some" [internalBinderIdent "param0"] (Block [param0ToFoo1] stmtSemAnn) (matchCaseSemAnn [TBoxSubtype TUInt32])
+matchCaseSome0 = MatchCase (internalMemberRefIdent "Option" "Some") [internalBinderIdent "param0"] (Block [param0ToFoo1] stmtSemAnn) (matchCaseSemAnn [TBoxSubtype TUInt32])
 
 param1ToFoo1 :: Statement SemanticAnn
 param1ToFoo1 = AssignmentStmt foo1 array0IndexConstant stmtSemAnn
 
 matchCaseSome1 :: MatchCase SemanticAnn
-matchCaseSome1 = MatchCase "Some" [internalBinderIdent "param1"] (Block [param1ToFoo1] stmtSemAnn) (matchCaseSemAnn [TBoxSubtype (TArray TUInt32 (buildConstExprTUSize 10))])
+matchCaseSome1 = MatchCase (internalMemberRefIdent "Option" "Some") [internalBinderIdent "param1"] (Block [param1ToFoo1] stmtSemAnn) (matchCaseSemAnn [TBoxSubtype (TArray TUInt32 (buildConstExprTUSize 10))])
 
 matchCaseNone :: MatchCase SemanticAnn
-matchCaseNone = MatchCase "None" [] (Block [constToFoo1] stmtSemAnn) (matchCaseSemAnn [])
+matchCaseNone = MatchCase (internalMemberRefIdent "Option" "None") [] (Block [constToFoo1] stmtSemAnn) (matchCaseSemAnn [])
 
 -- | A match statement with two cases. In Termina syntax:
 -- match option_var {
@@ -66,7 +66,7 @@ matchOption1 :: Statement SemanticAnn
 matchOption1 = MatchStmt optionVar [matchCaseNone, matchCaseSome1] Nothing stmtSemAnn
 
 getInteger :: Expression SemanticAnn
-getInteger = FunctionCall "get_integer" [] (funSemAnn [] (TOption (TBoxSubtype TUInt32)))
+getInteger = FunctionCall (internalTopLevelRefIdent "get_integer") [] (funSemAnn [] (TOption (TBoxSubtype TUInt32)))
 
 matchOption2 :: Statement SemanticAnn
 matchOption2 = MatchStmt getInteger [matchCaseSome0, matchCaseNone] Nothing stmtSemAnn

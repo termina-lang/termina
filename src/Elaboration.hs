@@ -201,7 +201,7 @@ elabExpr d e = case e of
       <$> expr left <*> expr right <*> pure ann
   LAST.ReferenceExpression ak obj ann -> ReferenceExpression ak <$> object obj <*> pure ann
   LAST.Casting inner ty ann -> Casting <$> expr inner <*> pure ty <*> pure ann
-  LAST.FunctionCall ident args ann -> FunctionCall ident <$> mapM expr args <*> pure ann
+  LAST.FunctionCall ident args ann -> FunctionCall (identName ident) <$> mapM expr args <*> pure ann
   LAST.MemberFunctionCall obj ident args ann -> MemberFunctionCall <$> object obj <*> pure ident <*> mapM expr args <*> pure ann
   LAST.DerefMemberFunctionCall obj ident args ann -> DerefMemberFunctionCall <$> object obj <*> pure ident <*> mapM expr args <*> pure ann
   LAST.ArrayInitializer inner size ann -> ArrayInitializer <$> expr inner <*> expr size <*> pure ann

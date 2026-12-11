@@ -130,7 +130,7 @@ typeStatement retTy (ForLoopStmt it_id it_ts from_expr to_expr mWhile body_stmt 
 typeStatement _retTy (SingleExpStmt expr anns) = do
   let typeUnitExpression = case expr of
         FunctionCall ident args cann -> do
-          (ps, retty, mode, funcLocation) <- getFunctionTy (getLocation cann) ident
+          (ps, retty, mode, funcLocation) <- getFunctionTy (getLocation cann) (identName ident)
           typed_call <- typeFunctionCall (Just TUnit) ident ps retty funcLocation args cann
           return (typed_call, if mode == NoReturn then buildNoReturnCallStmtAnn else buildStmtAnn)
         _ -> do
@@ -167,9 +167,9 @@ typeStatement retTy (MatchStmt matchE cases mDefaultCase ann) = do
           TypeDefinition (Enum ident flsDef _mods) enumAnn -> do
             let eloc = getLocation enumAnn
                 flsDefIdents = identName . variantIdentifier <$> flsDef
-                casesIdents = matchIdentifier <$> cases
+                casesIdents = identName . matchIdentifier <$> cases
                 variantMap = M.fromList (map (\variant@(EnumVariant vId _ _) -> (identName vId, variant)) flsDef)
-                caseMap = M.fromList (map (\c@(MatchCase i _ _ _) -> (i, c)) cases)
+                caseMap = M.fromList (map (\c@(MatchCase i _ _ _) -> (identName i, c)) cases)
             when total (foldM (checkMissingCase caseMap) [] flsDefIdents >>=
               \case { [] -> return (); cs -> throwError $ annotateError (getLocation ann) (EMatchMissingCases cs); })
             typedCases <- mapM (typeMatchCase (identName ident) eloc caseMap variantMap) casesIdents
@@ -184,13 +184,13 @@ typeStatement retTy (MatchStmt matchE cases mDefaultCase ann) = do
           TypeDefinition (Enum ident flsDef _mods) enumAnn -> do
             let eloc = getLocation enumAnn
                 flsDefIdents = identName . variantIdentifier <$> flsDef
-                casesIdents = matchIdentifier <$> cases
+                casesIdents = identName . matchIdentifier <$> cases
                 -- | The parameters will now be refernces to the the actual objects
                 -- inside the enum
                 variantMap = M.fromList (
                   map (\(EnumVariant vId variantParams vann) ->
                     (identName vId, EnumVariant vId (TReference refKind <$> variantParams) vann)) flsDef)
-                caseMap = M.fromList (map (\c@(MatchCase i _ _ _) -> (i, c)) cases)
+                caseMap = M.fromList (map (\c@(MatchCase i _ _ _) -> (identName i, c)) cases)
             when total (foldM (checkMissingCase caseMap) [] flsDefIdents >>=
               \case { [] -> return (); cs -> throwError $ annotateError (getLocation ann) (EMatchMissingCases cs); })
             typedCases <- localScope (moveExpression typed_matchE >> mapM (typeMatchCase (identName ident) eloc caseMap variantMap) casesIdents)
@@ -202,9 +202,9 @@ typeStatement retTy (MatchStmt matchE cases mDefaultCase ann) = do
         }
     TOption t -> do
       let flsDefIdents = ["None", "Some"]
-          casesIdents = matchIdentifier <$> cases
+          casesIdents = identName . matchIdentifier <$> cases
           variantMap = M.fromList [("None", internalVariant "None" []), ("Some", internalVariant "Some" [t])]
-          caseMap = M.fromList (map (\c@(MatchCase i _ _ _) -> (i, c)) cases)
+          caseMap = M.fromList (map (\c@(MatchCase i _ _ _) -> (identName i, c)) cases)
       when total (foldM (checkMissingCase caseMap) [] flsDefIdents >>=
         \case { [] -> return (); cs -> throwError $ annotateError (getLocation ann) (EMatchMissingCases cs); })
       typedCases <- mapM (typeMatchCase "Option" Internal caseMap variantMap) casesIdents
@@ -213,9 +213,9 @@ typeStatement retTy (MatchStmt matchE cases mDefaultCase ann) = do
       return $ SAST.MatchStmt typed_matchE typedCases mTypedDefCase (buildStmtAnn ann)
     TReference refKind (TOption t) -> do
       let flsDefIdents = ["None", "Some"]
-          casesIdents = matchIdentifier <$> cases
+          casesIdents = identName . matchIdentifier <$> cases
           variantMap = M.fromList [("None", internalVariant "None" []), ("Some", internalVariant "Some" [TReference refKind t])]
-          caseMap = M.fromList (map (\c@(MatchCase i _ _ _) -> (i, c)) cases)
+          caseMap = M.fromList (map (\c@(MatchCase i _ _ _) -> (identName i, c)) cases)
       when total (foldM (checkMissingCase caseMap) [] flsDefIdents >>=
         \case { [] -> return (); cs -> throwError $ annotateError (getLocation ann) (EMatchMissingCases cs); })
       typedCases <- localScope (moveExpression typed_matchE >> mapM (typeMatchCase "Option" Internal caseMap variantMap) casesIdents)
@@ -224,9 +224,9 @@ typeStatement retTy (MatchStmt matchE cases mDefaultCase ann) = do
       return $ SAST.MatchStmt typed_matchE typedCases mTypedDefCase (buildStmtAnn ann)
     TStatus t -> do
       let flsDefIdents = ["Success", "Failure"]
-          casesIdents = matchIdentifier <$> cases
+          casesIdents = identName . matchIdentifier <$> cases
           variantMap = M.fromList [("Success", internalVariant "Success" []), ("Failure", internalVariant "Failure" [t])]
-          caseMap = M.fromList (map (\c@(MatchCase i _ _ _) -> (i, c)) cases)
+          caseMap = M.fromList (map (\c@(MatchCase i _ _ _) -> (identName i, c)) cases)
       when total (foldM (checkMissingCase caseMap) [] flsDefIdents >>=
         \case { [] -> return (); cs -> throwError $ annotateError (getLocation ann) (EMatchMissingCases cs); })
       typedCases <- mapM (typeMatchCase "Status" Internal caseMap variantMap) casesIdents
@@ -235,9 +235,9 @@ typeStatement retTy (MatchStmt matchE cases mDefaultCase ann) = do
       return $ SAST.MatchStmt typed_matchE typedCases mTypedDefCase (buildStmtAnn ann)
     TReference refKind (TStatus t) -> do
       let flsDefIdents = ["Success", "Failure"]
-          casesIdents = matchIdentifier <$> cases
+          casesIdents = identName . matchIdentifier <$> cases
           variantMap = M.fromList [("Success", internalVariant "Success" []), ("Failure", internalVariant "Failure" [TReference refKind t])]
-          caseMap = M.fromList (map (\c@(MatchCase i _ _ _) -> (i, c)) cases)
+          caseMap = M.fromList (map (\c@(MatchCase i _ _ _) -> (identName i, c)) cases)
       when total (foldM (checkMissingCase caseMap) [] flsDefIdents >>=
         \case { [] -> return (); cs -> throwError $ annotateError (getLocation ann) (EMatchMissingCases cs); })
       typedCases <- localScope (moveExpression typed_matchE >> mapM (typeMatchCase "Status" Internal caseMap variantMap) casesIdents)
@@ -246,9 +246,9 @@ typeStatement retTy (MatchStmt matchE cases mDefaultCase ann) = do
       return $ SAST.MatchStmt typed_matchE typedCases mTypedDefCase (buildStmtAnn ann)
     TResult okTy errorTy -> do
       let flsDefIdents = ["Ok", "Error"]
-          casesIdents = matchIdentifier <$> cases
+          casesIdents = identName . matchIdentifier <$> cases
           variantMap = M.fromList [("Ok", internalVariant "Ok" [okTy]), ("Error", internalVariant "Error" [errorTy])]
-          caseMap = M.fromList (map (\c@(MatchCase i _ _ _) -> (i, c)) cases)
+          caseMap = M.fromList (map (\c@(MatchCase i _ _ _) -> (identName i, c)) cases)
       when total (foldM (checkMissingCase caseMap) [] flsDefIdents >>=
         \case { [] -> return (); cs -> throwError $ annotateError (getLocation ann) (EMatchMissingCases cs); })
       typedCases <- mapM (typeMatchCase "Result" Internal caseMap variantMap) casesIdents
@@ -257,9 +257,9 @@ typeStatement retTy (MatchStmt matchE cases mDefaultCase ann) = do
       return $ SAST.MatchStmt typed_matchE typedCases mTypedDefCase (buildStmtAnn ann)
     TReference refKind (TResult okTy errorTy) -> do
       let flsDefIdents = ["Ok", "Error"]
-          casesIdents = matchIdentifier <$> cases
+          casesIdents = identName . matchIdentifier <$> cases
           variantMap = M.fromList [("Ok", internalVariant "Ok" [TReference refKind okTy]), ("Error", internalVariant "Error" [TReference refKind errorTy])]
-          caseMap = M.fromList (map (\c@(MatchCase i _ _ _) -> (i, c)) cases)
+          caseMap = M.fromList (map (\c@(MatchCase i _ _ _) -> (identName i, c)) cases)
       when total (foldM (checkMissingCase caseMap) [] flsDefIdents >>=
         \case { [] -> return (); cs -> throwError $ annotateError (getLocation ann) (EMatchMissingCases cs); })
       typedCases <- localScope (moveExpression typed_matchE >> mapM (typeMatchCase "Result" Internal caseMap variantMap) casesIdents)
@@ -285,7 +285,7 @@ typeStatement retTy (MatchStmt matchE cases mDefaultCase ann) = do
         M.Map Identifier Location
         -> MatchCase ParserAnn
         -> SemanticMonad (M.Map Identifier Location)
-      checkCaseDuplicates' acc (MatchCase i _ _ loc) =
+      checkCaseDuplicates' acc (MatchCase (Ident i _) _ _ loc) =
         case M.lookup i acc of
           Nothing -> return $ M.insert i (getLocation loc) acc
           Just prevLoc -> throwError $ annotateError (getLocation loc) (EMatchCaseDuplicate i prevLoc)
@@ -316,7 +316,7 @@ typeStatement retTy (MatchStmt matchE cases mDefaultCase ann) = do
                   asLen = length bVars
                   typedBVars = map binderIdent bVars in
               if psLen == asLen then
-              flip (SAST.MatchCase cIdent typedBVars)
+              flip (SAST.MatchCase (memberRefIdent enumId cIdent) typedBVars)
                   (buildStmtMatchCaseAnn (matchAnnotation c) tVars)
                   <$> localScope (
                         mapM_ (\(Ident ident bloc, tVar) -> insertLocalImmutObj (getLocation bloc) ident tVar)
@@ -324,8 +324,8 @@ typeStatement retTy (MatchStmt matchE cases mDefaultCase ann) = do
                         typeBlock retTy bd
                       )
               else if psLen < asLen
-              then throwError $ annotateError (getLocation mcann) (EEnumVariantExtraParams (enumId, loc) (cIdent, tVars) (fromIntegral asLen))
-              else throwError $ annotateError (getLocation mcann) (EEnumVariantMissingParams (enumId, loc) (cIdent, tVars) (fromIntegral asLen))
+              then throwError $ annotateError (getLocation mcann) (EEnumVariantExtraParams (enumId, loc) ((identName cIdent), tVars) (fromIntegral asLen))
+              else throwError $ annotateError (getLocation mcann) (EEnumVariantMissingParams (enumId, loc) ((identName cIdent), tVars) (fromIntegral asLen))
 
 typeStatement rTy (ReturnStmt retExpression anns) =
   case (rTy, retExpression) of

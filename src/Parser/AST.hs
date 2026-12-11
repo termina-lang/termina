@@ -65,7 +65,7 @@ data Expression
   | ReferenceExpression AccessKind (Object a) a
   | Casting (Expression a) (TypeSpecifier a) a
   -- Invocation expressions
-  | FunctionCall Identifier [Expression a] a
+  | FunctionCall (Ident a) [Expression a] a
   | MemberFunctionCall (Object a) Identifier [Expression a] a
   -- ^ Class method access | eI.name(x_{1}, ... , x_{n})|
   | DerefMemberFunctionCall (Object a) Identifier [Expression a] a
@@ -105,7 +105,7 @@ instance ShowText (Expression a) where
     showText (ReferenceExpression ak obj _) = "&" <> showText ak <> " " <> showText obj
     showText (Casting e ty _) = "(" <> showText ty <> ") " <> showText e
     showText (FunctionCall ident args _) = 
-        T.pack ident <> "(" <> T.intercalate ", " (map showText args) <> ")"
+        T.pack (identName ident) <> "(" <> T.intercalate ", " (map showText args) <> ")"
     showText (MemberFunctionCall obj ident args _) =
         showText obj <> "." <> T.pack ident <> "(" <> T.intercalate ", " (map showText args) <> ")"
     showText (DerefMemberFunctionCall obj ident args _) = 
@@ -181,7 +181,7 @@ instance Annotated Expression where
 
 data MatchCase a = MatchCase
   {
-    matchIdentifier :: Identifier
+    matchIdentifier :: Ident a
   , matchBVars      :: [Ident a] -- ^ variables the variant binds
   , matchBody       :: Block a
   , matchAnnotation :: a

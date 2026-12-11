@@ -80,15 +80,15 @@ addIOMapProcedureOut procId argNum sann inBox = do
 
 inOutDestroyOptionMatchCases :: InOptionBox SemanticAnn -> [MatchCase SemanticAnn] -> BoxInOutMonad ()
 inOutDestroyOptionMatchCases optionBoxSource [fstCase, sndCase] = do 
-    let (someCase, MatchCase _ _ noneBody _) = if matchIdentifier fstCase == "Some" then (fstCase, sndCase) else (sndCase, fstCase)
+    let (someCase, MatchCase _ _ noneBody _) = if identName (matchIdentifier fstCase) == "Some" then (fstCase, sndCase) else (sndCase, fstCase)
     case someCase of
-        MatchCase "Some" [Ident arg _] body _ -> do
+        MatchCase (Ident "Some" _) [Ident arg _] body _ -> do
             localInputScope (addBox arg (getInBox optionBoxSource) >> mapM_ inOutBasicBlock (blockBody body))
         _ -> throwError $ annotateError Internal EInvalidMatchCase
     localInputScope (mapM_ inOutBasicBlock (blockBody noneBody))
-inOutDestroyOptionMatchCases optionBoxSource [MatchCase "Some" [Ident arg _] body _] =
+inOutDestroyOptionMatchCases optionBoxSource [MatchCase (Ident "Some" _) [Ident arg _] body _] =
     localInputScope (addBox arg (getInBox optionBoxSource) >> mapM_ inOutBasicBlock (blockBody body))
-inOutDestroyOptionMatchCases _ [MatchCase "None" _ noneBody _] = 
+inOutDestroyOptionMatchCases _ [MatchCase (Ident "None" _) _ noneBody _] = 
     localInputScope (mapM_ inOutBasicBlock (blockBody noneBody))
 inOutDestroyOptionMatchCases _ _ = throwError $ annotateError Internal EInvalidMatchCase
 

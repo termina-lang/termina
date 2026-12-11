@@ -780,12 +780,12 @@ genBasicBlock match@(MatchBlock expr matchCases mDefaultCase ann) = do
                 -- there is no default case
                 [m@(MatchCase identifier _ _ ann')] -> do
                     let loc' = getLocation ann'
-                    paramsStructName <- genParamsStructName identifier
+                    paramsStructName <- genParamsStructName (identName identifier)
                     cTy <- genType noqual (TStruct paramsStructName)
                     case mDefaultCase of
                         Just d@(DefaultCase {}) -> do
                             let cEnumVariantsFieldExpr = cObj @. variant @: uint32_t
-                                cCasePrefixIdentExpr = casePrefix identifier @: uint32_t
+                                cCasePrefixIdentExpr = casePrefix (identName identifier) @: uint32_t
                             (cTest, test) <- matchTest loc' (cEnumVariantsFieldExpr @== cCasePrefixIdentExpr)
                             theCase <- caseBlock m . flip CSCompound (buildCompoundAnn ann' False True) <$> genMatchCase cObj cTy m
                             cDefaultCase <- genDefaultCase test d
@@ -794,12 +794,12 @@ genBasicBlock match@(MatchBlock expr matchCases mDefaultCase ann) = do
                 -- | The first one must add a preceding blank line
                 m@(MatchCase identifier _ _ ann') : xs -> do
                     let loc' = getLocation ann'
-                    paramsStructName <- genParamsStructName identifier
+                    paramsStructName <- genParamsStructName (identName identifier)
                     cTy <- genType noqual (TStruct paramsStructName)
                     -- | TODO: The size of the enum field has been hardcoded, it should be
                     -- platform dependent
                     let cEnumVariantsFieldExpr = cObj @. variant @: uint32_t |>> getLocation ann
-                        cCasePrefixIdentExpr = casePrefix identifier @: uint32_t |>> getLocation ann
+                        cCasePrefixIdentExpr = casePrefix (identName identifier) @: uint32_t |>> getLocation ann
                     (cTest, test) <- matchTest loc' (cEnumVariantsFieldExpr @== cCasePrefixIdentExpr)
                     cBlk <- caseBlock m . flip CSCompound (buildCompoundAnn ann' False True) <$> genMatchCase cObj cTy m
                     rest <- genMatchCases cObj casePrefix genParamsStructName test xs
@@ -812,12 +812,12 @@ genBasicBlock match@(MatchBlock expr matchCases mDefaultCase ann) = do
                 -- there is no default case
                 [m@(MatchCase identifier _ _ ann')] -> do
                     let loc' = getLocation ann'
-                    paramsStructName <- genParamsStructName identifier
+                    paramsStructName <- genParamsStructName (identName identifier)
                     cTy <- genType noqual (TStruct paramsStructName)
                     case mDefaultCase of
                         Just d@(DefaultCase {}) -> do
                             let cEnumVariantsFieldExpr = cObj @. variant @: uint32_t
-                                cCasePrefixIdentExpr = casePrefix identifier @: uint32_t
+                                cCasePrefixIdentExpr = casePrefix (identName identifier) @: uint32_t
                             (cTest, test) <- matchTest loc' (cEnumVariantsFieldExpr @== cCasePrefixIdentExpr)
                             theCase <- caseBlock m . flip CSCompound (buildCompoundAnn ann' False True) <$> genMatchCase cObj cTy m
                             cDefaultCase <- genDefaultCase test d
@@ -826,12 +826,12 @@ genBasicBlock match@(MatchBlock expr matchCases mDefaultCase ann) = do
                 -- | The first one must add a preceding blank line
                 m@(MatchCase identifier _ _ ann') : xs -> do
                     let loc' = getLocation ann'
-                    paramsStructName <- genParamsStructName identifier
+                    paramsStructName <- genParamsStructName (identName identifier)
                     cTy <- genType noqual (TStruct paramsStructName)
                     -- | TODO: The size of the enum field has been hardcoded, it should be
                     -- platform dependent
                     let cEnumVariantsFieldExpr = cObj @. variant @: uint32_t
-                        cCasePrefixIdentExpr = casePrefix identifier @: uint32_t
+                        cCasePrefixIdentExpr = casePrefix (identName identifier) @: uint32_t
                     (cTest, test) <- matchTest loc' (cEnumVariantsFieldExpr @== cCasePrefixIdentExpr)
                     cBlk <- caseBlock m . flip CSCompound (buildCompoundAnn ann' False True) <$> genMatchCase cObj cTy m
                     rest <- genMatchCases cObj casePrefix genParamsStructName test xs
@@ -845,12 +845,12 @@ genBasicBlock match@(MatchBlock expr matchCases mDefaultCase ann) = do
             case matchCases of
                 [m@(MatchCase identifier _ _ ann')] -> do
                     let loc' = getLocation ann'
-                    paramsStructName <- genParamsStructName identifier
+                    paramsStructName <- genParamsStructName (identName identifier)
                     cTy <- genType noqual (TStruct paramsStructName)
                     case mDefaultCase of
                         Just d@(DefaultCase {}) -> do
                             let cEnumVariantsFieldExpr = cObj' @. variant @: uint32_t
-                                cCasePrefixIdentExpr = casePrefix identifier @: uint32_t
+                                cCasePrefixIdentExpr = casePrefix (identName identifier) @: uint32_t
                             (cTest, test) <- matchTest loc' (cEnumVariantsFieldExpr @== cCasePrefixIdentExpr)
                             cBlk <- caseBlock m . trail_cr . block <$> genMatchCase cObj' cTy m
                             cDefaultCase <- genDefaultCase test d
@@ -861,10 +861,10 @@ genBasicBlock match@(MatchBlock expr matchCases mDefaultCase ann) = do
                             cBlk <- commentFirst ann' <$> genMatchCase cObj' cTy m
                             return [no_cr $ (trail_cr . block) (pre_cr decl : cBlk)]
                 m@(MatchCase identifier _ _ ann') : xs -> do
-                    paramsStructName <- genParamsStructName identifier
+                    paramsStructName <- genParamsStructName (identName identifier)
                     cTy <- genType noqual (TStruct paramsStructName)
                     let cEnumVariantsFieldExpr = cObj' @. variant @: uint32_t
-                        cCasePrefixIdentExpr = casePrefix identifier @: uint32_t
+                        cCasePrefixIdentExpr = casePrefix (identName identifier) @: uint32_t
                     (cTest, test) <- matchTest (getLocation ann') (cEnumVariantsFieldExpr @== cCasePrefixIdentExpr)
                     cBlk <- caseBlock m . trail_cr . block <$> genMatchCase cObj' cTy m
                     rest <- genMatchCases cObj' casePrefix genParamsStructName test xs
@@ -890,12 +890,12 @@ genBasicBlock match@(MatchBlock expr matchCases mDefaultCase ann) = do
         genMatchCases _ _ _ _ [] = throwError $ InternalError "Match statement without cases"
         -- | The last one does not need to check the variant
         genMatchCases cObj casePrefix genParamsStructName previous [m@(MatchCase identifier _ _ ann')] = do
-            paramsStructName <- genParamsStructName identifier
+            paramsStructName <- genParamsStructName (identName identifier)
             cTy <- genType noqual (TStruct paramsStructName)
             case mDefaultCase of
                 Just d -> do
                     let cEnumVariantsFieldExpr = cObj @. variant @: uint32_t |>> getLocation ann
-                        cCasePrefixIdentExpr = casePrefix identifier @: uint32_t |>> getLocation ann
+                        cCasePrefixIdentExpr = casePrefix (identName identifier) @: uint32_t |>> getLocation ann
                     (cExpr', test) <- matchTest (getLocation ann') (cEnumVariantsFieldExpr @== cCasePrefixIdentExpr |>> getLocation ann')
                     cBlk <- caseBlock m . trail_cr . block <$> genMatchCase cObj cTy m
                     cDefaultCase <- genDefaultCase test d
@@ -906,9 +906,9 @@ genBasicBlock match@(MatchBlock expr matchCases mDefaultCase ann) = do
                     return $ cBlk |>> getLocation ann'
         genMatchCases cObj casePrefix genParamsStructName _ (m@(MatchCase identifier _ _ ann') : xs) = do
             let cEnumVariantsFieldExpr = cObj @. variant @: uint32_t |>> getLocation ann'
-                cCasePrefixIdentExpr = casePrefix identifier @: uint32_t |>> getLocation ann'
+                cCasePrefixIdentExpr = casePrefix (identName identifier) @: uint32_t |>> getLocation ann'
             (cExpr', test) <- matchTest (getLocation ann') (cEnumVariantsFieldExpr @== cCasePrefixIdentExpr |>> getLocation ann')
-            paramsStructName <- genParamsStructName identifier
+            paramsStructName <- genParamsStructName (identName identifier)
             cTs <- genType noqual (TStruct paramsStructName)
             cBlk <- caseBlock m . trail_cr . block <$> genMatchCase cObj cTs m
             rest <- genMatchCases cObj casePrefix genParamsStructName test xs
@@ -966,7 +966,7 @@ genBasicBlock match@(MatchBlock expr matchCases mDefaultCase ann) = do
             -- The parameters are numbered before the ignored ones are dropped,
             -- so that each one reads the field of its own position.
             let paramDecl param index cParamType =
-                    let cField = (cObj @. this_variant @: cParamsStructType) @. variantParamField index in
+                    let cField = (cObj @. (identName this_variant) @: cParamsStructType) @. variantParamField index in
                     case cParamType of
                         CTPointer {} -> var param cParamType @:= addrOf (cField @: cParamType)
                         _ -> var param cParamType @:= cField @: cParamType

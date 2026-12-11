@@ -195,7 +195,7 @@ expressionCalls cls expr = here ++ concatMap (expressionCalls cls) (childExpress
 
     here =
       case expr of
-        FunctionCall name _ _ -> [UnitTarget Nothing name]
+        FunctionCall name _ _ -> [UnitTarget Nothing (identName name)]
         MemberFunctionCall obj name _ _ -> selfCall obj name
         DerefMemberFunctionCall obj name _ _ -> selfCall obj name
         _ -> []

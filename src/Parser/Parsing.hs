@@ -665,7 +665,7 @@ functionCallParser :: TerminaParser (Expression ParserAnn)
 functionCallParser = do
   current <- getState
   startPos <- getPosition
-  ident <- identifierParser
+  ident <- identParser
   params <- parens (sepBy (try expressionParser) comma)
   FunctionCall ident params . located current startPos <$> getPosition
 
@@ -1151,7 +1151,7 @@ matchCaseParser = do
   current <- getState
   startPos <- getPosition
   reserved "case"
-  caseId <- identifierParser
+  caseId <- identParser
   args <- try (parens (sepBy objectIdentParser comma)) <|> return []
   reservedOp "=>"
   caseBlk <- blockParser

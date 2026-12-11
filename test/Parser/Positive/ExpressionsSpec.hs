@@ -86,13 +86,13 @@ spec = describe "Parser: expressions" $ do
 
   describe "calls" $ do
     it "parses a function call" $
-      expr "f(x)" `shouldSatisfy` \case Right (FunctionCall "f" _ _) -> True; _ -> False
+      expr "f(x)" `shouldSatisfy` \case Right (FunctionCall (Ident "f" _) _ _) -> True; _ -> False
     it "parses a function call with several arguments" $
-      expr "f(x, y, z)" `shouldSatisfy` \case Right (FunctionCall "f" [_,_,_] _) -> True; _ -> False
+      expr "f(x, y, z)" `shouldSatisfy` \case Right (FunctionCall (Ident "f" _) [_,_,_] _) -> True; _ -> False
     it "parses a function call with no arguments" $
-      expr "f()" `shouldSatisfy` \case Right (FunctionCall "f" [] _) -> True; _ -> False
+      expr "f()" `shouldSatisfy` \case Right (FunctionCall (Ident "f" _) [] _) -> True; _ -> False
     it "parses a nested function call" $
-      expr "f(g(x))" `shouldSatisfy` \case Right (FunctionCall "f" [_] _) -> True; _ -> False
+      expr "f(g(x))" `shouldSatisfy` \case Right (FunctionCall (Ident "f" _) [_] _) -> True; _ -> False
     it "parses a method call through '.'" $
       expr "o.m(x)" `shouldSatisfy` \case Right (MemberFunctionCall _ "m" _ _) -> True; _ -> False
     it "parses a method call through '->'" $
@@ -106,7 +106,7 @@ spec = describe "Parser: expressions" $ do
   describe "'is' on a value that is not an object" $ do
     it "parses an enum variant test on a call" $
       expr "f(x) is Colour::Red" `shouldSatisfy` \case
-        Right (IsEnumVariantExpression (FunctionCall "f" _ _) (Ident "Colour" _) (Ident "Red" _) _) -> True; _ -> False
+        Right (IsEnumVariantExpression (FunctionCall (Ident "f" _) _ _) (Ident "Colour" _) (Ident "Red" _) _) -> True; _ -> False
     it "parses a monadic variant test on a method call" $
       expr "self->m(x) is None" `shouldSatisfy` \case
         Right (IsMonadicVariantExpression (DerefMemberFunctionCall _ "m" _ _) NoneLabel _) -> True; _ -> False
@@ -115,7 +115,7 @@ spec = describe "Parser: expressions" $ do
         Right (IsMonadicVariantExpression (MemberFunctionCall _ "m" _ _) SomeLabel _) -> True; _ -> False
     it "parses a variant test on an expression in parentheses" $
       expr "(f(x)) is Success" `shouldSatisfy` \case
-        Right (IsMonadicVariantExpression (FunctionCall "f" _ _) SuccessLabel _) -> True; _ -> False
+        Right (IsMonadicVariantExpression (FunctionCall (Ident "f" _) _ _) SuccessLabel _) -> True; _ -> False
     it "keeps an object as the object it is" $
       expr "x is None" `shouldSatisfy` \case
         Right (IsMonadicVariantExpression (AccessObject _) NoneLabel _) -> True; _ -> False

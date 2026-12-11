@@ -702,7 +702,7 @@ enterCase discriminant (MatchCase variant bvars _ ann) = do
   locals <- getPath
   modifyGlobal (\g ->
     g { predicates =
-          M.insert (getLocation ann) (CasePredicate discriminant variant, locals)
+          M.insert (getLocation ann) (CasePredicate discriminant (identName variant), locals)
             (predicates g) })
   -- | The variables a case binds are declared by the case, with a value that
   -- comes from the variant it matched.
@@ -711,7 +711,7 @@ enterCase discriminant (MatchCase variant bvars _ ann) = do
     AccessObject obj | Just cell <- cellOf obj -> do
       range <- rangeOfVariable obj
       setValues cell range (Matched (getLocation ann))
-        (Just (Discrete (S.singleton (Variant variant))))
+        (Just (Discrete (S.singleton (Variant (identName variant)))))
     _ -> return ()
 
 -- | What a condition says about the variables in it inside the branch it
@@ -1451,7 +1451,7 @@ returnedBy ::
   -> Maybe Returned
 returnedBy global _locals expr =
   case expr of
-    FunctionCall ident _args _ -> M.lookup ident (returnedValues global)
+    FunctionCall ident _args _ -> M.lookup (identName ident) (returnedValues global)
     MemberFunctionCall obj member _args _ -> memberSummary obj member
     DerefMemberFunctionCall obj member _args _ -> memberSummary obj member
     _ -> Nothing

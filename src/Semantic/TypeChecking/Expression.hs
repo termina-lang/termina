@@ -1228,14 +1228,15 @@ typeAssignmentExpression expectedType typeObj expr = do
 -- up and decided that the call may appear where it is.
 typeFunctionCall ::
   Maybe (SAST.TerminaType SemanticAnn)
-  -> Identifier
+  -> Ident ParserAnn
   -> [SAST.Parameter SemanticAnn] -- ^ parameters of the function
   -> SAST.TerminaType SemanticAnn -- ^ return type of the function
   -> Location -- ^ where the function is declared
   -> [Expression ParserAnn] -- ^ arguments of the call
   -> ParserAnn
   -> SemanticMonad (SAST.Expression SemanticAnn)
-typeFunctionCall expectedType ident ps retty funcLocation args ann = do
+typeFunctionCall expectedType callee ps retty funcLocation args ann = do
+  let ident = identName callee
   let expAnn = buildExpAnnApp ann ps retty
       (psLen , asLen) = (length ps, length args)
   -- Check that the number of parameters are OK
@@ -1244,7 +1245,7 @@ typeFunctionCall expectedType ident ps retty funcLocation args ann = do
   typed_args <- localScope $ zipWithM (\(p, idx) e -> catchMismatch (getLocation ann) (EFunctionCallArgTypeMismatch (ident, p, funcLocation) idx)
       (typeArgument (paramType p) e)) (zip ps [0 :: Integer ..]) args
   checkExpectedTy (getLocation ann) expectedType retty
-  return $ SAST.FunctionCall ident typed_args expAnn
+  return $ SAST.FunctionCall (topLevelRefIdent callee) typed_args expAnn
 
 -- | Function |typeExpression| takes an expression from the parser, traverse it
 -- annotating each node with its type.
@@ -1636,11 +1637,11 @@ typeExpression expectedType typeObj (ReferenceExpression refKind rhs_e pann) =
 ---------------------------------------
 -- | Function Expression.  A tradicional function call
 typeExpression expectedType _ (FunctionCall ident args ann) = do
-  (ps, retty, mode, funcLocation) <- getFunctionTy (getLocation ann) ident
+  (ps, retty, mode, funcLocation) <- getFunctionTy (getLocation ann) (identName ident)
   -- | A call that never comes back has no value, and the statement that
   -- makes it is the only place it may appear (see typeNoReturnCall)
   when (mode == NoReturn) $
-    throwError $ annotateError (getLocation ann) (ENoReturnCallInExpression (ident, funcLocation))
+    throwError $ annotateError (getLocation ann) (ENoReturnCallInExpression ((identName ident), funcLocation))
   typeFunctionCall expectedType ident ps retty funcLocation args ann
 
 ----------------------------------------

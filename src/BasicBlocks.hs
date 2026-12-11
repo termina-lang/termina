@@ -26,7 +26,7 @@ data DequeExchangeKind = DequeTryPut | DequeReplace
 
 data MatchCase' ty expr obj a = MatchCase
   {
-    matchIdentifier :: Identifier
+    matchIdentifier :: Ident a
   , matchBVars      :: [Ident a] -- ^ variables the variant binds
   , matchBody       :: Block' ty expr obj a
   , matchAnnotation :: a
