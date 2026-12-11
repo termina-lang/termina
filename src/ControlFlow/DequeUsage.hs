@@ -168,7 +168,7 @@ transfer :: M.Map Identifier Summary -> Transfer Path DequeGlobal ()
 transfer summaries = Transfer
   {
     onStatement = \case
-      Declaration _ _ _ mExpr _ -> mapM_ calls mExpr
+      DeclarationStmt _ _ _ mExpr _ -> mapM_ calls mExpr
       AssignmentStmt obj e _ -> mapM_ calls (indexExpressions obj) >> calls e
       SingleExpStmt e _ -> calls e
       DiscardStmt e _ -> calls e

@@ -510,13 +510,13 @@ foldExpression (StructInitializer fvas ann) = do
 foldExpression expr = rewriteExpression folding expr
 
 foldStatement :: Statement SemanticAnn -> ConstFoldMonad (Statement SemanticAnn)
-foldStatement (Declaration ident ak ty initExpr ann) = do
+foldStatement (DeclarationStmt ident ak ty initExpr ann) = do
   let stmtLoc = getLocation ann
   ann' <- foldAnnotation ann
   ty' <- foldType (getLocation ann) ty
   initExpr' <- mapM foldExpression initExpr
   mapM_ (checkType stmtLoc ty') initExpr'
-  return $ Declaration ident ak ty' initExpr' ann'
+  return $ DeclarationStmt ident ak ty' initExpr' ann'
 foldStatement (AssignmentStmt obj expr ann) = do
   let stmtLoc = getLocation ann
   ann' <- foldAnnotation ann

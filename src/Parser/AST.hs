@@ -230,7 +230,7 @@ instance Annotated CondElseIf where
 
 data Statement a =
   -- | Declaration statement
-  Declaration
+  DeclarationStmt
     Identifier -- ^ name of the variable
     AccessKind -- ^ kind of declaration (mutable "var" or immutable "let")
     (TypeSpecifier a) -- ^ type of the variable
@@ -276,7 +276,7 @@ data Statement a =
   deriving (Show, Functor, Foldable)
 
 instance Annotated Statement where
-  getAnnotation (Declaration _ _ _ _ a) = a
+  getAnnotation (DeclarationStmt _ _ _ _ a) = a
   getAnnotation (AssignmentStmt _ _ a) = a
   getAnnotation (IfElseStmt _ _ _ a) = a
   getAnnotation (ForLoopStmt _ _ _ _ _ _ a) = a
@@ -287,7 +287,7 @@ instance Annotated Statement where
   getAnnotation (ContinueStmt _ a) = a
   getAnnotation (RebootStmt a) = a
 
-  updateAnnotation (Declaration n ak ts e _) = Declaration n ak ts e
+  updateAnnotation (DeclarationStmt n ak ts e _) = DeclarationStmt n ak ts e
   updateAnnotation (AssignmentStmt o e _) = AssignmentStmt o e
   updateAnnotation (IfElseStmt i eis e _) = IfElseStmt i eis e
   updateAnnotation (ForLoopStmt n ts f t c b _) = ForLoopStmt n ts f t c b

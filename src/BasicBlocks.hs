@@ -59,7 +59,7 @@ data CondElseIf' ty expr obj a = CondElseIf
 
 data Statement' ty expr obj a =
   -- | Declaration statement
-  Declaration
+  DeclarationStmt
     Identifier -- ^ name of the variable
     AccessKind -- ^ kind of declaration (mutable "var" or immutable "let")
     (ty a) -- ^ type of the variable
@@ -228,13 +228,13 @@ deriving instance (Show (ty a), Show (expr a), Show (obj a), Show a) => Show (Ba
 deriving instance (Show (ty a), Show (expr a), Show (obj a), Show a) => Show (Block' ty expr obj a)
 
 instance Annotated (Statement' ty expr obj) where
-  getAnnotation (Declaration _ _ _ _ ann) = ann
+  getAnnotation (DeclarationStmt _ _ _ _ ann) = ann
   getAnnotation (AssignmentStmt _ _ ann) = ann
   getAnnotation (SingleExpStmt _ ann) = ann
   getAnnotation (DiscardStmt _ ann) = ann
 
-  updateAnnotation (Declaration idk ak t expr _) =
-    Declaration idk ak t expr
+  updateAnnotation (DeclarationStmt idk ak t expr _) =
+    DeclarationStmt idk ak t expr
   updateAnnotation (AssignmentStmt obj expr _) =
     AssignmentStmt obj expr
   updateAnnotation (SingleExpStmt expr _) =

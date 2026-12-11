@@ -938,7 +938,7 @@ bindCell cell range origin expr = do
       setValues (cell `under` fields) Nothing origin (Just values)
 
 checkStatement :: Statement SemanticAnn -> ValueAnalysisMonad ()
-checkStatement (Declaration ident _ ty mInitExpr ann) = do
+checkStatement (DeclarationStmt ident _ ty mInitExpr ann) = do
   mapM_ recordExpression mInitExpr
   mapM_ noteEscapes mInitExpr
   range <- rangeOfType ty

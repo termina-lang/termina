@@ -1071,7 +1071,7 @@ mutableObjDeclarationParser = do
   initializer <- optionMaybe (reservedOp "=" *> expressionParser)
   endPos <- getPosition
   _ <- semi
-  return $ Declaration name Mutable ty initializer (located current startPos endPos)
+  return $ DeclarationStmt name Mutable ty initializer (located current startPos endPos)
 
 immutableObjDeclarationParser :: TerminaParser (Statement ParserAnn)
 immutableObjDeclarationParser = do
@@ -1085,7 +1085,7 @@ immutableObjDeclarationParser = do
   initializer <-  expressionParser
   endPos <- getPosition
   _ <- semi
-  return $ Declaration name Immutable ty (Just initializer) (located current startPos endPos)
+  return $ DeclarationStmt name Immutable ty (Just initializer) (located current startPos endPos)
 
 singleExprStmtParser :: TerminaParser (Statement ParserAnn)
 singleExprStmtParser = do

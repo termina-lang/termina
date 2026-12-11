@@ -33,7 +33,7 @@ typeBlock rTy (Block stmts loc) = do
 -- Rules here are just environment control.
 typeStatement :: Maybe (SAST.TerminaType SemanticAnn) -> Statement ParserAnn -> SemanticMonad (SAST.Statement SemanticAnn)
 -- Declaration semantic analysis
-typeStatement _retTy (Declaration lhs_id lhs_ak lhs_ts expr anns) = do
+typeStatement _retTy (DeclarationStmt lhs_id lhs_ak lhs_ts expr anns) = do
   lhs_type <- typeTypeSpecifier (getLocation anns) typeRHSObject lhs_ts
   -- Check type is alright
   checkTerminaType (getLocation anns) lhs_type
@@ -49,7 +49,7 @@ typeStatement _retTy (Declaration lhs_id lhs_ak lhs_ts expr anns) = do
     Immutable -> insertLocalImmutObj (getLocation anns) lhs_id lhs_type
     Private -> throwError $ annotateError Internal (EInvalidObjectDeclaration lhs_id)
   -- Return annotated declaration
-  return (SAST.Declaration lhs_id lhs_ak lhs_type ety (buildStmtAnn anns))
+  return (SAST.DeclarationStmt lhs_id lhs_ak lhs_type ety (buildStmtAnn anns))
 typeStatement _retTy (AssignmentStmt lhs_o rhs_expr anns) = do
   lhs_o_typed' <- typeLHSObject lhs_o
   (lhs_o_ak', lhs_o_type') <- getObjType lhs_o_typed'

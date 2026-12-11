@@ -83,7 +83,7 @@ mapStatementMonadic ::
   -- | The new element
   Statement SemanticAnn
   -> MonadicTypesMonad ()
-mapStatementMonadic (Declaration _ _ ts _ _) = insertMonadicType ts
+mapStatementMonadic (DeclarationStmt _ _ ts _ _) = insertMonadicType ts
 mapStatementMonadic (IfElseStmt condIf elseIfs elseBlk _) =
   -- | Get the monadic types types from the statements
   mapM_ mapStatementMonadic (blockBody . condIfBody $ condIf) >>

@@ -172,7 +172,7 @@ elabBasicBlock d bb = case bb of
           CheckedIndex (elaborateConstant size) index' (getAnnotation index)
         _ -> index'
 
-    statement (Declaration ident ak ty mExpr ann) = Declaration ident ak ty <$> traverse expr mExpr <*> pure ann
+    statement (DeclarationStmt ident ak ty mExpr ann) = DeclarationStmt ident ak ty <$> traverse expr mExpr <*> pure ann
     statement (AssignmentStmt obj e ann) = AssignmentStmt <$> object obj <*> expr e <*> pure ann
     statement (SingleExpStmt e ann) = SingleExpStmt <$> expr e <*> pure ann
     statement (DiscardStmt e ann) = DiscardStmt <$> expr e <*> pure ann

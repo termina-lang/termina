@@ -140,7 +140,7 @@ decisionsOf stmt =
 expressionsOf :: Statement a -> [Expression a]
 expressionsOf stmt =
   case stmt of
-    Declaration _ _ _ initial _ -> maybe [] (: []) initial
+    DeclarationStmt _ _ _ initial _ -> maybe [] (: []) initial
     AssignmentStmt obj expr _ -> indexExpressionsOf semanticTree obj ++ [expr]
     IfElseStmt ifc elifs _ _ -> condIfCond ifc : map condElseIfCond elifs
     ForLoopStmt _ _ from to cond _ _ -> from : to : maybe [] (: []) cond

@@ -546,9 +546,9 @@ genBlocks (RegularBlock stmts) = concat <$> traverse genCoveredStatement stmts
 
         genCoveredStatement stmt = do
             point <- case stmt of
-                Declaration _ _ _ Nothing _ -> return []
+                DeclarationStmt _ _ _ Nothing _ -> return []
                 AssignmentStmt _ _ ann -> statementPoint Nothing (getLocation ann)
-                Declaration _ _ _ _ ann -> statementPoint Nothing (getLocation ann)
+                DeclarationStmt _ _ _ _ ann -> statementPoint Nothing (getLocation ann)
                 SingleExpStmt _ ann -> statementPoint Nothing (getLocation ann)
                 DiscardStmt _ ann -> statementPoint Nothing (getLocation ann)
             commentFirst (getAnnotation stmt) . (point ++) <$> genStatement stmt
@@ -1155,7 +1155,7 @@ genStatement (AssignmentStmt obj expr ann) = do
                     _ -> do
                         cExpr <- genExpression expr
                         return [pre_cr (cObj @= cExpr) |>> loc]
-genStatement (Declaration identifier ak ts expr ann) = do
+genStatement (DeclarationStmt identifier ak ts expr ann) = do
   let loc = getLocation ann
   -- | A let is lowered as a const in C
   cType <- genType (if ak == Immutable then constqual else noqual) ts

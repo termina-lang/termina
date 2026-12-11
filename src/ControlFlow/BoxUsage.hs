@@ -103,7 +103,7 @@ checkBlock :: Block SemanticAnn -> BoxUsageM BoxUsageError ()
 checkBlock bret = checkBasicBlocks (blockBody bret)
 
 checkStatement :: Statement SemanticAnn -> BoxUsageM BoxUsageError ()
-checkStatement (Declaration ident _accK tyS initE ann)
+checkStatement (DeclarationStmt ident _accK tyS initE ann)
   -- variable def is defined
   = let loc = getLocation ann in
   case tyS of

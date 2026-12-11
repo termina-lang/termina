@@ -284,11 +284,11 @@ readChild (ChildArg e) = readExpression e
 readChild (ChildConstExpr _) = return ()
 
 checkStatement :: Statement SemanticAnn -> VarUsageMonad ()
-checkStatement (Declaration ident _ _ Nothing ann) = markDeclared ident (getLocation ann)
+checkStatement (DeclarationStmt ident _ _ Nothing ann) = markDeclared ident (getLocation ann)
 -- | The value an initializer gives the object is an assignment like any
 -- other, so one that nobody reads before it is overwritten is a dead store.
 -- The object is then meant to be declared without an initializer.
-checkStatement (Declaration ident _ _ (Just initExpr) ann) = do
+checkStatement (DeclarationStmt ident _ _ (Just initExpr) ann) = do
   readExpression initExpr
   markInitialized ident (getLocation ann)
   markAssignment ident (getLocation ann)

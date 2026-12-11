@@ -206,7 +206,7 @@ blockRefs locals = snd . foldl step (locals, []) . SAST.blockBody
             let (env', refs) = stmtRefs env stmt in (env', acc ++ refs)
 
 stmtRefs :: Locals -> SAST.Statement SemanticAnn -> (Locals, [Entry])
-stmtRefs locals (SAST.Declaration ident _ _ minit ann) =
+stmtRefs locals (SAST.DeclarationStmt ident _ _ minit ann) =
     (M.insert ident (getLocation ann) locals, maybe [] (exprRefs locals) minit)
 stmtRefs locals (SAST.AssignmentStmt obj e _) =
     (locals, objRefs locals obj ++ exprRefs locals e)

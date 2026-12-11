@@ -143,7 +143,7 @@ movableExpression = \case
         else not (S.member ident (unstable st))
 
 checkStatement :: Statement SemanticAnn -> ScopeM ()
-checkStatement (Declaration ident ak _ mInit ann) = do
+checkStatement (DeclarationStmt ident ak _ mInit ann) = do
   mapM_ useExpression mInit
   movable <- maybe (return True) movableExpression mInit
   ST.modify $ \st ->
@@ -228,7 +228,7 @@ firstAccessAssigns ident body =
     statement (AssignmentStmt (Name v _) e _)
       | v == ident = readExpr e >> putPath (Assigned True)
     statement (AssignmentStmt obj e _) = readChildren [ChildObject obj, ChildExpr e]
-    statement (Declaration _ _ _ mInit _) = mapM_ readExpr mInit
+    statement (DeclarationStmt _ _ _ mInit _) = mapM_ readExpr mInit
     statement (SingleExpStmt e _) = readExpr e
     statement (DiscardStmt e _) = readExpr e
 

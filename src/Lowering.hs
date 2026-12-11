@@ -65,8 +65,8 @@ appendRegularBlock acc currBlock@(RegularBlock currStmts) (stmt : xs) =
                             appendRegularBlock acc (RegularBlock (SingleExpStmt expr ann : currStmts)) xs
                         _ -> throwError $ InternalError ("appendRegularBlock: unexpected object type " ++ show obj_ty)
                 _ -> appendRegularBlock acc (RegularBlock (SingleExpStmt expr ann : currStmts)) xs
-        SAST.Declaration name accessKind typeSpecifier expr ann ->
-            appendRegularBlock acc (RegularBlock (Declaration name accessKind typeSpecifier expr ann : currStmts)) xs
+        SAST.DeclarationStmt name accessKind typeSpecifier expr ann ->
+            appendRegularBlock acc (RegularBlock (DeclarationStmt name accessKind typeSpecifier expr ann : currStmts)) xs
         SAST.AssignmentStmt obj expr ann -> appendRegularBlock acc (RegularBlock (AssignmentStmt obj expr ann : currStmts)) xs
         SAST.DiscardStmt expr ann -> appendRegularBlock acc (RegularBlock (DiscardStmt expr ann : currStmts)) xs
         _ -> lowerStatements (currBlock : acc) (stmt : xs)
@@ -196,7 +196,7 @@ lowerStatements acc (stmt : xs) =
                             appendRegularBlock acc (RegularBlock [SingleExpStmt expr ann]) xs
                         _ -> throwError $ InternalError ("lowerStatements: unexpected object type " ++ show obj_ty)
                 _ -> appendRegularBlock acc (RegularBlock [SingleExpStmt expr ann]) xs
-        SAST.Declaration name accessKind typeSpecifier expr ann -> appendRegularBlock acc (RegularBlock [Declaration name accessKind typeSpecifier expr ann]) xs
+        SAST.DeclarationStmt name accessKind typeSpecifier expr ann -> appendRegularBlock acc (RegularBlock [DeclarationStmt name accessKind typeSpecifier expr ann]) xs
         SAST.AssignmentStmt obj expr ann -> appendRegularBlock acc (RegularBlock [AssignmentStmt obj expr ann]) xs
         SAST.DiscardStmt expr ann -> appendRegularBlock acc (RegularBlock [DiscardStmt expr ann]) xs
         SAST.ForLoopStmt iterator typeSpecifier initial final breakCondition (SAST.Block loopStmts blkann) ann -> do

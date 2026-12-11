@@ -18,10 +18,10 @@ spec = describe "Parser: statements" $ do
   describe "declarations" $ do
     it "parses a mutable (var) declaration" $
       parseWith mutableObjDeclarationParser "var x : u32 = 0 : u32;" `shouldSatisfy` \case
-        Right (Declaration _ Mutable _ _ _) -> True; _ -> False
+        Right (DeclarationStmt _ Mutable _ _ _) -> True; _ -> False
     it "parses an immutable (let) declaration" $
       parseWith immutableObjDeclarationParser "let x : u32 = 0 : u32;" `shouldSatisfy` \case
-        Right (Declaration _ Immutable _ _ _) -> True; _ -> False
+        Right (DeclarationStmt _ Immutable _ _ _) -> True; _ -> False
 
   describe "control flow" $ do
     it "parses a return statement" $

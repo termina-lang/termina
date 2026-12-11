@@ -414,7 +414,7 @@ checkFullExpressions es = do
 
 checkStatement :: Statement SemanticAnn -> SideEffectsMonad ()
 checkStatement stmt = case stmt of
-  Declaration _ _ _ initExpr _ -> mapM_ checkFullExpression initExpr
+  DeclarationStmt _ _ _ initExpr _ -> mapM_ checkFullExpression initExpr
   -- | Writing through a field declared loc, or through an index that is checked
   -- while the program runs, is an effect of the body as much as reading one.
   AssignmentStmt lhs rhs _     -> forM_ (objectEffect lhs) noteEffect >> checkFullExpression rhs

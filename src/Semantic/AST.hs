@@ -246,7 +246,7 @@ data CondElseIf a = CondElseIf
 
 data Statement a =
   -- | Declaration statement
-  Declaration
+  DeclarationStmt
     Identifier -- ^ name of the variable
     AccessKind -- ^ kind of declaration (mutable "var" or immutable "let")
     (TerminaType a) -- ^ type of the variable
