@@ -52,7 +52,7 @@ genFieldDeclaration (FieldDefinition identifier (TAccessPort ts@(TAtomicArrayAcc
 genFieldDeclaration (FieldDefinition identifier (TAccessPort ts@(TDequeAccess {})) _) = do
     cTs <- genType noqual ts
     return [field identifier cTs]
-genFieldDeclaration (FieldDefinition identifier (TAccessPort (TInterface _ _)) (SemanticAnn (FTy (AccessPortField members)) _)) = do
+genFieldDeclaration (FieldDefinition identifier (TAccessPort (TInterface _ _)) (SemanticAnn (FSem (AccessPortField members)) _)) = do
     let cThatField = field thatField (ptr void)
     memberFields <- mapM genInterfaceProcedureField (M.elems members)
     return [
@@ -398,7 +398,7 @@ genTypeDefinitionDecl clsdef@(TypeDefinition cls@(Class clsKind identifier membe
     cFields <- concat <$> traverse genClassField fields'
     cFunctions <- traverse (genClassFunctionDeclaration clsdef) (filter (not . isPrivateClassMember) functions)
     doc <- genDoc ann [] >>= case ann of
-        SemanticAnn (TTy (ResourceClassTypeDef ifaces)) _ -> withProvides ifaces
+        SemanticAnn (TSem (ResourceClassTypeDef ifaces)) _ -> withProvides ifaces
         _ -> return
     let generatedFields = case clsKind of
             TaskClass ->
@@ -491,7 +491,7 @@ genClassFunctionDeclaration clsdef@(TypeDefinition (Class _ identifier classMemb
     -- The procedure of the interface that a procedure implements, which the
     -- annotation of a resource class holds.
     interfaceProcedure procedure = case ann of
-        SemanticAnn (TTy (ResourceClassTypeDef ifaces)) _ ->
+        SemanticAnn (TSem (ResourceClassTypeDef ifaces)) _ ->
             case [ (ifaceAnn, ifaceParams)
                  | TypeDefinition (Interface _ _ _ procs _) _ <- ifaces
                  , InterfaceProcedure _ name ifaceParams _ ifaceAnn <- procs, name == procedure ] of

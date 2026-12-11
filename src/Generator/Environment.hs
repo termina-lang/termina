@@ -57,5 +57,5 @@ getPlatformInitialProgram _ TestPlatform = emptyTerminaProgArch
 getPlatformInitialProgram _ plt =
     emptyTerminaProgArch {
         emitters = M.union (emitters emptyTerminaProgArch) . M.fromList $
-            [(irq, TPInterruptEmitter irq (SemanticAnn (GTy (TGlobal EmitterClass "Interrupt")) (undocumented Internal))) | irq <- M.keys (getPlatformInterruptMap plt)]
+            [(irq, TPInterruptEmitter irq (SemanticAnn (GSem (TGlobal EmitterClass "Interrupt")) (undocumented Internal))) | irq <- M.keys (getPlatformInterruptMap plt)]
     }

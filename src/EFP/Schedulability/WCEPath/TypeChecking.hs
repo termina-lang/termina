@@ -82,7 +82,7 @@ typePathBlock tpCls (WCEPathMemberFunctionCall funcName pos ann) = do
 typePathBlock tpCls (WCEPProcedureInvoke portName procName _pos ann) = do
     case M.lookup portName (accessPorts tpCls) of
         Nothing -> throwError . annotateError (getLocation ann) $ EUnknownAccessPort portName (classIdentifier tpCls, getLocation . classAnns $ tpCls)
-        Just (TInterface _ iface, SemanticAnn (FTy (AccessPortField ifacesMap)) _) -> do
+        Just (TInterface _ iface, SemanticAnn (FSem (AccessPortField ifacesMap)) _) -> do
             unless (M.member procName ifacesMap) $ 
                 throwError . annotateError (getLocation ann) $ EUnknownProcedure procName portName iface
             return $ WCEPProcedureInvoke portName procName _pos (WCEPBlock (getLocation ann))

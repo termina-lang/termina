@@ -514,7 +514,7 @@ typeObject getVarTy (MemberAccess obj ident ann) = do
   -- | A field of a constant is itself a constant.
   ft <- (\(fty, fann) -> (partTy obj_ty fty, fann)) <$> getMemberField (getLocation ann) (withoutConst obj_ty) ident
   case ft of
-    (fty@(TAccessPort (TInterface _ _)), SemanticAnn (FTy (AccessPortField _)) _) ->
+    (fty@(TAccessPort (TInterface _ _)), SemanticAnn (FSem (AccessPortField _)) _) ->
       checkObjectNotMoved (getLocation ann) $ SAST.MemberAccess typed_obj ident $ buildExpAnnAccessPortObj ann obj_ak fty
     (fty, _) -> checkObjectNotMoved (getLocation ann) $ SAST.MemberAccess typed_obj ident $ buildExpAnnObj ann obj_ak fty
 typeObject getVarTy (Dereference obj ann) = do
@@ -534,7 +534,7 @@ typeObject getVarTy (DereferenceMemberAccess obj ident ann) = do
     TReference ak rTy -> do
       ft <- getMemberField (getLocation ann) rTy ident
       case ft of
-        (fty@(TAccessPort (TInterface _ _)), SemanticAnn (FTy (AccessPortField _)) _) ->
+        (fty@(TAccessPort (TInterface _ _)), SemanticAnn (FSem (AccessPortField _)) _) ->
           checkObjectNotMoved (getLocation ann) $ SAST.DereferenceMemberAccess typed_obj ident $ buildExpAnnAccessPortObj ann ak fty
         (fty, _) -> checkObjectNotMoved (getLocation ann) $ SAST.DereferenceMemberAccess typed_obj ident $ buildExpAnnObj ann ak fty
     ty -> throwError $ annotateError (getLocation ann) $ EDereferenceInvalidType ty
@@ -1858,7 +1858,7 @@ typeFieldAssignment tyDef _ (FieldDefinition fid fty fann) (FieldPortConnection 
               case Data.List.find (iface ==) provided of
                 Just _ ->
                   case fann of
-                    (SemanticAnn (FTy (AccessPortField usedProcs)) _) ->
+                    (SemanticAnn (FSem (AccessPortField usedProcs)) _) ->
                       let filteredProcs = filter (\(ProcedureSeman procid _ _) -> M.member procid usedProcs) procs in
                       return $ SAST.FieldPortConnection AccessPortConnection pid sid (buildAccessPortConnAnn pann ifaceTy rts filteredProcs)
                     _ -> error "Invalid annotation for field"

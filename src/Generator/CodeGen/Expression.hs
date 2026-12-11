@@ -241,7 +241,7 @@ genMemberFunctionAccess ::
 genMemberFunctionAccess obj ident args ann = do
     -- | Obtain the function type
     (cFuncType, _) <- case ann of
-        SemanticAnn (ETy (AppType pts ts)) _ -> do
+        SemanticAnn (ESem (AppType pts ts)) _ -> do
             cFuncType <- genFunctionType ts pts
             cRetType <- genType noqual ts
             return (cFuncType, cRetType)
@@ -745,7 +745,7 @@ genInitializerExpr e@(StructInitializer fas ann) = do
         genFieldInit (FieldValueAssignment fld fexpr _) = do
             ce <- genInitializerExpr fexpr
             return (fld @.= ce)
-        genFieldInit (FieldAddressAssignment fld addr (SemanticAnn (ETy (SimpleType ts)) _)) = do
+        genFieldInit (FieldAddressAssignment fld addr (SemanticAnn (ESem (SimpleType ts)) _)) = do
             cTs <- genType noqual ts
             cAddr <- genExpression addr
             return (fld @.= cast cTs cAddr)

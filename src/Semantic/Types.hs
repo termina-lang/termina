@@ -10,13 +10,7 @@ import Parser.Types (ParserAnn(..), undocumented)
 import Data.Maybe
 import qualified Data.Map.Strict as M
 
-----------------------------------------
--- Semantic interpretation of types.
--- Termina types are the same through out all the transpilation process.
--- We only have weird ints going around.
-
-----------------------------------------
-
+-- | Semantic information of a field
 data FieldSeman a
   = SimpleField
   | AccessPortField (M.Map Identifier (InterfaceMember a))
@@ -30,7 +24,7 @@ data TypeDefSeman a
   | ResourceClassTypeDef [GlobalDecl a]
   deriving (Show, Functor)
 
--- | Semantic type information
+-- | Semantic information of an expression
 data ExprSeman a
   = SimpleType (TerminaType a)
   | ObjectType AccessKind (TerminaType a)
@@ -38,10 +32,14 @@ data ExprSeman a
   | AppType [Parameter a] (TerminaType a)
   deriving (Show, Functor)
 
+-- | Semantic information of a statement, of a case of a match statement and of
+-- a port connection
 data StmtSeman a
-  = SimpleStmtType -- ^ Statement with no type
-    | NoReturnCallStmtType -- ^ Call to an extern noreturn function
-    | MatchCaseStmtType [TerminaType a] -- ^ Match case with types
+  = SimpleStmt
+    -- | Call to an extern noreturn function
+    | NoReturnCallStmt
+    -- | Case of a match statement, with the types of the values that it binds
+    | MatchCaseStmt [TerminaType a]
     | PortConnection (ConnectionSeman a)
   deriving (Show, Functor)
 
@@ -53,46 +51,46 @@ data FunctionSeman a = FunctionSeman [Parameter a] (TerminaType a) ReturnMode
 
 data ConnectionSeman a =
     -- | Access port connection
-  APConnTy
-  -- | type specifier of the ports interface
+  APConn
+    -- | Type of the interface of the port
     (TerminaType a)
-  -- | type specifier of the connected resource
+    -- | Type of the connected resource
     (TerminaType a)
     -- | List of procedures that can be called on the connected resource
     [ProcedureSeman a]
-  | APAtomicConnTy
-    -- | Type specifier of the connected atomic
+  | APAtomicConn
+    -- | Type of the connected atomic
     (TerminaType a)
-  | APAtomicArrayConnTy
-    -- | type specifier of the connected atomic array
+  | APAtomicArrayConn
+    -- | Type of the connected atomic array
     (TerminaType a)
     -- | Size of the port to which the atomic array is connected
     (Expression a)
     -- | Size of the connected atomic array
     (Expression a)
-  | APPoolConnTy
-    -- | Type specifier of the blocks of the connected pool
+  | APPoolConn
+    -- | Type of the blocks of the connected pool
     (TerminaType a)
-  | APTestPoolConnTy
-    -- | Type specifier of the blocks of the connected pool of a unit test
+  | APTestPoolConn
+    -- | Type of the blocks of the connected pool of a unit test
     (TerminaType a)
-  | APDequeConnTy
-    -- | Type specifier of the boxes of the connected deque
+  | APDequeConn
+    -- | Type of the boxes of the connected deque
     (TerminaType a)
   -- | Sink port connection
-  | SPConnTy
-    -- | Type specifier of the connected event emitter
+  | SPConn
+    -- | Type of the connected event emitter
     (TerminaType a)
     -- | Name of the action that will be triggered when the event emitter emits an event 
     Identifier 
   -- | In port connection
-  | InPConnTy
-    -- | Type specifier of the connected channel
+  | InPConn
+    -- | Type of the connected channel
     (TerminaType a)
     -- | Name of the action that will be triggered when the channel receives a message
     Identifier
-  | OutPConnTy
-    -- | Type specifier of the connected channel
+  | OutPConn
+    -- | Type of the connected channel
     (TerminaType a)
   deriving (Show, Functor)
 
@@ -106,26 +104,25 @@ data IdentSeman
   | TopLevelRef
   deriving Show
 
--- | Semantic elements
--- we have three different semantic elements:
+-- | Semantic information of an element, by the kind of element it annotates
 data SemanticElems a
   =
-  -- | Expressions with their types
-  ETy (ExprSeman a)
-  -- | Field types
-  | FTy (FieldSeman a)
-  -- | Statements 
-  | STy (StmtSeman a)
-  -- | Global objects
-  | GTy (TerminaType a)
-  -- | Type definitions 
-  | TTy (TypeDefSeman a)
+  -- | Expressions
+  ESem (ExprSeman a)
+  -- | Fields
+  | FSem (FieldSeman a)
+  -- | Statements, cases of a match statement and port connections
+  | SSem (StmtSeman a)
+  -- | Global objects, with their type
+  | GSem (TerminaType a)
+  -- | Type definitions
+  | TSem (TypeDefSeman a)
   -- | Variants of an enum
-  | VTy
-  -- | Function type
-  | FnTy (FunctionSeman a)
+  | VSem
+  -- | Functions
+  | FnSem (FunctionSeman a)
   -- | Identifiers written in the source
-  | ITy IdentSeman
+  | ISem IdentSeman
   deriving Show
 
 -- | Semantic annotations: what the type checker knows of an element, and the
@@ -174,8 +171,8 @@ globalObjectType _ = Nothing
 -- | The signature of a function of the environment, which its annotation
 -- holds; nothing for any other declaration.
 globalFunctionSeman :: GlobalDecl SemanticAnn -> Maybe (FunctionSeman SemanticAnn)
-globalFunctionSeman (Function _ _ _ _ _ (SemanticAnn (FnTy fs) _)) = Just fs
-globalFunctionSeman (ExternFunction _ _ _ _ _ (SemanticAnn (FnTy fs) _)) = Just fs
+globalFunctionSeman (Function _ _ _ _ _ (SemanticAnn (FnSem fs) _)) = Just fs
+globalFunctionSeman (ExternFunction _ _ _ _ _ (SemanticAnn (FnSem fs) _)) = Just fs
 globalFunctionSeman _ = Nothing
 
 -- Simple TypeDef
@@ -225,7 +222,7 @@ subTypes a b                           = sameTy a b
 
 
 getResultingType :: SemanticElems a -> Maybe (TerminaType a)
-getResultingType (ETy ty) = 
+getResultingType (ESem ty) = 
   Just (
     case ty of {
       SimpleType t -> t; 
@@ -235,16 +232,16 @@ getResultingType (ETy ty) =
 getResultingType _        = Nothing
 
 getObjectSAnns :: SemanticAnn -> Maybe (AccessKind, TerminaType SemanticAnn)
-getObjectSAnns (SemanticAnn (ETy (ObjectType ak ty)) _) = Just (ak, ty)
-getObjectSAnns (SemanticAnn (ETy (AccessPortObjType ak ty)) _) = Just (ak, ty)
+getObjectSAnns (SemanticAnn (ESem (ObjectType ak ty)) _) = Just (ak, ty)
+getObjectSAnns (SemanticAnn (ESem (AccessPortObjType ak ty)) _) = Just (ak, ty)
 getObjectSAnns _                                    = Nothing
 
 getArgumentsType :: SemanticElems a -> Maybe [Parameter a]
-getArgumentsType (ETy (AppType ts _)) = Just ts
+getArgumentsType (ESem (AppType ts _)) = Just ts
 getArgumentsType _                    = Nothing
 
 getMatchCaseTypes :: SemanticElems a -> Maybe [TerminaType a]
-getMatchCaseTypes (STy (MatchCaseStmtType ts)) = Just ts
+getMatchCaseTypes (SSem (MatchCaseStmt ts)) = Just ts
 getMatchCaseTypes _                           = Nothing
 
 isResultFromApp :: SemanticElems a -> Bool
@@ -254,33 +251,33 @@ isResultFromApp = isJust . getArgumentsType
 -- parser, which it keeps whole.
 
 buildFieldAnn :: ParserAnn -> SemanticAnn
-buildFieldAnn = SemanticAnn (FTy SimpleField)
+buildFieldAnn = SemanticAnn (FSem SimpleField)
 
 buildAccessPortFieldAnn :: ParserAnn -> M.Map Identifier (InterfaceMember SemanticAnn) -> SemanticAnn
-buildAccessPortFieldAnn src procs = SemanticAnn (FTy (AccessPortField procs)) src
+buildAccessPortFieldAnn src procs = SemanticAnn (FSem (AccessPortField procs)) src
 
 buildExpAnn :: ParserAnn -> TerminaType SemanticAnn -> SemanticAnn
-buildExpAnn = flip $ SemanticAnn . ETy . SimpleType
+buildExpAnn = flip $ SemanticAnn . ESem . SimpleType
 
 buildExpAnnObj :: ParserAnn -> AccessKind -> TerminaType SemanticAnn -> SemanticAnn
-buildExpAnnObj src ak ty = SemanticAnn (ETy (ObjectType ak ty)) src
+buildExpAnnObj src ak ty = SemanticAnn (ESem (ObjectType ak ty)) src
 
 buildExpAnnAccessPortObj :: ParserAnn -> AccessKind -> TerminaType SemanticAnn -> SemanticAnn
-buildExpAnnAccessPortObj src ak pty = SemanticAnn (ETy (AccessPortObjType ak pty)) src
+buildExpAnnAccessPortObj src ak pty = SemanticAnn (ESem (AccessPortObjType ak pty)) src
 
 buildExpAnnApp :: ParserAnn -> [Parameter SemanticAnn] -> TerminaType SemanticAnn -> SemanticAnn
-buildExpAnnApp src params rty = SemanticAnn (ETy (AppType params rty)) src
+buildExpAnnApp src params rty = SemanticAnn (ESem (AppType params rty)) src
 
 -- | Build annotations for global objects (tasks, handlers, resources, channels or emitters)
 buildGlobalAnn :: ParserAnn -> TerminaType SemanticAnn -> SemanticAnn
-buildGlobalAnn src ty = SemanticAnn (GTy ty) src
+buildGlobalAnn src ty = SemanticAnn (GSem ty) src
 
 buildTypeAnn :: ParserAnn -> SemanticAnn
-buildTypeAnn = SemanticAnn (TTy SimpleTypeDef)
+buildTypeAnn = SemanticAnn (TSem SimpleTypeDef)
 
 -- | An identifier written in the source that refers to a top-level element.
 topLevelRefIdent :: Ident ParserAnn -> Ident SemanticAnn
-topLevelRefIdent (Ident ident src) = Ident ident (SemanticAnn (ITy TopLevelRef) src)
+topLevelRefIdent (Ident ident src) = Ident ident (SemanticAnn (ISem TopLevelRef) src)
 
 -- | An identifier that refers to a top-level element, in an element that the
 -- transpiler builds by hand.
@@ -289,17 +286,17 @@ internalTopLevelRefIdent ident = topLevelRefIdent (Ident ident (undocumented Int
 
 -- | The identifier that a declaration introduces.
 binderIdent :: Ident ParserAnn -> Ident SemanticAnn
-binderIdent (Ident ident src) = Ident ident (SemanticAnn (ITy Binder) src)
+binderIdent (Ident ident src) = Ident ident (SemanticAnn (ISem Binder) src)
 
 -- | The identifier of a declaration that the transpiler builds by hand.
 internalBinderIdent :: Identifier -> Ident SemanticAnn
 internalBinderIdent ident = binderIdent (Ident ident (undocumented Internal))
 
 buildResourceClassAnn :: ParserAnn -> [GlobalDecl SemanticAnn] -> SemanticAnn
-buildResourceClassAnn ann ifaces = SemanticAnn (TTy (ResourceClassTypeDef ifaces)) ann
+buildResourceClassAnn ann ifaces = SemanticAnn (TSem (ResourceClassTypeDef ifaces)) ann
 
 buildEnumVariantAnn :: ParserAnn -> SemanticAnn
-buildEnumVariantAnn = SemanticAnn VTy
+buildEnumVariantAnn = SemanticAnn VSem
 
 -- Elements that no source file declares, such as the variants of the enums of
 -- the environment and of Option, Status and Result, or the elements that a
@@ -333,44 +330,44 @@ internalProcedureAnn :: SemanticAnn
 internalProcedureAnn = buildExpAnn (undocumented Internal) TUnit
 
 buildStmtAnn :: ParserAnn -> SemanticAnn
-buildStmtAnn = SemanticAnn (STy SimpleStmtType)
+buildStmtAnn = SemanticAnn (SSem SimpleStmt)
 
 buildNoReturnCallStmtAnn :: ParserAnn -> SemanticAnn
-buildNoReturnCallStmtAnn = SemanticAnn (STy NoReturnCallStmtType)
+buildNoReturnCallStmtAnn = SemanticAnn (SSem NoReturnCallStmt)
 
 buildStmtMatchCaseAnn :: ParserAnn -> [TerminaType SemanticAnn] -> SemanticAnn
-buildStmtMatchCaseAnn src ts = SemanticAnn (STy (MatchCaseStmtType ts)) src
+buildStmtMatchCaseAnn src ts = SemanticAnn (SSem (MatchCaseStmt ts)) src
 
 buildOutPortConnAnn :: ParserAnn -> TerminaType SemanticAnn -> SemanticAnn
-buildOutPortConnAnn src ts = SemanticAnn (STy (PortConnection (OutPConnTy ts))) src
+buildOutPortConnAnn src ts = SemanticAnn (SSem (PortConnection (OutPConn ts))) src
 
 buildAccessPortConnAnn :: ParserAnn -> TerminaType SemanticAnn -> TerminaType SemanticAnn -> [ProcedureSeman SemanticAnn] -> SemanticAnn
-buildAccessPortConnAnn src ifaceTy ts procs = SemanticAnn (STy (PortConnection (APConnTy ifaceTy ts procs))) src
+buildAccessPortConnAnn src ifaceTy ts procs = SemanticAnn (SSem (PortConnection (APConn ifaceTy ts procs))) src
 
 buildPoolConnAnn :: ParserAnn -> TerminaType SemanticAnn -> SemanticAnn
-buildPoolConnAnn src ts = SemanticAnn (STy (PortConnection (APPoolConnTy ts))) src
+buildPoolConnAnn src ts = SemanticAnn (SSem (PortConnection (APPoolConn ts))) src
 
 buildTestPoolConnAnn :: ParserAnn -> TerminaType SemanticAnn -> SemanticAnn
-buildTestPoolConnAnn src ts = SemanticAnn (STy (PortConnection (APTestPoolConnTy ts))) src
+buildTestPoolConnAnn src ts = SemanticAnn (SSem (PortConnection (APTestPoolConn ts))) src
 
 buildDequeConnAnn :: ParserAnn -> TerminaType SemanticAnn -> SemanticAnn
-buildDequeConnAnn src ts = SemanticAnn (STy (PortConnection (APDequeConnTy ts))) src
+buildDequeConnAnn src ts = SemanticAnn (SSem (PortConnection (APDequeConn ts))) src
 
 buildAtomicConnAnn :: ParserAnn -> TerminaType SemanticAnn -> SemanticAnn
-buildAtomicConnAnn src ts = SemanticAnn (STy (PortConnection (APAtomicConnTy ts))) src
+buildAtomicConnAnn src ts = SemanticAnn (SSem (PortConnection (APAtomicConn ts))) src
 
 buildAtomicArrayConnAnn :: ParserAnn
   -> TerminaType SemanticAnn
   -> Expression SemanticAnn
   -> Expression SemanticAnn
   -> SemanticAnn
-buildAtomicArrayConnAnn src ts portSize glbSize = SemanticAnn (STy (PortConnection (APAtomicArrayConnTy ts portSize glbSize))) src
+buildAtomicArrayConnAnn src ts portSize glbSize = SemanticAnn (SSem (PortConnection (APAtomicArrayConn ts portSize glbSize))) src
 
 buildSinkPortConnAnn :: ParserAnn -> TerminaType SemanticAnn -> Identifier -> SemanticAnn
-buildSinkPortConnAnn src ts action = SemanticAnn (STy (PortConnection (SPConnTy ts action))) src
+buildSinkPortConnAnn src ts action = SemanticAnn (SSem (PortConnection (SPConn ts action))) src
 
 buildInPortConnAnn :: ParserAnn -> TerminaType SemanticAnn -> Identifier -> SemanticAnn
-buildInPortConnAnn src ts action = SemanticAnn (STy (PortConnection (InPConnTy ts action))) src
+buildInPortConnAnn src ts action = SemanticAnn (SSem (PortConnection (InPConn ts action))) src
 
 getSemanticAnn :: SemanticAnn -> SemanticElems SemanticAnn
 getSemanticAnn (SemanticAnn ann _src) = ann
@@ -397,9 +394,9 @@ unboxExpType (AppType ts (TBoxSubtype ty)) = AppType ts ty
 unboxExpType _ = error "impossible 888+1"
 
 unboxTypeAnn :: SemanticAnn -> SemanticAnn
-unboxTypeAnn (SemanticAnn (ETy en) p) = SemanticAnn (ETy (unboxExpType en)) p
+unboxTypeAnn (SemanticAnn (ESem en) p) = SemanticAnn (ESem (unboxExpType en)) p
 unboxTypeAnn _                    = error "impossible 888"
 
 getConnectionAnn :: SemanticAnn -> ConnectionSeman SemanticAnn
-getConnectionAnn (SemanticAnn (STy (PortConnection connAnn)) _) = connAnn
+getConnectionAnn (SemanticAnn (SSem (PortConnection connAnn)) _) = connAnn
 getConnectionAnn _ = error "Invalid annotation"

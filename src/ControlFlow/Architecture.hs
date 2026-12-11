@@ -401,8 +401,8 @@ genArchElement _ (TypeDefinition typeDef ann) = genArchTypeDef ann typeDef
 emptyTerminaProgArch :: TerminaProgArch SemanticAnn
 emptyTerminaProgArch = TerminaProgArch {
   emitters = M.fromList [
-    ("system_init", TPSystemInitEmitter "system_init" (SemanticAnn (GTy (TGlobal EmitterClass "SystemInit")) (undocumented Internal))),
-    ("system_except", TPSystemExceptEmitter "system_except" (SemanticAnn (GTy (TGlobal EmitterClass "SystemExcept")) (undocumented Internal)))
+    ("system_init", TPSystemInitEmitter "system_init" (SemanticAnn (GSem (TGlobal EmitterClass "SystemInit")) (undocumented Internal))),
+    ("system_except", TPSystemExceptEmitter "system_except" (SemanticAnn (GSem (TGlobal EmitterClass "SystemExcept")) (undocumented Internal)))
   ],
   functions = M.empty,
   globalConstants = M.empty,
@@ -413,10 +413,10 @@ emptyTerminaProgArch = TerminaProgArch {
   handlers = M.empty,
   resourceClasses = M.empty,
   resources = M.fromList [
-    ("system_entry", TPResource "system_entry" "SystemEntry" M.empty [] Nothing (SemanticAnn (GTy (TGlobal ResourceClass "SystemEntry")) (undocumented Internal))),
-    ("test_checks", TPResource "test_checks" "TestChecksEntry" M.empty [] Nothing (SemanticAnn (GTy (TGlobal ResourceClass "TestChecksEntry")) (undocumented Internal))),
-    ("test_clock", TPResource "test_clock" "TestClockEntry" M.empty [] Nothing (SemanticAnn (GTy (TGlobal ResourceClass "TestClockEntry")) (undocumented Internal))),
-    ("test_scenario", TPResource "test_scenario" "TestScenarioEntry" M.empty [] Nothing (SemanticAnn (GTy (TGlobal ResourceClass "TestScenarioEntry")) (undocumented Internal)))
+    ("system_entry", TPResource "system_entry" "SystemEntry" M.empty [] Nothing (SemanticAnn (GSem (TGlobal ResourceClass "SystemEntry")) (undocumented Internal))),
+    ("test_checks", TPResource "test_checks" "TestChecksEntry" M.empty [] Nothing (SemanticAnn (GSem (TGlobal ResourceClass "TestChecksEntry")) (undocumented Internal))),
+    ("test_clock", TPResource "test_clock" "TestClockEntry" M.empty [] Nothing (SemanticAnn (GSem (TGlobal ResourceClass "TestClockEntry")) (undocumented Internal))),
+    ("test_scenario", TPResource "test_scenario" "TestScenarioEntry" M.empty [] Nothing (SemanticAnn (GSem (TGlobal ResourceClass "TestScenarioEntry")) (undocumented Internal)))
   ],
   pools = M.empty,
   atomics = M.empty,

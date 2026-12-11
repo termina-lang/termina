@@ -19,14 +19,14 @@ import Lowering.Errors
 -- and that the semantic annotation is correct. If the object is not well-typed, the
 -- function will throw an error.
 getObjType :: (MonadError LoweringError m) => SAST.Object SemanticAnn -> m (SAST.TerminaType SemanticAnn)
-getObjType (SAST.Name _ (SemanticAnn (ETy (ObjectType _ ts)) _))                  = return ts
-getObjType (SAST.ArrayIndexExpression _ _ (SemanticAnn (ETy (ObjectType _ ts)) _))    = return ts
-getObjType (SAST.MemberAccess _ _ (SemanticAnn (ETy (ObjectType _ ts)) _))            = return ts
-getObjType (SAST.MemberAccess _ _ (SemanticAnn (ETy (AccessPortObjType _ ts)) _))     = return ts
-getObjType (SAST.Dereference _ (SemanticAnn (ETy (ObjectType _ ts)) _))               = return ts
-getObjType (SAST.Unbox _ (SemanticAnn (ETy (ObjectType _ ts)) _))                     = return ts
-getObjType (SAST.DereferenceMemberAccess _ _ (SemanticAnn (ETy (ObjectType _ ts)) _)) = return ts
-getObjType (SAST.DereferenceMemberAccess _ _ (SemanticAnn (ETy (AccessPortObjType _ ts)) _)) = return ts
+getObjType (SAST.Name _ (SemanticAnn (ESem (ObjectType _ ts)) _))                  = return ts
+getObjType (SAST.ArrayIndexExpression _ _ (SemanticAnn (ESem (ObjectType _ ts)) _))    = return ts
+getObjType (SAST.MemberAccess _ _ (SemanticAnn (ESem (ObjectType _ ts)) _))            = return ts
+getObjType (SAST.MemberAccess _ _ (SemanticAnn (ESem (AccessPortObjType _ ts)) _))     = return ts
+getObjType (SAST.Dereference _ (SemanticAnn (ESem (ObjectType _ ts)) _))               = return ts
+getObjType (SAST.Unbox _ (SemanticAnn (ESem (ObjectType _ ts)) _))                     = return ts
+getObjType (SAST.DereferenceMemberAccess _ _ (SemanticAnn (ESem (ObjectType _ ts)) _)) = return ts
+getObjType (SAST.DereferenceMemberAccess _ _ (SemanticAnn (ESem (AccessPortObjType _ ts)) _)) = return ts
 getObjType ann = throwError $ InternalError $ "invalid object annotation: " ++ show ann
 
 -- | This function returns the type of an expression. The type is extracted from the
@@ -35,23 +35,23 @@ getObjType ann = throwError $ InternalError $ "invalid object annotation: " ++ s
 -- function will throw an error.
 getExprType :: (MonadError LoweringError m) => SAST.Expression SemanticAnn -> m (SAST.TerminaType SemanticAnn)
 getExprType (SAST.AccessObject obj) = getObjType obj
-getExprType (SAST.Literal _ (SemanticAnn (ETy (SimpleType ts)) _)) = return ts
-getExprType (SAST.ConstExprName _ (SemanticAnn (ETy (SimpleType ts)) _)) = return ts
-getExprType (SAST.MonadicVariantInitializer _ (SemanticAnn (ETy (SimpleType ts)) _)) = return ts
-getExprType (SAST.BinOp _ _ _ (SemanticAnn (ETy (SimpleType ts)) _)) = return ts
-getExprType (SAST.ReferenceExpression _ _ (SemanticAnn (ETy (SimpleType ts)) _)) = return ts
-getExprType (SAST.Casting _ _ (SemanticAnn (ETy (SimpleType ts)) _)) = return ts
-getExprType (SAST.FunctionCall _ _ (SemanticAnn (ETy (AppType _ ts)) _)) = return ts
-getExprType (SAST.MemberFunctionCall _ _ _ (SemanticAnn (ETy (AppType _ ts)) _)) = return ts
-getExprType (SAST.DerefMemberFunctionCall _ _ _ (SemanticAnn (ETy (AppType _ ts)) _)) = return ts
-getExprType (SAST.StructInitializer _ (SemanticAnn (ETy (SimpleType ts)) _)) = return ts
-getExprType (SAST.EnumVariantInitializer _ _ _ (SemanticAnn (ETy (SimpleType ts)) _)) = return ts
-getExprType (SAST.ArrayInitializer _ _ (SemanticAnn (ETy (SimpleType ts)) _)) = return ts
-getExprType (SAST.ArrayExprListInitializer _ (SemanticAnn (ETy (SimpleType ts)) _)) = return ts
-getExprType (SAST.StringInitializer _ (SemanticAnn (ETy (SimpleType ts)) _)) = return ts
-getExprType (SAST.ArraySliceExpression _ _ _ _ (SemanticAnn (ETy (SimpleType ts)) _)) = return ts
-getExprType (SAST.IsEnumVariantExpression _ _ _  (SemanticAnn (ETy (SimpleType ts)) _)) = return ts
-getExprType (SAST.IsMonadicVariantExpression _ _ (SemanticAnn (ETy (SimpleType ts)) _)) = return ts
+getExprType (SAST.Literal _ (SemanticAnn (ESem (SimpleType ts)) _)) = return ts
+getExprType (SAST.ConstExprName _ (SemanticAnn (ESem (SimpleType ts)) _)) = return ts
+getExprType (SAST.MonadicVariantInitializer _ (SemanticAnn (ESem (SimpleType ts)) _)) = return ts
+getExprType (SAST.BinOp _ _ _ (SemanticAnn (ESem (SimpleType ts)) _)) = return ts
+getExprType (SAST.ReferenceExpression _ _ (SemanticAnn (ESem (SimpleType ts)) _)) = return ts
+getExprType (SAST.Casting _ _ (SemanticAnn (ESem (SimpleType ts)) _)) = return ts
+getExprType (SAST.FunctionCall _ _ (SemanticAnn (ESem (AppType _ ts)) _)) = return ts
+getExprType (SAST.MemberFunctionCall _ _ _ (SemanticAnn (ESem (AppType _ ts)) _)) = return ts
+getExprType (SAST.DerefMemberFunctionCall _ _ _ (SemanticAnn (ESem (AppType _ ts)) _)) = return ts
+getExprType (SAST.StructInitializer _ (SemanticAnn (ESem (SimpleType ts)) _)) = return ts
+getExprType (SAST.EnumVariantInitializer _ _ _ (SemanticAnn (ESem (SimpleType ts)) _)) = return ts
+getExprType (SAST.ArrayInitializer _ _ (SemanticAnn (ESem (SimpleType ts)) _)) = return ts
+getExprType (SAST.ArrayExprListInitializer _ (SemanticAnn (ESem (SimpleType ts)) _)) = return ts
+getExprType (SAST.StringInitializer _ (SemanticAnn (ESem (SimpleType ts)) _)) = return ts
+getExprType (SAST.ArraySliceExpression _ _ _ _ (SemanticAnn (ESem (SimpleType ts)) _)) = return ts
+getExprType (SAST.IsEnumVariantExpression _ _ _  (SemanticAnn (ESem (SimpleType ts)) _)) = return ts
+getExprType (SAST.IsMonadicVariantExpression _ _ (SemanticAnn (ESem (SimpleType ts)) _)) = return ts
 getExprType ann = throwError $ InternalError $ "invalid expression annotation: " ++ show ann
 
 -- | This function returns the name of a port. The function assumes that the object is

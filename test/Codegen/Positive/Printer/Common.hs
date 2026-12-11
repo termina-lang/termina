@@ -31,16 +31,16 @@ import Prettyprinter
 import Utils.Printer
 
 objSemAnn :: AccessKind -> TerminaType SemanticAnn -> SemanticAnn
-objSemAnn ak ts = SemanticAnn (ETy (ObjectType ak ts)) (undocumented Internal)
+objSemAnn ak ts = SemanticAnn (ESem (ObjectType ak ts)) (undocumented Internal)
 
 stmtSemAnn :: SemanticAnn
-stmtSemAnn = SemanticAnn (STy SimpleStmtType) (undocumented Internal)
+stmtSemAnn = SemanticAnn (SSem SimpleStmt) (undocumented Internal)
 
 simpleTySemAnn :: TerminaType SemanticAnn -> SemanticAnn
-simpleTySemAnn ts = SemanticAnn (ETy (SimpleType ts)) (undocumented Internal)
+simpleTySemAnn ts = SemanticAnn (ESem (SimpleType ts)) (undocumented Internal)
 
 matchCaseSemAnn :: [TerminaType SemanticAnn] -> SemanticAnn
-matchCaseSemAnn ts = SemanticAnn (STy (MatchCaseStmtType ts)) (undocumented Internal)
+matchCaseSemAnn ts = SemanticAnn (SSem (MatchCaseStmt ts)) (undocumented Internal)
 
 -- | Gives an annotation a position of its own in the source. Two operations
 -- of the same kind in one expression are told apart by their positions.
@@ -190,7 +190,7 @@ msgQueueSemAnn :: TerminaType SemanticAnn -> SemanticAnn
 msgQueueSemAnn ts = objSemAnn Mutable (TOutPort ts)
 
 funSemAnn :: [Parameter SemanticAnn] -> TerminaType SemanticAnn -> SemanticAnn
-funSemAnn params ts = SemanticAnn (ETy (AppType params ts)) (undocumented Internal)
+funSemAnn params ts = SemanticAnn (ESem (AppType params ts)) (undocumented Internal)
 
 renderExpression :: Expression SemanticAnn -> Text
 renderExpression expr = 

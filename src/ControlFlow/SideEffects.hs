@@ -35,7 +35,7 @@ callMutations e = case e of
   where
 
     mutated :: SemanticAnn -> [Expression SemanticAnn] -> [AccessPath]
-    mutated (SemanticAnn (ETy (AppType ps _)) _) args =
+    mutated (SemanticAnn (ESem (AppType ps _)) _) args =
       [ objectPath obj
       | (p, arg) <- zip ps args
       , isMutableRef (paramType p)

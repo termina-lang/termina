@@ -163,70 +163,70 @@ foldInterfaceMember (InterfaceProcedure ak procId params mods ann) = do
   return $ InterfaceProcedure ak procId params' mods ann'
 
 foldAnnotation :: SemanticAnn -> ConstFoldMonad SemanticAnn
-foldAnnotation (SemanticAnn (ETy (SimpleType ty)) src) = do
+foldAnnotation (SemanticAnn (ESem (SimpleType ty)) src) = do
   ty' <- foldType (getLocation src) ty
-  return $ SemanticAnn (ETy (SimpleType ty')) src
-foldAnnotation (SemanticAnn (ETy (ObjectType ak ty)) src) = do
+  return $ SemanticAnn (ESem (SimpleType ty')) src
+foldAnnotation (SemanticAnn (ESem (ObjectType ak ty)) src) = do
   ty' <- foldType (getLocation src) ty
-  return $ SemanticAnn (ETy (ObjectType ak ty')) src
-foldAnnotation (SemanticAnn (ETy (AccessPortObjType ak ty)) src) = do
+  return $ SemanticAnn (ESem (ObjectType ak ty')) src
+foldAnnotation (SemanticAnn (ESem (AccessPortObjType ak ty)) src) = do
   ty' <- foldType (getLocation src) ty
-  return $ SemanticAnn (ETy (AccessPortObjType ak ty')) src
-foldAnnotation (SemanticAnn (ETy (AppType params ty)) src) = do
+  return $ SemanticAnn (ESem (AccessPortObjType ak ty')) src
+foldAnnotation (SemanticAnn (ESem (AppType params ty)) src) = do
   ty' <- foldType (getLocation src) ty
   params' <- mapM (foldParam (getLocation src)) params
-  return $ SemanticAnn (ETy (AppType params' ty')) src
-foldAnnotation ann@(SemanticAnn (FTy SimpleField) _) = return ann
-foldAnnotation (SemanticAnn (FTy (AccessPortField ifaces)) src) = do
+  return $ SemanticAnn (ESem (AppType params' ty')) src
+foldAnnotation ann@(SemanticAnn (FSem SimpleField) _) = return ann
+foldAnnotation (SemanticAnn (FSem (AccessPortField ifaces)) src) = do
   ifaces' <- mapM foldInterfaceMember ifaces
-  return $ SemanticAnn (FTy (AccessPortField ifaces')) src
-foldAnnotation ann@(SemanticAnn (STy SimpleStmtType) _) = return ann
-foldAnnotation ann@(SemanticAnn (STy NoReturnCallStmtType) _) = return ann
-foldAnnotation (SemanticAnn (STy (MatchCaseStmtType tys)) src) = do
+  return $ SemanticAnn (FSem (AccessPortField ifaces')) src
+foldAnnotation ann@(SemanticAnn (SSem SimpleStmt) _) = return ann
+foldAnnotation ann@(SemanticAnn (SSem NoReturnCallStmt) _) = return ann
+foldAnnotation (SemanticAnn (SSem (MatchCaseStmt tys)) src) = do
   tys' <- mapM (foldType (getLocation src)) tys
-  return $ SemanticAnn (STy (MatchCaseStmtType tys')) src
-foldAnnotation (SemanticAnn (STy (PortConnection (APConnTy pty resTy procs))) src) = do
+  return $ SemanticAnn (SSem (MatchCaseStmt tys')) src
+foldAnnotation (SemanticAnn (SSem (PortConnection (APConn pty resTy procs))) src) = do
   pty' <- foldType (getLocation src) pty
   resTy' <- foldType (getLocation src) resTy
   procs' <- mapM (\(ProcedureSeman ident params mods) -> do
     params' <- mapM (foldParam (getLocation src)) params
     return $ ProcedureSeman ident params' mods) procs
-  return $ SemanticAnn (STy (PortConnection (APConnTy pty' resTy' procs'))) src
-foldAnnotation (SemanticAnn (STy (PortConnection (APAtomicConnTy ty))) src) = do
+  return $ SemanticAnn (SSem (PortConnection (APConn pty' resTy' procs'))) src
+foldAnnotation (SemanticAnn (SSem (PortConnection (APAtomicConn ty))) src) = do
   ty' <- foldType (getLocation src) ty
-  return $ SemanticAnn (STy (PortConnection (APAtomicConnTy ty'))) src
-foldAnnotation (SemanticAnn (STy (PortConnection (APAtomicArrayConnTy ty arrSize arrPortSize))) src) = do
+  return $ SemanticAnn (SSem (PortConnection (APAtomicConn ty'))) src
+foldAnnotation (SemanticAnn (SSem (PortConnection (APAtomicArrayConn ty arrSize arrPortSize))) src) = do
   ty' <- foldType (getLocation src) ty
   arraySizeValue <- evalConstExpression arrSize
   arrayPortSizeValue <- evalConstExpression arrPortSize
   let arrSizeConst = Literal arraySizeValue (buildExpAnn (undocumented (getLocation src)) TUSize)
       arrPortSizeValue = Literal arrayPortSizeValue (buildExpAnn (undocumented (getLocation src)) TUSize)
-  return $ SemanticAnn (STy (PortConnection (APAtomicArrayConnTy ty' arrSizeConst arrPortSizeValue))) src
-foldAnnotation (SemanticAnn (STy (PortConnection (APPoolConnTy ty))) src) = do
+  return $ SemanticAnn (SSem (PortConnection (APAtomicArrayConn ty' arrSizeConst arrPortSizeValue))) src
+foldAnnotation (SemanticAnn (SSem (PortConnection (APPoolConn ty))) src) = do
   ty' <- foldType (getLocation src) ty
-  return $ SemanticAnn (STy (PortConnection (APPoolConnTy ty'))) src
-foldAnnotation (SemanticAnn (STy (PortConnection (APTestPoolConnTy ty))) src) = do
+  return $ SemanticAnn (SSem (PortConnection (APPoolConn ty'))) src
+foldAnnotation (SemanticAnn (SSem (PortConnection (APTestPoolConn ty))) src) = do
   ty' <- foldType (getLocation src) ty
-  return $ SemanticAnn (STy (PortConnection (APTestPoolConnTy ty'))) src
-foldAnnotation (SemanticAnn (STy (PortConnection (APDequeConnTy ty))) src) = do
+  return $ SemanticAnn (SSem (PortConnection (APTestPoolConn ty'))) src
+foldAnnotation (SemanticAnn (SSem (PortConnection (APDequeConn ty))) src) = do
   ty' <- foldType (getLocation src) ty
-  return $ SemanticAnn (STy (PortConnection (APDequeConnTy ty'))) src
-foldAnnotation (SemanticAnn (STy (PortConnection (SPConnTy ty ident))) src) = do
+  return $ SemanticAnn (SSem (PortConnection (APDequeConn ty'))) src
+foldAnnotation (SemanticAnn (SSem (PortConnection (SPConn ty ident))) src) = do
   ty' <- foldType (getLocation src) ty
-  return $ SemanticAnn (STy (PortConnection (SPConnTy ty' ident))) src
-foldAnnotation (SemanticAnn (STy (PortConnection (InPConnTy ty ident))) src) = do
+  return $ SemanticAnn (SSem (PortConnection (SPConn ty' ident))) src
+foldAnnotation (SemanticAnn (SSem (PortConnection (InPConn ty ident))) src) = do
   ty' <- foldType (getLocation src) ty
-  return $ SemanticAnn (STy (PortConnection (InPConnTy ty' ident))) src
-foldAnnotation (SemanticAnn (STy (PortConnection (OutPConnTy ty))) src) = do
+  return $ SemanticAnn (SSem (PortConnection (InPConn ty' ident))) src
+foldAnnotation (SemanticAnn (SSem (PortConnection (OutPConn ty))) src) = do
   ty' <- foldType (getLocation src) ty
-  return $ SemanticAnn (STy (PortConnection (OutPConnTy ty'))) src
-foldAnnotation (SemanticAnn (GTy ty) src) = do
+  return $ SemanticAnn (SSem (PortConnection (OutPConn ty'))) src
+foldAnnotation (SemanticAnn (GSem ty) src) = do
   ty' <- foldType (getLocation src) ty
-  return $ SemanticAnn (GTy ty') src
-foldAnnotation ann@(SemanticAnn (TTy SimpleTypeDef) _) = return ann
-foldAnnotation (SemanticAnn (TTy (ResourceClassTypeDef ifaces)) src) = do
+  return $ SemanticAnn (GSem ty') src
+foldAnnotation ann@(SemanticAnn (TSem SimpleTypeDef) _) = return ann
+foldAnnotation (SemanticAnn (TSem (ResourceClassTypeDef ifaces)) src) = do
   ifaces' <- mapM foldInterface ifaces
-  return $ SemanticAnn (TTy (ResourceClassTypeDef ifaces')) src
+  return $ SemanticAnn (TSem (ResourceClassTypeDef ifaces')) src
 
   where
 
@@ -234,19 +234,19 @@ foldAnnotation (SemanticAnn (TTy (ResourceClassTypeDef ifaces)) src) = do
       procs' <- mapM foldInterfaceMember procs
       return $ TypeDefinition (Interface kind iface extends procs' mods) ann
     foldInterface decl = return decl
-foldAnnotation ann@(SemanticAnn VTy _) = return ann
-foldAnnotation ann@(SemanticAnn (ITy _) _) = return ann
-foldAnnotation (SemanticAnn (FnTy (FunctionSeman params rty mode)) src) = do
+foldAnnotation ann@(SemanticAnn VSem _) = return ann
+foldAnnotation ann@(SemanticAnn (ISem _) _) = return ann
+foldAnnotation (SemanticAnn (FnSem (FunctionSeman params rty mode)) src) = do
   rty' <- foldType (getLocation src) rty
   params' <- mapM (foldParam (getLocation src)) params
-  return $ SemanticAnn (FnTy (FunctionSeman params' rty' mode)) src
+  return $ SemanticAnn (FnSem (FunctionSeman params' rty' mode)) src
 
 foldFieldValueAssignment :: FieldAssignment SemanticAnn -> ConstFoldMonad (FieldAssignment SemanticAnn)
 foldFieldValueAssignment (FieldValueAssignment ident expr ann) = do
   ann' <- foldAnnotation ann
   expr' <- foldExpression expr
   case ann' of 
-    (SemanticAnn (ETy (SimpleType exprTy)) exprLoc) -> 
+    (SemanticAnn (ESem (SimpleType exprTy)) exprLoc) -> 
       checkType (getLocation exprLoc) exprTy expr'
     _ -> return ()
   return $ FieldValueAssignment ident expr' ann'
@@ -258,7 +258,7 @@ foldFieldValueAssignment (FieldPortConnection kind id1 id2 ann) = do
   let connLoc = getLocation ann
   ann' <- foldAnnotation ann
   case ann' of
-    (SemanticAnn (STy (PortConnection (APAtomicArrayConnTy _ portSize glbSize))) _) -> do
+    (SemanticAnn (SSem (PortConnection (APAtomicArrayConn _ portSize glbSize))) _) -> do
       case (portSize, glbSize) of
         (Literal (I (TInteger portSizeValue _) _) _, Literal (I (TInteger glbSizeValue _) _) _) -> do
           if portSizeValue == glbSizeValue then
@@ -475,7 +475,7 @@ foldExpression (ArraySliceExpression ak obj lower upper ann) = do
   ann' <- foldAnnotation ann
   obj' <- foldObject obj
   exprTy <- case ann' of
-    (SemanticAnn (ETy (SimpleType ty)) _) -> return ty
+    (SemanticAnn (ESem (SimpleType ty)) _) -> return ty
     _ -> throwError $ annotateError Internal EInvalidConstantEvaluation
   objTy <- getObjType obj'
   lower' <- foldExpression lower
@@ -719,7 +719,7 @@ foldAtomicIndex obj obj' index' folded = do
 -- called through an access port, including the system port, is a block of its
 -- own, so both foldExpression and foldBasicBlock call this.
 checkCallArgs :: SemanticAnn -> [Expression SemanticAnn] -> ConstFoldMonad ()
-checkCallArgs (SemanticAnn (ETy (AppType params _ty)) exprLoc) args =
+checkCallArgs (SemanticAnn (ESem (AppType params _ty)) exprLoc) args =
   zipWithM_ (\param arg -> case param of
     Parameter _ paramTy _ -> checkType (getLocation exprLoc) paramTy arg) params args
 checkCallArgs _ _ = throwError $ annotateError Internal EInvalidConstantEvaluation

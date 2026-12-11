@@ -79,7 +79,7 @@ builtinParameter ident ty = Parameter ident ty (buildExpAnn (undocumented Intern
 -- | A function of the language whose body the OSAL provides.
 builtinFunction :: Identifier -> [Parameter SemanticAnn] -> TerminaType SemanticAnn -> GlobalDecl SemanticAnn
 builtinFunction ident params ty =
-  ExternFunction (internalBinderIdent ident) params (Just ty) Returns [] (SemanticAnn (FnTy (FunctionSeman params ty Returns)) (undocumented Internal))
+  ExternFunction (internalBinderIdent ident) params (Just ty) Returns [] (SemanticAnn (FnSem (FunctionSeman params ty Returns)) (undocumented Internal))
 
 -- | A type that the language or the platform declares.
 builtinType :: SemanTypeDef SemanticAnn -> GlobalDecl SemanticAnn

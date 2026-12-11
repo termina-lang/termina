@@ -36,7 +36,7 @@ appendRegularBlock acc currBlock [] =
     return $ currBlock : acc
 appendRegularBlock acc currBlock@(RegularBlock currStmts) (stmt : xs) =
     case stmt of
-        SAST.SingleExpStmt _ (SemanticAnn (STy NoReturnCallStmtType) _) ->
+        SAST.SingleExpStmt _ (SemanticAnn (SSem NoReturnCallStmt) _) ->
             lowerStatements (currBlock : acc) (stmt : xs)
         SAST.SingleExpStmt expr ann ->
             case expr of
@@ -81,7 +81,7 @@ lowerStatements acc [] =
     return acc
 lowerStatements acc (stmt : xs) =
     case stmt of
-        SAST.SingleExpStmt expr ann@(SemanticAnn (STy NoReturnCallStmtType) _) ->
+        SAST.SingleExpStmt expr ann@(SemanticAnn (SSem NoReturnCallStmt) _) ->
             lowerStatements (NoReturnCall expr ann : acc) xs
         -- | Procedure calls are always a single statement, since they do not
         -- return any value.  For those cases, we shall create a new single
