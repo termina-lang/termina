@@ -25,9 +25,9 @@ data Object a
   | CheckedArrayIndex (Object a) (Expression a) a
   -- | An array access whose index is known to fall inside the array.
   | UncheckedArrayIndex (Object a) (Expression a) a
-  | MemberAccess (Object a) Identifier a
+  | MemberAccess (Object a) (Ident a) a
   | Dereference (Object a) a
-  | DereferenceMemberAccess (Object a) Identifier a
+  | DereferenceMemberAccess (Object a) (Ident a) a
   | Unbox (Object a) a
   deriving (Show, Functor)
 
@@ -42,16 +42,16 @@ data Expression a
   | UncheckedBinOp Op (Expression a) (Expression a) a
   | ReferenceExpression AccessKind (Object a) a
   | Casting (Expression a) (TerminaType a) a
-  | FunctionCall Identifier [Expression a] a
-  | MemberFunctionCall (Object a) Identifier [Expression a] a
-  | DerefMemberFunctionCall (Object a) Identifier [Expression a] a
+  | FunctionCall (Ident a) [Expression a] a
+  | MemberFunctionCall (Object a) (Ident a) [Expression a] a
+  | DerefMemberFunctionCall (Object a) (Ident a) [Expression a] a
   | ArrayInitializer (Expression a) (Expression a) a
   | ArrayExprListInitializer [Expression a] a
   | StructInitializer [FieldAssignment' Expression a] a
-  | EnumVariantInitializer Identifier Identifier [Expression a] a
+  | EnumVariantInitializer (Ident a) (Ident a) [Expression a] a
   | MonadicVariantInitializer (MonadicVariant' Expression a) a
   | StringInitializer String a
-  | IsEnumVariantExpression (Expression a) Identifier Identifier a
+  | IsEnumVariantExpression (Expression a) (Ident a) (Ident a) a
   | IsMonadicVariantExpression (Expression a) MonadicVariantLabel a
   -- | An array slice whose bounds go through the slice check.
   | CheckedArraySlice AccessKind (Object a) (Expression a) (Expression a) a
@@ -96,8 +96,8 @@ elaboratedTree = Tree children node
       Name ident ann -> RootNode ident ann
       CheckedArrayIndex inner index _ -> IndexNode inner index
       UncheckedArrayIndex inner index _ -> IndexNode inner index
-      MemberAccess inner ident _ -> FieldNode inner ident
-      DereferenceMemberAccess inner ident _ -> DerefFieldNode inner ident
+      MemberAccess inner ident _ -> FieldNode inner (identName ident)
+      DereferenceMemberAccess inner ident _ -> DerefFieldNode inner (identName ident)
       Dereference inner _ -> DerefNode inner
       Unbox inner _ -> UnboxNode inner
 

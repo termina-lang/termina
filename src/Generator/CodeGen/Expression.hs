@@ -180,11 +180,11 @@ genObject (CheckedArrayIndex obj index ann) = do
 genObject (UncheckedArrayIndex obj index _ann) = do
     cIndex <- genExpression index
     genArrayAccess obj cIndex
-genObject o@(MemberAccess obj identifier _ann) = do
+genObject o@(MemberAccess obj (Ident identifier _) _ann) = do
     cObj <- genObject obj
     ctype <- getObjType o >>= genType noqual
     return $ cObj @. identifier @: ctype
-genObject o@(DereferenceMemberAccess obj identifier _ann) = do
+genObject o@(DereferenceMemberAccess obj (Ident identifier _) _ann) = do
     cObj <- genObject obj
     ctype <- getObjType o >>= genType noqual
     return $ cObj @. identifier @: ctype
@@ -633,16 +633,16 @@ genExpression (ReferenceExpression _ obj ann) = do
         (TArray {}) -> return $ cObj @: getCObjType cObj |>> getLocation ann
         _ -> do
             return $ addrOf cObj |>> getLocation ann
-genExpression e@(FunctionCall name args ann) = do
+genExpression e@(FunctionCall (Ident name _) args ann) = do
     cRetType <- getExprType e >>= genType noqual
     cArgs <- mapM genExpression args
     let cFunctionType = CTFunction cRetType . fmap getCExprType $ cArgs
     return $ (name @: cFunctionType) @@ cArgs |>> getLocation ann
-genExpression (MemberFunctionCall obj ident args ann) = do
+genExpression (MemberFunctionCall obj (Ident ident _) args ann) = do
     genMemberFunctionAccess obj ident args ann
-genExpression (DerefMemberFunctionCall obj ident args ann) =
+genExpression (DerefMemberFunctionCall obj (Ident ident _) args ann) =
     genMemberFunctionAccess obj ident args ann
-genExpression (IsEnumVariantExpression value enum this_variant ann) = do
+genExpression (IsEnumVariantExpression value (Ident enum _) (Ident this_variant _) ann) = do
     leftExpr <- genTestedVariant value ann
     let rightExpr = (enum <::> this_variant) @: enumFieldType |>> getLocation ann
     return $ leftExpr @== rightExpr |>> getLocation ann
@@ -766,7 +766,7 @@ genInitializerExpr e@(MonadicVariantInitializer mv ann) = do
         Failure v -> singlePayload statusFailureTag statusFailureVariant v
         Ok v -> singlePayload resultOkTag resultOkVariant v
         Error v -> singlePayload resultErrorTag resultErrorVariant v
-genInitializerExpr e@(EnumVariantInitializer ts this_variant params ann) = do
+genInitializerExpr e@(EnumVariantInitializer (Ident ts _) (Ident this_variant _) params ann) = do
     cType <- getExprType e >>= genType noqual
     let tagExpr = (ts <::> this_variant) @: enumFieldType |>> getLocation ann
     cParams <- zipWithM (\p i -> do

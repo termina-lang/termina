@@ -159,18 +159,18 @@ persistentEffect known e =
     -- 'callMutations'.
     receiverMutation = case e of
       MemberFunctionCall _ method _ ann
-        | method `S.member` mutableSelf known -> Just (MutatesReceiver (getLocation ann))
+        | identName method `S.member` mutableSelf known -> Just (MutatesReceiver (getLocation ann))
       DerefMemberFunctionCall _ method _ ann
-        | method `S.member` mutableSelf known -> Just (MutatesReceiver (getLocation ann))
+        | identName method `S.member` mutableSelf known -> Just (MutatesReceiver (getLocation ann))
       _ -> Nothing
 
     -- | A call reaches whatever its callee carries: a method that takes
     -- @&self@ writes nothing, but it may read a loc field or index an
     -- array, and that effect belongs to the expression that calls it.
     reachedEffect = case e of
-      FunctionCall name _ ann           -> reaches name ann (effectfulFuns known)
-      MemberFunctionCall _ name _ ann   -> reaches name ann (effectfulMems known)
-      DerefMemberFunctionCall _ name _ ann -> reaches name ann (effectfulMems known)
+      FunctionCall name _ ann           -> reaches (identName name) ann (effectfulFuns known)
+      MemberFunctionCall _ name _ ann   -> reaches (identName name) ann (effectfulMems known)
+      DerefMemberFunctionCall _ name _ ann -> reaches (identName name) ann (effectfulMems known)
       _                                 -> Nothing
 
     reaches name ann carried =
@@ -190,8 +190,8 @@ subtreeMutations mutableMethods e =
     argMutations = [ (p, loc) | p <- callMutations e ]
 
     receiverMutation = case e of
-      MemberFunctionCall obj method _ _      | method `S.member` mutableMethods -> [(objectPath obj, loc)]
-      DerefMemberFunctionCall obj method _ _ | method `S.member` mutableMethods -> [(objectPath obj, loc)]
+      MemberFunctionCall obj method _ _      | identName method `S.member` mutableMethods -> [(objectPath obj, loc)]
+      DerefMemberFunctionCall obj method _ _ | identName method `S.member` mutableMethods -> [(objectPath obj, loc)]
       _ -> []
 
 -- | The objects read anywhere in a subtree (by value, or through an immutable
@@ -234,10 +234,10 @@ checkExpression expr = case expr of
   Casting e _ _ -> checkExpression e
   FunctionCall _ args _ -> mapM_ checkExpression args
   MemberFunctionCall obj method args _ -> do
-    registerMutableSelfReceiver method obj
+    registerMutableSelfReceiver (identName method) obj
     mapM_ checkExpression (args ++ indexExpressions obj)
   DerefMemberFunctionCall obj method args _ -> do
-    registerMutableSelfReceiver method obj
+    registerMutableSelfReceiver (identName method) obj
     mapM_ checkExpression (args ++ indexExpressions obj)
   ArrayInitializer e size _ -> do
     checkExpression e

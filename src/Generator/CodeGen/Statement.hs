@@ -103,7 +103,7 @@ genEnumAssign ::
 genEnumAssign loc before level cObj expr = do
     case expr of
         -- \| This function can only be called with a field values assignments expressions
-        (EnumVariantInitializer ts this_variant params ann) -> do
+        (EnumVariantInitializer (Ident ts _) (Ident this_variant _) params ann) -> do
             let exprCAnn = buildGenericAnn ann
             cParams <- zipWithM (\e index -> do
                 cType <- getExprType e >>= genType noqual
@@ -1102,10 +1102,10 @@ genInterfaceCall obj ident args ann = do
     -- Generate the C code for the object
     typeObj <- getObjType obj
     cObj <- case (obj, typeObj) of
-        (MemberAccess obj' identifier _ann, TAccessPort (TInterface _ iface)) -> do
+        (MemberAccess obj' (Ident identifier _) _ann, TAccessPort (TInterface _ iface)) -> do
             cObj' <- genObject obj'
             return $ cObj' @. identifier @: CTTypeDef iface noqual
-        (DereferenceMemberAccess obj' identifier _ann, TAccessPort (TInterface _ iface)) -> do
+        (DereferenceMemberAccess obj' (Ident identifier _) _ann, TAccessPort (TInterface _ iface)) -> do
             cObj' <- genObject obj'
             return $ cObj' @. identifier @: CTTypeDef iface noqual
         _ -> throwError $ InternalError $ "Invalid object in procedure call: " ++ show obj
