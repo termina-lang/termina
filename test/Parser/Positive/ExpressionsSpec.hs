@@ -101,12 +101,12 @@ spec = describe "Parser: expressions" $ do
   describe "enum variant test" $
     it "parses an 'is' enum variant test" $
       expr "x is Colour::Red" `shouldSatisfy` \case
-        Right (IsEnumVariantExpression (AccessObject _) "Colour" "Red" _) -> True; _ -> False
+        Right (IsEnumVariantExpression (AccessObject _) (Ident "Colour" _) (Ident "Red" _) _) -> True; _ -> False
 
   describe "'is' on a value that is not an object" $ do
     it "parses an enum variant test on a call" $
       expr "f(x) is Colour::Red" `shouldSatisfy` \case
-        Right (IsEnumVariantExpression (FunctionCall "f" _ _) "Colour" "Red" _) -> True; _ -> False
+        Right (IsEnumVariantExpression (FunctionCall "f" _ _) (Ident "Colour" _) (Ident "Red" _) _) -> True; _ -> False
     it "parses a monadic variant test on a method call" $
       expr "self->m(x) is None" `shouldSatisfy` \case
         Right (IsMonadicVariantExpression (DerefMemberFunctionCall _ "m" _ _) NoneLabel _) -> True; _ -> False

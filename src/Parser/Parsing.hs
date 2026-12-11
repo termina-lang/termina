@@ -710,9 +710,9 @@ enumVariantExprParser :: TerminaParser (Expression ParserAnn)
 enumVariantExprParser = do
   current <- getState
   startPos <- getPosition
-  enum <- identifierParser
+  enum <- identParser
   _ <- reservedOp "::"
-  variant <- identifierParser
+  variant <- identParser
   parameterList <-
     option [] (parens (sepBy (try expressionParser) comma))
   EnumVariantInitializer enum variant parameterList . located current startPos <$> getPosition
@@ -727,7 +727,7 @@ isVariantExprParser = do
   value <- try functionCallParser <|> try accessObjectParser <|> parensExprParser
   _ <- reserved "is"
   test <- (IsMonadicVariantExpression value <$> monadicLabel)
-    <|> (IsEnumVariantExpression value <$> identifierParser <* reservedOp "::" <*> identifierParser)
+    <|> (IsEnumVariantExpression value <$> identParser <* reservedOp "::" <*> identParser)
   test . located current startPos <$> getPosition
 
   where

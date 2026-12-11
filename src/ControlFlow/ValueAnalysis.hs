@@ -737,8 +737,8 @@ refine holds cond@(IsEnumVariantExpression (AccessObject obj) _enum variant _) |
   let loc = getLocation . getAnnotation $ cond
   if holds
     then setValues cell range (Refined loc)
-           (Just (Discrete (S.singleton (Variant variant))))
-    else ruleOut loc obj cell (Variant variant)
+           (Just (Discrete (S.singleton (Variant (identName variant)))))
+    else ruleOut loc obj cell (Variant (identName variant))
 refine True (BinOp LogicalAnd left right _) = do
   refine True left
   refine True right
@@ -1231,7 +1231,7 @@ abstractValue global locals (BinOp op left right _) = do
   B <$> compareValues op leftValues rightValues
 abstractValue global locals (IsEnumVariantExpression value _enum variant _) = do
   values <- valuesIn global locals value
-  B <$> isVariant variant values
+  B <$> isVariant (identName variant) values
 abstractValue global locals (IsMonadicVariantExpression value label _) = do
   values <- valuesIn global locals value
   B <$> isVariant (labelName label) values
@@ -1268,7 +1268,7 @@ valuesIn global locals expr =
         -- | A variant written out, with or without data attached, says which
         -- variant it is.
         EnumVariantInitializer _enum variant _args _ ->
-          Just (Discrete (S.singleton (Variant variant)))
+          Just (Discrete (S.singleton (Variant (identName variant))))
         MonadicVariantInitializer monadic _ ->
           Just (Discrete (S.singleton (Variant (monadicName monadic))))
         FunctionCall {} -> returnedBy global locals expr >>= wholeOf

@@ -102,6 +102,9 @@ data IdentSeman
   -- | A reference to a top-level element: a type, a function, a global or a
   -- constant
   | TopLevelRef
+  -- | A reference to a member of a type: a variant of an enum, a field or a
+  -- procedure, with the name of the type that declares it
+  | MemberRef Identifier
   deriving Show
 
 -- | Semantic information of an element, by the kind of element it annotates
@@ -283,6 +286,16 @@ topLevelRefIdent (Ident ident src) = Ident ident (SemanticAnn (ISem TopLevelRef)
 -- transpiler builds by hand.
 internalTopLevelRefIdent :: Identifier -> Ident SemanticAnn
 internalTopLevelRefIdent ident = topLevelRefIdent (Ident ident (undocumented Internal))
+
+-- | An identifier written in the source that refers to a member of a type,
+-- given the name of the type.
+memberRefIdent :: Identifier -> Ident ParserAnn -> Ident SemanticAnn
+memberRefIdent owner (Ident ident src) = Ident ident (SemanticAnn (ISem (MemberRef owner)) src)
+
+-- | An identifier that refers to a member of a type, in an element that the
+-- transpiler builds by hand.
+internalMemberRefIdent :: Identifier -> Identifier -> Ident SemanticAnn
+internalMemberRefIdent owner ident = memberRefIdent owner (Ident ident (undocumented Internal))
 
 -- | The identifier that a declaration introduces.
 binderIdent :: Ident ParserAnn -> Ident SemanticAnn

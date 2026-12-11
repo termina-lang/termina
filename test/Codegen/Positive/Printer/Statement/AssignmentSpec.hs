@@ -94,8 +94,8 @@ enum0 = Name "enum0" messageObjSemAnn
 enum1 = Name "enum1" messageObjSemAnn
 
 enum0Assign, enum1Assign :: Statement SemanticAnn
-enum0Assign = AssignmentStmt enum0 (EnumVariantInitializer "Message" "Reset" [] messageExprSemAnn) stmtSemAnn
-enum1Assign = AssignmentStmt enum1 (EnumVariantInitializer "Message" "In" [uint32Const0, uint32Const0] messageExprSemAnn) stmtSemAnn
+enum0Assign = AssignmentStmt enum0 (EnumVariantInitializer (internalTopLevelRefIdent "Message") (internalMemberRefIdent "Message" "Reset") [] messageExprSemAnn) stmtSemAnn
+enum1Assign = AssignmentStmt enum1 (EnumVariantInitializer (internalTopLevelRefIdent "Message") (internalMemberRefIdent "Message" "In") [uint32Const0, uint32Const0] messageExprSemAnn) stmtSemAnn
 
 boxVar0 :: Object SemanticAnn
 boxVar0 = Name "box_var0" boxUInt32SemAnn

@@ -273,11 +273,11 @@ exprRefs locals (SAST.ArrayExprListInitializer es _) = concatMap (exprRefs local
 exprRefs locals (SAST.StructInitializer assignments _) =
     concatMap (fieldRefs locals) assignments
 exprRefs locals (SAST.EnumVariantInitializer ident _ args ann) =
-    Ref (getLocation ann) (TopLevel ident) : concatMap (exprRefs locals) args
+    Ref (getLocation ann) (TopLevel (SAST.identName ident)) : concatMap (exprRefs locals) args
 exprRefs locals (SAST.MonadicVariantInitializer variant _) = variantRefs locals variant
 exprRefs _ (SAST.StringInitializer _ _) = []
 exprRefs locals (SAST.IsEnumVariantExpression value ident _ ann) =
-    Ref (getLocation ann) (TopLevel ident) : exprRefs locals value
+    Ref (getLocation ann) (TopLevel (SAST.identName ident)) : exprRefs locals value
 exprRefs locals (SAST.IsMonadicVariantExpression value _ _) = exprRefs locals value
 exprRefs locals (SAST.ArraySliceExpression _ obj from to _) =
     objRefs locals obj ++ exprRefs locals from ++ exprRefs locals to

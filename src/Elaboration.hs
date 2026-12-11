@@ -207,10 +207,10 @@ elabExpr d e = case e of
   LAST.ArrayInitializer inner size ann -> ArrayInitializer <$> expr inner <*> expr size <*> pure ann
   LAST.ArrayExprListInitializer exprs ann -> ArrayExprListInitializer <$> mapM expr exprs <*> pure ann
   LAST.StructInitializer fields ann -> StructInitializer <$> mapM field fields <*> pure ann
-  LAST.EnumVariantInitializer enum variant args ann -> EnumVariantInitializer enum variant <$> mapM expr args <*> pure ann
+  LAST.EnumVariantInitializer enum variant args ann -> EnumVariantInitializer (identName enum) (identName variant) <$> mapM expr args <*> pure ann
   LAST.MonadicVariantInitializer variant ann -> MonadicVariantInitializer <$> monadic variant <*> pure ann
   LAST.StringInitializer str ann -> pure (StringInitializer str ann)
-  LAST.IsEnumVariantExpression value enum variant ann -> (\v -> IsEnumVariantExpression v enum variant ann) <$> expr value
+  LAST.IsEnumVariantExpression value enum variant ann -> (\v -> IsEnumVariantExpression v (identName enum) (identName variant) ann) <$> expr value
   LAST.IsMonadicVariantExpression value label ann -> (\v -> IsMonadicVariantExpression v label ann) <$> expr value
   LAST.ArraySliceExpression ak obj lower upper ann -> do
     unchecked <- d (expressionChecks e)

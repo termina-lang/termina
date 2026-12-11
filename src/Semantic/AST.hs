@@ -71,16 +71,16 @@ data Expression
     a
   -- These two can only be used as the RHS of an assignment or as a case of a match expression:
   | EnumVariantInitializer
-    Identifier -- ^ Enum identifier
-    Identifier -- ^ Variant identifier
+    (Ident a) -- ^ Enum identifier
+    (Ident a) -- ^ Variant identifier
     [Expression a] -- ^ list of expressions
     a
   | MonadicVariantInitializer (MonadicVariant a) a
   | StringInitializer String a -- ^ String literal
   | IsEnumVariantExpression
     (Expression a) -- ^ Enum value
-    Identifier -- ^ Enum identifier
-    Identifier -- ^ Variant identifier a
+    (Ident a) -- ^ Enum identifier
+    (Ident a) -- ^ Variant identifier a
     a
   | IsMonadicVariantExpression
     (Expression a) -- ^ Option, Status or Result value
@@ -110,13 +110,13 @@ instance ShowText (Expression a) where
     showText (StructInitializer fs _) = 
         "{" <> T.intercalate ", " (map showText fs) <> "}"
     showText (EnumVariantInitializer ident variant args _) = 
-        T.pack ident <> "::" <> T.pack variant <> "(" <> T.intercalate ", " (map showText args) <> ")"
+        T.pack (identName ident) <> "::" <> T.pack (identName variant) <> "(" <> T.intercalate ", " (map showText args) <> ")"
     showText (MonadicVariantInitializer ov _) = 
         "Some(" <> showText ov <> ")"
     showText (StringInitializer str _) = 
         "\"" <> T.pack str <> "\""
     showText (IsEnumVariantExpression obj ident variant _) = 
-        showText obj <> " is " <> T.pack ident <> "::" <> T.pack variant
+        showText obj <> " is " <> T.pack (identName ident) <> "::" <> T.pack (identName variant)
     showText (IsMonadicVariantExpression obj variant _) = 
         showText obj <> " is " <> showText variant
     showText (ArraySliceExpression ak obj lower upper _) = 

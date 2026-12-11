@@ -69,8 +69,8 @@ struct0 = DeclarationStmt (internalBinderIdent "struct0") Mutable tmDescriptorTS
 struct1 = DeclarationStmt (internalBinderIdent "struct1") Mutable tmDescriptorTS (Just (AccessObject (Name "struct0" tmDescriptorObjSemAnn))) stmtSemAnn
 
 enum0, enum1 :: Statement SemanticAnn
-enum0 = DeclarationStmt (internalBinderIdent "enum0") Mutable messageTS (Just (EnumVariantInitializer "Message" "Reset" [] messageExprSemAnn)) stmtSemAnn
-enum1 = DeclarationStmt (internalBinderIdent "enum1") Mutable messageTS (Just (EnumVariantInitializer "Message" "In" [uint32Const0, uint32Const0] messageExprSemAnn)) stmtSemAnn
+enum0 = DeclarationStmt (internalBinderIdent "enum0") Mutable messageTS (Just (EnumVariantInitializer (internalTopLevelRefIdent "Message") (internalMemberRefIdent "Message" "Reset") [] messageExprSemAnn)) stmtSemAnn
+enum1 = DeclarationStmt (internalBinderIdent "enum1") Mutable messageTS (Just (EnumVariantInitializer (internalTopLevelRefIdent "Message") (internalMemberRefIdent "Message" "In") [uint32Const0, uint32Const0] messageExprSemAnn)) stmtSemAnn
 
 boxVar0 :: Expression SemanticAnn
 boxVar0 = AccessObject (Name "box_var0" boxUInt32SemAnn)
