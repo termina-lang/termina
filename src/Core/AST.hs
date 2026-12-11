@@ -638,22 +638,22 @@ data Parameter' ty a = Parameter {
 } deriving (Show, Functor, Foldable)
 
 data FieldAssignment' expr a =
-  FieldValueAssignment Identifier (expr a) a
-  | FieldAddressAssignment Identifier (expr a) a
-  | FieldPortConnection PortConnectionKind Identifier Identifier a
+  FieldValueAssignment (Ident a) (expr a) a
+  | FieldAddressAssignment (Ident a) (expr a) a
+  | FieldPortConnection PortConnectionKind (Ident a) (Ident a) a
   deriving (Show, Functor, Foldable)
 
 instance (ShowText (expr a)) => ShowText (FieldAssignment' expr a) where
     showText (FieldValueAssignment ident expr _) =
-        T.pack ident <> " = " <> showText expr
+        T.pack (identName ident) <> " = " <> showText expr
     showText (FieldAddressAssignment ident addr _) =
-        T.pack ident <> " @ " <> showText addr
+        T.pack (identName ident) <> " @ " <> showText addr
     showText (FieldPortConnection InboundPortConnection ident glb _) =
-        T.pack ident <> " <- " <> T.pack glb
+        T.pack (identName ident) <> " <- " <> T.pack (identName glb)
     showText (FieldPortConnection OutboundPortConnection ident glb _) =
-        T.pack ident <> " -> " <> T.pack glb
+        T.pack (identName ident) <> " -> " <> T.pack (identName glb)
     showText (FieldPortConnection AccessPortConnection ident glb _) =
-        T.pack ident <> " <-> " <> T.pack glb
+        T.pack (identName ident) <> " <-> " <> T.pack (identName glb)
 
 data FieldDefinition' ty a = FieldDefinition {
   fieldIdentifier      :: Ident a

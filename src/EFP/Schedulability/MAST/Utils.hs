@@ -115,10 +115,10 @@ insertSchedulingServer server@(MASTRegularSchedulingServer serverId _ _) = do
     modify $ \s -> s { schedulingServers = M.insert serverId server servers }
 
 getTimerPeriod :: SAST.Expression a -> MASTGenMonad Time
-getTimerPeriod (SAST.StructInitializer [FieldValueAssignment "period" (SAST.StructInitializer fields _) _] _) = do
+getTimerPeriod (SAST.StructInitializer [FieldValueAssignment (Ident "period" _) (SAST.StructInitializer fields _) _] _) = do
     fieldMap <- foldM (\acc field ->
         case field of 
-            FieldValueAssignment fname fexpr _ -> return $ M.insert fname fexpr acc
+            FieldValueAssignment fname fexpr _ -> return $ M.insert (identName fname) fexpr acc
             _ -> throwError . annotateError Internal $ EInvalidTimerPeriodExpression
         )  M.empty fields
     seconds <- case M.lookup "tv_sec" fieldMap of

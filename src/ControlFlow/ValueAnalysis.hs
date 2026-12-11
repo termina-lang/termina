@@ -1434,7 +1434,7 @@ fieldsIn global locals expr =
 
     assigned (FieldValueAssignment fieldName value _) = do
       values <- valuesIn global locals value
-      return ([fieldName], values)
+      return ([identName fieldName], values)
     assigned _ = Nothing
 
     -- | The cells of the source, filed under the path that hangs below it.

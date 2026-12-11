@@ -70,15 +70,15 @@ uint32Const0xFFFF0000 = Literal (I (TInteger 4294901760 DecRepr) (Just TUInt32))
 structAFieldsInit0 :: Expression SemanticAnn
 structAFieldsInit0 = 
     StructInitializer 
-        [FieldValueAssignment "field_a" uint32Const0 stmtSemAnn,
-         FieldValueAssignment "field_b" (ArrayInitializer uint32Const0 (buildConstExprTUSize 10) arrayExprAnn) stmtSemAnn,
-         FieldValueAssignment "field_c" uint32Const0xFFFF0000 stmtSemAnn] structAExprSemAnn
+        [FieldValueAssignment (internalMemberRefIdent "StructA" "field_a") uint32Const0 stmtSemAnn,
+         FieldValueAssignment (internalMemberRefIdent "StructA" "field_b") (ArrayInitializer uint32Const0 (buildConstExprTUSize 10) arrayExprAnn) stmtSemAnn,
+         FieldValueAssignment (internalMemberRefIdent "StructA" "field_c") uint32Const0xFFFF0000 stmtSemAnn] structAExprSemAnn
 
 tmDescriptorFieldsInit0 :: Expression SemanticAnn
 tmDescriptorFieldsInit0 = 
     StructInitializer
-        [FieldValueAssignment "field0" uint32Const0 stmtSemAnn,
-         FieldValueAssignment "field1" structAFieldsInit0 stmtSemAnn] tmDescriptorExprSemAnn
+        [FieldValueAssignment (internalMemberRefIdent "TMDescriptor" "field0") uint32Const0 stmtSemAnn,
+         FieldValueAssignment (internalMemberRefIdent "TMDescriptor" "field1") structAFieldsInit0 stmtSemAnn] tmDescriptorExprSemAnn
 
 
 struct0, struct1 :: Object SemanticAnn

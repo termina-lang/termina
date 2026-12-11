@@ -41,7 +41,7 @@ genAtomicArrayInitialization ::
     -> CGenerator [CCompoundBlockItem]
 genAtomicArrayInitialization loc before level cObj expr = do
     case expr of 
-        (StructInitializer [FieldValueAssignment "values" assignmentExpr _] _ann) -> do
+        (StructInitializer [FieldValueAssignment (Ident "values" _) assignmentExpr _] _ann) -> do
             case assignmentExpr of
                 (ArrayInitializer expr' size _ann) -> do
                     cSize <- genExpression size
@@ -85,7 +85,7 @@ genAtomicInitialization ::
     -> CGenerator [CCompoundBlockItem]
 genAtomicInitialization loc before _level cObj expr = do
     case expr of 
-        (StructInitializer [FieldValueAssignment "value" assignmentExpr _] _ann) -> do
+        (StructInitializer [FieldValueAssignment (Ident "value" _) assignmentExpr _] _ann) -> do
             atomicInit <- genAtomicStore loc before cObj assignmentExpr
             return [atomicInit]
         _ -> throwError $ InternalError $ "Incorrect initialization expression: " ++ show expr 
@@ -437,13 +437,13 @@ genStructAssign loc before level cObj expr = do
             genFieldAssignments :: Bool -> [FieldAssignment SemanticAnn] -> CGenerator [CCompoundBlockItem]
             genFieldAssignments _ [] = return []
             genFieldAssignments before' (FieldValueAssignment fld expr' _: xs) = do
-                fieldInit <- genFieldAssign loc before' level cObj fld expr'
+                fieldInit <- genFieldAssign loc before' level cObj (identName fld) expr'
                 rest <- genFieldAssignments False xs
                 return $ fieldInit ++ rest
             genFieldAssignments before' (FieldAddressAssignment fld addr (SemanticAnn (ESem (SimpleType ts)) _):xs) = do
                 cAddress <- genExpression addr
                 cTs <- genType noqual ts
-                let fieldObj = cObj @. fld @: cTs
+                let fieldObj = cObj @. (identName fld) @: cTs
                 rest <- genFieldAssignments False xs
                 if before' then
                     return $ pre_cr (fieldObj @= cast cTs cAddress) : rest
@@ -452,26 +452,26 @@ genStructAssign loc before level cObj expr = do
             genFieldAssignments before' (FieldPortConnection OutboundPortConnection fld channel (SemanticAnn (SSem (PortConnection (OutPConn _))) _) : xs) = do
                 let cMsgQueue = typeDef msgQueue
                 let cPtrMsgQueue = ptr cMsgQueue
-                let channelExpr = addrOf (channel @: cMsgQueue)
+                let channelExpr = addrOf (identName channel @: cMsgQueue)
                 rest <- genFieldAssignments False xs
                 if before' then
-                    return $ pre_cr (cObj @. fld @: cPtrMsgQueue @= channelExpr) : rest
+                    return $ pre_cr (cObj @. (identName fld) @: cPtrMsgQueue @= channelExpr) : rest
                 else
-                    return $ no_cr (cObj @. fld @: cPtrMsgQueue @= channelExpr) : rest
+                    return $ no_cr (cObj @. (identName fld) @: cPtrMsgQueue @= channelExpr) : rest
             genFieldAssignments before' (FieldPortConnection AccessPortConnection fid resource (SemanticAnn (SSem (PortConnection (APConn (TInterface _ iface) rts procedures))) _) : xs) = do
                 cResourceType <- genType noqual rts
                 let cInterfaceType = typeDef iface
-                    resourceExpr = addrOf (resource @: cResourceType)
+                    resourceExpr = addrOf (identName resource @: cResourceType)
                 rest <- genFieldAssignments False xs
-                cProcedures <- mapM (genProcedureAssignment fid rts) procedures
+                cProcedures <- mapM (genProcedureAssignment (identName fid) rts) procedures
                 if before' then
-                    return $ pre_cr (((cObj @. fid @: cInterfaceType) @. thatField @: void_ptr) @= resourceExpr) : (cProcedures ++ rest)
+                    return $ pre_cr (((cObj @. (identName fid) @: cInterfaceType) @. thatField @: void_ptr) @= resourceExpr) : (cProcedures ++ rest)
                 else
-                    return $ no_cr (((cObj @. fid @: cInterfaceType) @. thatField @: void_ptr) @= resourceExpr) : (cProcedures ++ rest)
+                    return $ no_cr (((cObj @. (identName fid) @: cInterfaceType) @. thatField @: void_ptr) @= resourceExpr) : (cProcedures ++ rest)
             genFieldAssignments before' (FieldPortConnection AccessPortConnection fld resource (SemanticAnn (SSem (PortConnection (APPoolConn {}))) _) : xs) =
-                genAllocatorConnection before' fld (resource @: termina__pool_t) (terminafy "pool") xs
+                genAllocatorConnection before' (identName fld) (identName resource @: termina__pool_t) (terminafy "pool") xs
             genFieldAssignments before' (FieldPortConnection AccessPortConnection fld resource (SemanticAnn (SSem (PortConnection (APTestPoolConn {}))) _) : xs) =
-                genAllocatorConnection before' fld (resource @: typeDef testPool) (terminafy ("test" <::> "pool")) xs
+                genAllocatorConnection before' (identName fld) (identName resource @: typeDef testPool) (terminafy ("test" <::> "pool")) xs
             -- | The ports of a case to a TestEmitter or a TestChannel take the functions of the runtime
             genFieldAssignments before' (FieldPortConnection AccessPortConnection fld resource (SemanticAnn (SSem (PortConnection (APConn accessTy rts procedures))) _) : xs) = do
                 rest <- genFieldAssignments False xs
@@ -481,8 +481,8 @@ genStructAssign loc before level cObj expr = do
                     TTestEmitterAccess _ -> return "emitter"
                     TTestChannelAccess _ -> return "channel"
                     _ -> throwError $ InternalError $ "invalid access port connection: " ++ show accessTy
-                let portFieldObj = cObj @. fld @: cPortType
-                    thatAssignment = portFieldObj @. thatField @: void_ptr @= addrOf (resource @: cResourceType)
+                let portFieldObj = cObj @. (identName fld) @: cPortType
+                    thatAssignment = portFieldObj @. thatField @: void_ptr @= addrOf (identName resource @: cResourceType)
                 let assignFunction :: Identifier -> CType -> CCompoundBlockItem
                     assignFunction procid cFunctionType =
                         no_cr (portFieldObj @. procid @: cFunctionType
@@ -500,27 +500,27 @@ genStructAssign loc before level cObj expr = do
             genFieldAssignments before' (FieldPortConnection AccessPortConnection fld res (SemanticAnn (SSem (PortConnection (APAtomicArrayConn ts size _))) _) : xs) = do
                 rest <- genFieldAssignments False xs
                 cTs <- genType noqual (TArray ts size)
-                let portFieldObj = cObj @. fld @: cTs
+                let portFieldObj = cObj @. (identName fld) @: cTs
                 if before' then
-                    return $ pre_cr (portFieldObj @= (res @: cTs)) : rest
+                    return $ pre_cr (portFieldObj @= (identName res @: cTs)) : rest
                 else
-                    return $ no_cr (portFieldObj @= (res @: cTs)) : rest
+                    return $ no_cr (portFieldObj @= (identName res @: cTs)) : rest
             genFieldAssignments before' (FieldPortConnection AccessPortConnection fld res (SemanticAnn (SSem (PortConnection (APAtomicConn ts))) _) : xs) = do
                 rest <- genFieldAssignments False xs
                 cTs <- genType noqual ts
-                let portFieldObj = cObj @. fld @: ptr cTs
-                    cResourceType = CTTypeDef res noqual
+                let portFieldObj = cObj @. (identName fld) @: ptr cTs
+                    cResourceType = CTTypeDef (identName res) noqual
                 if before' then
-                    return $ pre_cr (portFieldObj @= addrOf (res @: cResourceType)) : rest
+                    return $ pre_cr (portFieldObj @= addrOf (identName res @: cResourceType)) : rest
                 else
-                    return $ no_cr (portFieldObj @= addrOf (res @: cResourceType)) : rest
+                    return $ no_cr (portFieldObj @= addrOf (identName res @: cResourceType)) : rest
             genFieldAssignments before' (FieldPortConnection AccessPortConnection fld res (SemanticAnn (SSem (PortConnection (APDequeConn {}))) _) : xs) = do
                 rest <- genFieldAssignments False xs
-                let portFieldObj = cObj @. fld @: ptr termina__deque_t
+                let portFieldObj = cObj @. (identName fld) @: ptr termina__deque_t
                 if before' then
-                    return $ pre_cr (portFieldObj @= addrOf (res @: termina__deque_t)) : rest
+                    return $ pre_cr (portFieldObj @= addrOf (identName res @: termina__deque_t)) : rest
                 else
-                    return $ no_cr (portFieldObj @= addrOf (res @: termina__deque_t)) : rest
+                    return $ no_cr (portFieldObj @= addrOf (identName res @: termina__deque_t)) : rest
             genFieldAssignments before' (_ : xs) = genFieldAssignments before' xs
 
     _ -> throwError $ InternalError $ "Incorrect initialization expression: " ++ show expr

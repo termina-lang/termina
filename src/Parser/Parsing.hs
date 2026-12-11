@@ -556,13 +556,13 @@ structInitializerParser = do
       fieldAssignmentParser = do
         current <- getState
         startPos <- getPosition
-        identifier <- identifierParser
+        identifier <- identParser
         assignment <- choice
           [ reservedOp "=" >> FieldValueAssignment identifier <$> expressionParser
           , reservedOp "@" >> FieldAddressAssignment identifier <$> expressionParser
-          , reservedOp "<->" >> FieldPortConnection AccessPortConnection identifier <$> identifierParser
-          , reservedOp "<-" >> FieldPortConnection InboundPortConnection identifier <$> identifierParser
-          , reservedOp "->" >> FieldPortConnection OutboundPortConnection identifier <$> identifierParser ]
+          , reservedOp "<->" >> FieldPortConnection AccessPortConnection identifier <$> identParser
+          , reservedOp "<-" >> FieldPortConnection InboundPortConnection identifier <$> identParser
+          , reservedOp "->" >> FieldPortConnection OutboundPortConnection identifier <$> identParser ]
         assignment . located current startPos <$> getPosition
 
 -- | Parser for an element modifier

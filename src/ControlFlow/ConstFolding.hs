@@ -52,7 +52,7 @@ constInitializerOf (MemberAccess obj field _) = do
   initializer <- constInitializerOf obj
   case initializer of
     StructInitializer fields _ ->
-      case [expr | FieldValueAssignment name expr _ <- fields, name == (identName field)] of
+      case [expr | FieldValueAssignment name expr _ <- fields, identName name == identName field] of
         [expr] -> return expr
         _ -> throwError $ annotateError Internal ENotConstant
     _ -> throwError $ annotateError Internal ENotConstant
@@ -851,7 +851,7 @@ foldGlobal (Emitter ident ty mInitExpr mods ann) = do
   mInitExpr' <- mapM foldExpression mInitExpr
   case (ty', mInitExpr') of
     (TGlobal EmitterClass "PeriodicTimer",
-     Just (StructInitializer [FieldValueAssignment "period" (StructInitializer fields _) _] _)) -> do
+     Just (StructInitializer [FieldValueAssignment (Ident "period" _) (StructInitializer fields _) _] _)) -> do
       seconds <- periodField "tv_sec" fields
       microseconds <- periodField "tv_usec" fields
       tick <- ST.gets tickMicroseconds
@@ -870,7 +870,7 @@ foldGlobal (Emitter ident ty mInitExpr mods ann) = do
     -- | The value of a field of the period, which the type checker requires
     -- to be a constant expression of type u32.
     periodField name fields =
-      case [expr | FieldValueAssignment field expr _ <- fields, field == name] of
+      case [expr | FieldValueAssignment field expr _ <- fields, identName field == name] of
         [expr] -> evalConstExpression expr >>= \case
           I (TInteger value _) _ -> return value
           _ -> throwError $ annotateError Internal EInvalidTimerPeriod

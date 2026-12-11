@@ -194,7 +194,7 @@ factInlines fact = case fact of
                 secs ++ " s" ++ (if usecs == "0" then "" else " " ++ usecs ++ " us")
         timeVal e = expression e
 
-        field name fields = case [ expression e | FieldValueAssignment f e _ <- fields, f == name ] of
+        field name fields = case [ expression e | FieldValueAssignment f e _ <- fields, identName f == name ] of
             value : _ -> Just value
             [] -> Nothing
 

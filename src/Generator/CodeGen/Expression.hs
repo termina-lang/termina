@@ -744,11 +744,11 @@ genInitializerExpr e@(StructInitializer fas ann) = do
     where
         genFieldInit (FieldValueAssignment fld fexpr _) = do
             ce <- genInitializerExpr fexpr
-            return (fld @.= ce)
+            return ((identName fld) @.= ce)
         genFieldInit (FieldAddressAssignment fld addr (SemanticAnn (ESem (SimpleType ts)) _)) = do
             cTs <- genType noqual ts
             cAddr <- genExpression addr
-            return (fld @.= cast cTs cAddr)
+            return ((identName fld) @.= cast cTs cAddr)
         genFieldInit fa = throwError $ InternalError $ "Unsupported field in data struct initializer: " ++ show fa
 genInitializerExpr e@(MonadicVariantInitializer mv ann) = do
     cType <- getExprType e >>= genType noqual

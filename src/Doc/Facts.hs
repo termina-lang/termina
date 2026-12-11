@@ -13,7 +13,7 @@ import qualified Data.Map.Strict as M
 import Configuration.Platform (Platform, defaultStackSize, getPlatformInterruptMap)
 import ControlFlow.Architecture.Types
 import ControlFlow.Architecture.Utils (genResourceLockings, getPriority, getStackSize, reachableResources)
-import Core.AST (ClassKind(..), FieldAssignment'(..), Identifier, TInteger)
+import Core.AST (ClassKind(..), FieldAssignment'(..), Ident(..), Identifier, TInteger)
 import Semantic.AST (Expression(..), TerminaType)
 
 -- | A port of a component of the deployment: the component and its port.
@@ -112,7 +112,7 @@ instanceFacts plt arch = M.unions
 
         kind = case emitter of
           TPPeriodicTimerEmitter _ (StructInitializer fields _) _ _ ->
-            [ PeriodicTimerOf period | FieldValueAssignment "period" period _ <- fields ]
+            [ PeriodicTimerOf period | FieldValueAssignment (Ident "period" _) period _ <- fields ]
           TPInterruptEmitter {} -> [ InterruptOf vector | Just vector <- [M.lookup name vectors] ]
           _ -> []
 

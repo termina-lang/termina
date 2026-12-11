@@ -220,7 +220,7 @@ genArchGlobal modName (Task ident (TGlobal TaskClass tcls) (Just (StructInitiali
   tpClass <- ST.get >>= \tp -> return $ fromJust (M.lookup tcls (taskClasses tp))
   (inpConns, sinkConns, outpConns, apConns) <- foldM (\(inp, sink, outp, accp) assignment ->
     case assignment of
-      FieldPortConnection InboundPortConnection pname target cann ->
+      FieldPortConnection InboundPortConnection (Ident pname _) (Ident target _) cann ->
         case M.lookup pname (inputPorts tpClass) of
           Just _ -> do
             connectedTargets <- channelTargets <$> ST.get
@@ -246,13 +246,13 @@ genArchGlobal modName (Task ident (TGlobal TaskClass tcls) (Just (StructInitiali
                   Just (_, _, prevcann) ->
                     throwError $ annotateError (getLocation cann) (EDuplicatedEmitterConnection target (getLocation prevcann))
               _ -> error $ "Internal error: port " ++ pname ++ " is not a sink port or an in port"
-      FieldPortConnection OutboundPortConnection pname target cann ->
+      FieldPortConnection OutboundPortConnection (Ident pname _) (Ident target _) cann ->
         case M.lookup pname (outputPorts tpClass) of
           Just _ -> do
             addChannelSource (identName ident) pname target cann
             return (inp, sink, M.insert pname (target, cann) outp, accp)
           Nothing -> error $ "Internal error: port " ++ pname ++ " is not an out port"
-      FieldPortConnection AccessPortConnection pname target cann -> do
+      FieldPortConnection AccessPortConnection (Ident pname _) (Ident target _) cann -> do
         addResourceSource target (identName ident) pname cann
         return (inp, sink, outp, M.insert pname (target, cann) accp)
       _ -> return (inp, sink, outp, accp)
@@ -273,7 +273,7 @@ genArchGlobal modName (Resource ident (TGlobal ResourceClass rcls) initializer m
     Just (StructInitializer assignments _) -> do
       apConns <- foldM (\accps assignment -> do
         case assignment of
-          FieldPortConnection AccessPortConnection pname target cann  -> do
+          FieldPortConnection AccessPortConnection (Ident pname _) (Ident target _) cann  -> do
             addResourceSource target (identName ident) pname cann
             return $ M.insert pname (target, cann) accps
           _ -> return accps
@@ -316,7 +316,7 @@ genArchGlobal modName (Handler ident (TGlobal HandlerClass hcls) (Just (StructIn
   tpClass <- ST.get >>= \tp -> return $ fromJust (M.lookup hcls (handlerClasses tp))
   (sinkConn, outpConns, apConns) <- foldM (\(sink, outp, accp) assignment -> do
     case assignment of
-      FieldPortConnection InboundPortConnection pname target cann ->
+      FieldPortConnection InboundPortConnection (Ident pname _) (Ident target _) cann ->
         case M.lookup pname (sinkPorts tpClass) of
           Just _ -> do
             connectedEmitters <- emitterTargets <$> ST.get
@@ -331,13 +331,13 @@ genArchGlobal modName (Handler ident (TGlobal HandlerClass hcls) (Just (StructIn
               Just (_, _, prevcann) ->
                 throwError $ annotateError (getLocation cann) (EDuplicatedEmitterConnection target (getLocation prevcann))
           Nothing -> error $ "Internal error: port " ++ pname ++ " is not a sink port or an in port"
-      FieldPortConnection OutboundPortConnection pname target cann ->
+      FieldPortConnection OutboundPortConnection (Ident pname _) (Ident target _) cann ->
         case M.lookup pname (outputPorts tpClass) of
           Just _ -> do
             addChannelSource (identName ident) pname target cann
             return (sink, M.insert pname (target, cann) outp, accp)
           Nothing -> error $ "Internal error: port " ++ pname ++ " is not an out port"
-      FieldPortConnection AccessPortConnection pname target cann  -> do
+      FieldPortConnection AccessPortConnection (Ident pname _) (Ident target _) cann  -> do
         addResourceSource target (identName ident) pname cann
         return (sink, outp, M.insert pname (target, cann) accp)
       _ -> return (sink, outp, accp)
@@ -370,13 +370,13 @@ genArchGlobal modName (Test ident (TGlobal TestClass tcls) initializer _ tann) =
         Nothing -> []
   (outpConns, apConns) <- foldM (\(outp, accp) assignment ->
     case assignment of
-      FieldPortConnection OutboundPortConnection pname target cann ->
+      FieldPortConnection OutboundPortConnection (Ident pname _) (Ident target _) cann ->
         case M.lookup pname (outputPorts tpClass) of
           Just _ -> do
             addChannelSource (identName ident) pname target cann
             return (M.insert pname (target, cann) outp, accp)
           Nothing -> error $ "Internal error: port " ++ pname ++ " is not an out port"
-      FieldPortConnection AccessPortConnection pname target cann -> do
+      FieldPortConnection AccessPortConnection (Ident pname _) (Ident target _) cann -> do
         addResourceSource target (identName ident) pname cann
         return (outp, M.insert pname (target, cann) accp)
       _ -> return (outp, accp)
