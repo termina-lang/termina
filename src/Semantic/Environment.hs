@@ -109,9 +109,9 @@ stdlibGlobalEnv outBufSize inBufSize =
     builtinFunction "f32_from_bits" [builtinParameter "bits" TUInt32] TFloat32,
     builtinFunction "f64_to_bits" [builtinParameter "value" TFloat64] TUInt64,
     builtinFunction "f64_from_bits" [builtinParameter "bits" TUInt64] TFloat64,
-    builtinType (Struct (internalBinderIdent "TimeVal") [FieldDefinition (internalBinderIdent "tv_sec") TUInt32 (buildExpAnn (undocumented Internal) TUInt32), FieldDefinition (internalBinderIdent "tv_usec") TUInt32 (buildExpAnn (undocumented Internal) TUInt32)] []),
+    builtinType (Struct (internalBinderIdent "TimeVal") [internalField "tv_sec" TUInt32, internalField "tv_usec" TUInt32] []),
     builtinType (Class EmitterClass (internalBinderIdent "Interrupt") [] [] []),
-    builtinType (Class EmitterClass (internalBinderIdent "PeriodicTimer") [ClassField (FieldDefinition (internalBinderIdent "period") (TStruct "TimeVal") (buildExpAnn (undocumented Internal) (TStruct "TimeVal")))] [] []),
+    builtinType (Class EmitterClass (internalBinderIdent "PeriodicTimer") [ClassField (internalField "period" (TStruct "TimeVal"))] [] []),
     builtinType (Enum (internalBinderIdent "SysPrintBase") [internalVariant "Decimal" [], internalVariant "Hexadecimal" []] []),
     builtinType (Enum (internalBinderIdent "MutexProtocol") [internalVariant "Ceiling" [TUInt32]] []),
     builtinType (Enum (internalBinderIdent "Exception") [

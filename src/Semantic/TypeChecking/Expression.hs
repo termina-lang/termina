@@ -1035,7 +1035,7 @@ typeAssignmentExpression expected_type@(TAtomic ty) typeObj (StructInitializer f
     Nothing -> return ()
   -- | The type is ok. Now we have to check the field
   SAST.StructInitializer
-        <$> typeFieldAssignments (getLocation pann) (expected_type, Builtin) typeObj [FieldDefinition (internalBinderIdent "value") ty (buildExpAnn (undocumented Internal) ty)] fs
+        <$> typeFieldAssignments (getLocation pann) (expected_type, Builtin) typeObj [internalField "value" ty] fs
         <*> pure (buildExpAnn pann expected_type)
 typeAssignmentExpression expected_type@(TAtomicArray ty size) typeObj (StructInitializer fs mts pann) = do
   -- | Check field type
@@ -1048,7 +1048,7 @@ typeAssignmentExpression expected_type@(TAtomicArray ty size) typeObj (StructIni
     Nothing -> return ()
   -- | The type is ok. Now we have to check the field
   SAST.StructInitializer
-        <$> typeFieldAssignments (getLocation pann) (expected_type, Builtin) typeObj [FieldDefinition (internalBinderIdent "values") (TArray ty size) (buildExpAnn (undocumented Internal) (TArray ty size))] fs
+        <$> typeFieldAssignments (getLocation pann) (expected_type, Builtin) typeObj [internalField "values" (TArray ty size)] fs
         <*> pure (buildExpAnn pann expected_type)
 typeAssignmentExpression expected_type@(TGlobal _ id_ty) typeObj (StructInitializer fs mts pann) = do
   -- | Check field type
