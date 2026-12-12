@@ -66,24 +66,33 @@ typeActionParameter loc (Parameter ident ts pann) = do
   checkActionParameterType loc param
   return param
 
+-- | A field of a class. The action that an in or a sink port triggers is a
+-- member of the class, so its name joins the names written in the type of the
+-- port.
 typeClassFieldDefinition ::
-  S.Set Identifier
+  Identifier
+  -> S.Set Identifier
   -> ClassMember ParserAnn
   -> SemanticMonad (SAST.ClassMember SemanticAnn)
-typeClassFieldDefinition fldDependencies (ClassField (FieldDefinition fs_id fs_ts annCF)) = do
+typeClassFieldDefinition clsId fldDependencies (ClassField (FieldDefinition fs_id fs_ts annCF)) = do
   checkReservedMemberName (getLocation annCF) (identName fs_id)
   fs_resolved_ty <- typeTypeSpecifier (getLocation annCF) typeGlobalObject fs_ts
   let fs_ty = SAST.terminaType fs_resolved_ty
   checkTerminaType (getLocation annCF) fs_ty
   classFieldTyorFail (getLocation annCF) fs_ty
-  let fieldDef = SAST.FieldDefinition (binderIdent fs_id) fs_resolved_ty
+  let actionIdents = case fs_ts of
+        TSInPort _ action -> [memberRefIdent clsId action]
+        TSSinkPort _ action -> [memberRefIdent clsId action]
+        _ -> []
+      fieldDef = SAST.FieldDefinition (binderIdent fs_id)
+        (fs_resolved_ty { SAST.typeIdents = SAST.typeIdents fs_resolved_ty ++ actionIdents })
   case fs_ty of
     TAccessPort (TInterface _ iface) -> do
       procedures <- collectInterfaceProcedures (getLocation annCF) iface
       let usedProcedures = M.filterWithKey (\k _ -> S.member k fldDependencies) procedures
       return $ SAST.ClassField (fieldDef (buildAccessPortFieldAnn annCF usedProcedures))
     _ -> return $ SAST.ClassField (fieldDef (buildFieldAnn annCF))
-typeClassFieldDefinition _ _ = error "Internal Error: not a field"
+typeClassFieldDefinition _ _ _ = error "Internal Error: not a field"
 
 -- Type definition
 -- Here I am traversing lists serveral times, I prefer to be clear than
@@ -273,8 +282,8 @@ typeTypeDefinition ann (Class kind ident members provides mds_ts) =
       \case { 
         fld@(ClassField (FieldDefinition fid _ _)) -> 
           (case M.lookup (identName fid) fldDependenciesMap of
-            Just s -> typeClassFieldDefinition s fld
-            Nothing -> typeClassFieldDefinition S.empty fld);
+            Just s -> typeClassFieldDefinition (identName ident) s fld
+            Nothing -> typeClassFieldDefinition (identName ident) S.empty fld);
         _ -> error "Internal Error: not a field";
       }) fls
     -- | Only a test class has cases

@@ -72,13 +72,13 @@ structAFieldsInit0 =
     StructInitializer 
         [FieldValueAssignment (internalMemberRefIdent "StructA" "field_a") uint32Const0 stmtSemAnn,
          FieldValueAssignment (internalMemberRefIdent "StructA" "field_b") (ArrayInitializer uint32Const0 (buildConstExprTUSize 10) arrayExprAnn) stmtSemAnn,
-         FieldValueAssignment (internalMemberRefIdent "StructA" "field_c") uint32Const0xFFFF0000 stmtSemAnn] structAExprSemAnn
+         FieldValueAssignment (internalMemberRefIdent "StructA" "field_c") uint32Const0xFFFF0000 stmtSemAnn] Nothing structAExprSemAnn
 
 tmDescriptorFieldsInit0 :: Expression SemanticAnn
 tmDescriptorFieldsInit0 = 
     StructInitializer
         [FieldValueAssignment (internalMemberRefIdent "TMDescriptor" "field0") uint32Const0 stmtSemAnn,
-         FieldValueAssignment (internalMemberRefIdent "TMDescriptor" "field1") structAFieldsInit0 stmtSemAnn] tmDescriptorExprSemAnn
+         FieldValueAssignment (internalMemberRefIdent "TMDescriptor" "field1") structAFieldsInit0 stmtSemAnn] Nothing tmDescriptorExprSemAnn
 
 
 struct0, struct1 :: Object SemanticAnn

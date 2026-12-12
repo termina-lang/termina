@@ -1066,45 +1066,39 @@ typeAssignmentExpression ::
 -- | Struct Initializer
 typeAssignmentExpression expected_type@(TAtomic ty) typeObj (StructInitializer fs mts pann) = do
   -- | Check field type
-  case mts of
-    (Just ts) -> do
-      init_ty <- SAST.terminaType <$> typeTypeSpecifier (getLocation pann) typeObj ts
-      catchMismatch (getLocation pann)
+  mResolvedTy <- mapM (typeTypeSpecifier (getLocation pann) typeObj) mts
+  mapM_ (\resolvedTy -> catchMismatch (getLocation pann)
         (EStructInitializerTypeMismatch expected_type)
-        (sameTyOrError (getLocation pann) expected_type init_ty)
-    Nothing -> return ()
+        (sameTyOrError (getLocation pann) expected_type (SAST.terminaType resolvedTy))) mResolvedTy
   -- | The type is ok. Now we have to check the field
   SAST.StructInitializer
         <$> typeFieldAssignments (getLocation pann) (expected_type, Builtin) typeObj [internalField "value" ty] fs
+        <*> pure mResolvedTy
         <*> pure (buildExpAnn pann expected_type)
 typeAssignmentExpression expected_type@(TAtomicArray ty size) typeObj (StructInitializer fs mts pann) = do
   -- | Check field type
-  case mts of
-    (Just ts) -> do
-      init_ty <- SAST.terminaType <$> typeTypeSpecifier (getLocation pann) typeObj ts
-      catchMismatch (getLocation pann)
+  mResolvedTy <- mapM (typeTypeSpecifier (getLocation pann) typeObj) mts
+  mapM_ (\resolvedTy -> catchMismatch (getLocation pann)
         (EStructInitializerTypeMismatch expected_type)
-        (sameTyOrError (getLocation pann) expected_type init_ty)
-    Nothing -> return ()
+        (sameTyOrError (getLocation pann) expected_type (SAST.terminaType resolvedTy))) mResolvedTy
   -- | The type is ok. Now we have to check the field
   SAST.StructInitializer
         <$> typeFieldAssignments (getLocation pann) (expected_type, Builtin) typeObj [internalField "values" (TArray ty size)] fs
+        <*> pure mResolvedTy
         <*> pure (buildExpAnn pann expected_type)
 typeAssignmentExpression expected_type@(TGlobal _ id_ty) typeObj (StructInitializer fs mts pann) = do
   -- | Check field type
-  case mts of
-    (Just ts) -> do
-      init_ty <- SAST.terminaType <$> typeTypeSpecifier (getLocation pann) typeObj ts
-      catchMismatch (getLocation pann)
+  mResolvedTy <- mapM (typeTypeSpecifier (getLocation pann) typeObj) mts
+  mapM_ (\resolvedTy -> catchMismatch (getLocation pann)
         (EStructInitializerTypeMismatch expected_type)
-        (sameTyOrError (getLocation pann) expected_type init_ty)
-      getGlobalTypeDef (getLocation pann) id_ty
-    Nothing -> getGlobalTypeDef (getLocation pann) id_ty
-  >>= \case{
+        (sameTyOrError (getLocation pann) expected_type (SAST.terminaType resolvedTy))) mResolvedTy
+  getGlobalTypeDef (getLocation pann) id_ty
+    >>= \case{
     TypeDefinition (Class clsKind _ident members _provides _mods) clsAnn ->
       let fields = [fld | ClassField fld@(FieldDefinition {}) <- members] in
         SAST.StructInitializer
         <$> typeFieldAssignments (getLocation pann) (expected_type, getLocation clsAnn) typeObj fields fs
+        <*> pure mResolvedTy
         <*> pure (buildExpAnn pann (TGlobal clsKind id_ty));
     _ -> throwError $ annotateError Internal EExpectedClassType;
   }
@@ -1114,20 +1108,18 @@ typeAssignmentExpression expected_type typeObj (StructInitializer fs mts pann) =
   case withoutConst expected_type of
     TStruct id_ty -> do
       -- | Check field type
-      case mts of
-        (Just ts) -> do
-          init_ty <- SAST.terminaType <$> typeTypeSpecifier (getLocation pann) typeObj ts
-          catchMismatch (getLocation pann)
+      mResolvedTy <- mapM (typeTypeSpecifier (getLocation pann) typeObj) mts
+      mapM_ (\resolvedTy -> catchMismatch (getLocation pann)
             (EStructInitializerTypeMismatch (TStruct id_ty))
-            (sameTyOrError (getLocation pann) (TStruct id_ty) init_ty)
-          getGlobalTypeDef (getLocation pann) id_ty
-        Nothing -> getGlobalTypeDef (getLocation pann) id_ty
-      >>= \case{
+            (sameTyOrError (getLocation pann) (TStruct id_ty) (SAST.terminaType resolvedTy))) mResolvedTy
+      getGlobalTypeDef (getLocation pann) id_ty
+        >>= \case{
         TypeDefinition (Struct _ ty_fs _mods) strAnn  ->
           -- | A field of a constant is itself a constant.
           let fields = map (\fd@(FieldDefinition _ (SAST.ResolvedType ty idents) _) -> fd { fieldType = SAST.ResolvedType (partTy expected_type ty) idents }) ty_fs
           in SAST.StructInitializer
             <$> typeFieldAssignments (getLocation pann) (TStruct id_ty, getLocation strAnn) typeObj fields fs
+            <*> pure mResolvedTy
             <*> pure (buildExpAnn pann (TStruct id_ty));
         _ -> throwError $ annotateError Internal EExpectedStructType;
       }

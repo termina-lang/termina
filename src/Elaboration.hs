@@ -206,7 +206,7 @@ elabExpr d e = case e of
   LAST.DerefMemberFunctionCall obj ident args ann -> DerefMemberFunctionCall <$> object obj <*> pure ident <*> mapM expr args <*> pure ann
   LAST.ArrayInitializer inner size ann -> ArrayInitializer <$> expr inner <*> expr size <*> pure ann
   LAST.ArrayExprListInitializer exprs ann -> ArrayExprListInitializer <$> mapM expr exprs <*> pure ann
-  LAST.StructInitializer fields ann -> StructInitializer <$> mapM field fields <*> pure ann
+  LAST.StructInitializer fields mty ann -> StructInitializer <$> mapM field fields <*> pure mty <*> pure ann
   LAST.EnumVariantInitializer enum variant args ann -> EnumVariantInitializer enum variant <$> mapM expr args <*> pure ann
   LAST.MonadicVariantInitializer variant ann -> MonadicVariantInitializer <$> monadic variant <*> pure ann
   LAST.StringInitializer str ann -> pure (StringInitializer str ann)

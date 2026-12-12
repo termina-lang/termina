@@ -216,7 +216,7 @@ genArchGlobal modName (Emitter ident emitterCls mExpr _ ann) = do
       }
     -- | Any other emitter class is not supported (this should not happen)
     _ -> throwError $ annotateError Internal EUnsupportedEmitterClass
-genArchGlobal modName (Task ident (ResolvedType (TGlobal TaskClass tcls) _) (Just (StructInitializer assignments _)) modifiers tann) = do
+genArchGlobal modName (Task ident (ResolvedType (TGlobal TaskClass tcls) _) (Just (StructInitializer assignments _ _)) modifiers tann) = do
   tpClass <- ST.get >>= \tp -> return $ fromJust (M.lookup tcls (taskClasses tp))
   (inpConns, sinkConns, outpConns, apConns) <- foldM (\(inp, sink, outp, accp) assignment ->
     case assignment of
@@ -270,7 +270,7 @@ genArchGlobal modName (Resource ident (ResolvedType (TGlobal ResourceClass rcls)
       tp {
         resources = M.insert (identName ident) (TPResource (identName ident) rcls M.empty modifiers (Just modName) rann) (resources tp)
       }
-    Just (StructInitializer assignments _) -> do
+    Just (StructInitializer assignments _ _) -> do
       apConns <- foldM (\accps assignment -> do
         case assignment of
           FieldPortConnection AccessPortConnection (Ident pname _) (Ident target _) cann  -> do
@@ -312,7 +312,7 @@ genArchGlobal modName (Resource ident (ResolvedType (TTestPool aty size) _) _ _ 
       testPools = M.insert (identName ident) (TPPool (identName ident) aty size modName rann) (testPools tp)
     }
 genArchGlobal _ (Resource {}) = error "Internal error: invalid resource declaration"
-genArchGlobal modName (Handler ident (ResolvedType (TGlobal HandlerClass hcls) _) (Just (StructInitializer assignments _)) modifiers hann) = do
+genArchGlobal modName (Handler ident (ResolvedType (TGlobal HandlerClass hcls) _) (Just (StructInitializer assignments _ _)) modifiers hann) = do
   tpClass <- ST.get >>= \tp -> return $ fromJust (M.lookup hcls (handlerClasses tp))
   (sinkConn, outpConns, apConns) <- foldM (\(sink, outp, accp) assignment -> do
     case assignment of
@@ -365,7 +365,7 @@ genArchGlobal modName (Test ident (ResolvedType (TGlobal TestClass tcls) _) init
   tpClass <- ST.get >>= \tp -> return $ fromJust (M.lookup tcls (testClasses tp))
   -- | A test class without ports has an instance without initializer
   let assignments = case initializer of
-        Just (StructInitializer as _) -> as
+        Just (StructInitializer as _ _) -> as
         Just _ -> error "Internal error: test initializer is not a struct initializer"
         Nothing -> []
   (outpConns, apConns) <- foldM (\(outp, accp) assignment ->

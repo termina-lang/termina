@@ -111,7 +111,7 @@ instanceFacts plt arch = M.unions
       where
 
         kind = case emitter of
-          TPPeriodicTimerEmitter _ (StructInitializer fields _) _ _ ->
+          TPPeriodicTimerEmitter _ (StructInitializer fields _ _) _ _ ->
             [ PeriodicTimerOf period | FieldValueAssignment (Ident "period" _) period _ <- fields ]
           TPInterruptEmitter {} -> [ InterruptOf vector | Just vector <- [M.lookup name vectors] ]
           _ -> []

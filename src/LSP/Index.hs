@@ -270,7 +270,7 @@ exprRefs locals (SAST.DerefMemberFunctionCall obj ident args ann) =
 exprRefs locals (SAST.ArrayInitializer e size _) =
     exprRefs locals e ++ exprRefs locals size
 exprRefs locals (SAST.ArrayExprListInitializer es _) = concatMap (exprRefs locals) es
-exprRefs locals (SAST.StructInitializer assignments _) =
+exprRefs locals (SAST.StructInitializer assignments _ _) =
     concatMap (fieldRefs locals) assignments
 exprRefs locals (SAST.EnumVariantInitializer ident _ args ann) =
     Ref (getLocation ann) (TopLevel (SAST.identName ident)) : concatMap (exprRefs locals) args

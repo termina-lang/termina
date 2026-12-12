@@ -68,6 +68,7 @@ data Expression
   | ArrayExprListInitializer [Expression a] a -- ^ TArray expression list initializer, | { 13 : i8, 2 : i8 } |
   | StructInitializer
     [FieldAssignment' Expression a] -- ^ Initial value of each field identifier
+    (Maybe (ResolvedType a)) -- ^ Type of the structure, when written
     a
   -- These two can only be used as the RHS of an assignment or as a case of a match expression:
   | EnumVariantInitializer
@@ -107,7 +108,7 @@ instance ShowText (Expression a) where
         "[" <> showText value <> "; " <> showText size <> "]"
     showText (ArrayExprListInitializer exprs _) = 
         "{" <> T.intercalate ", " (map showText exprs) <> "}"
-    showText (StructInitializer fs _) = 
+    showText (StructInitializer fs _ _) = 
         "{" <> T.intercalate ", " (map showText fs) <> "}"
     showText (EnumVariantInitializer ident variant args _) = 
         T.pack (identName ident) <> "::" <> T.pack (identName variant) <> "(" <> T.intercalate ", " (map showText args) <> ")"
@@ -144,7 +145,7 @@ semanticTree = Tree children node
       FunctionCall _ args _ -> map ChildArg args
       ArrayInitializer inner size _ -> [ChildExpr inner, ChildConstExpr size]
       ArrayExprListInitializer exprs _ -> map ChildExpr exprs
-      StructInitializer fields _ -> concatMap fieldAssignmentChildren fields
+      StructInitializer fields _ _ -> concatMap fieldAssignmentChildren fields
       EnumVariantInitializer _ _ args _ -> map ChildExpr args
       MonadicVariantInitializer variant _ -> map ChildExpr (monadicVariantExprs variant)
       StringInitializer {} -> []
@@ -180,7 +181,7 @@ instance Annotated Expression where
   getAnnotation (ReferenceExpression _ _ a)       = a
   getAnnotation (Casting _ _ a)                   = a
   getAnnotation (FunctionCall _ _ a)              = a
-  getAnnotation (StructInitializer _ a)           = a
+  getAnnotation (StructInitializer _ _ a)         = a
   getAnnotation (EnumVariantInitializer _ _ _ a)  = a
   getAnnotation (ArrayInitializer _ _ a)          = a
   getAnnotation (ArrayExprListInitializer _ a)    = a
@@ -199,7 +200,7 @@ instance Annotated Expression where
   updateAnnotation (ReferenceExpression ak obj _) = ReferenceExpression ak obj
   updateAnnotation (Casting e ty _) = Casting e ty
   updateAnnotation (FunctionCall f es _) = FunctionCall f es
-  updateAnnotation (StructInitializer fs _) = StructInitializer fs
+  updateAnnotation (StructInitializer fs ty _) = StructInitializer fs ty
   updateAnnotation (EnumVariantInitializer id1 id2 es _) = EnumVariantInitializer id1 id2 es
   updateAnnotation (ArrayInitializer e s _) = ArrayInitializer e s
   updateAnnotation (ArrayExprListInitializer es _) = ArrayExprListInitializer es

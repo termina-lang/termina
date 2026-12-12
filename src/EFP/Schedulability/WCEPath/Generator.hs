@@ -48,7 +48,7 @@ genExpressionPath (Casting expr _ _) acc =
     genExpressionPath expr acc
 genExpressionPath (FunctionCall _f args _) acc =
     foldr genExpressionPath acc args
-genExpressionPath (StructInitializer fields _) acc =
+genExpressionPath (StructInitializer fields _ _) acc =
     foldr genFAExpressionPath acc fields
 
     where

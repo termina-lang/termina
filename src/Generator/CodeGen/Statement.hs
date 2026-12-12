@@ -41,7 +41,7 @@ genAtomicArrayInitialization ::
     -> CGenerator [CCompoundBlockItem]
 genAtomicArrayInitialization loc before level cObj expr = do
     case expr of 
-        (StructInitializer [FieldValueAssignment (Ident "values" _) assignmentExpr _] _ann) -> do
+        (StructInitializer [FieldValueAssignment (Ident "values" _) assignmentExpr _] _ _ann) -> do
             case assignmentExpr of
                 (ArrayInitializer expr' size _ann) -> do
                     cSize <- genExpression size
@@ -85,7 +85,7 @@ genAtomicInitialization ::
     -> CGenerator [CCompoundBlockItem]
 genAtomicInitialization loc before _level cObj expr = do
     case expr of 
-        (StructInitializer [FieldValueAssignment (Ident "value" _) assignmentExpr _] _ann) -> do
+        (StructInitializer [FieldValueAssignment (Ident "value" _) assignmentExpr _] _ _ann) -> do
             atomicInit <- genAtomicStore loc before cObj assignmentExpr
             return [atomicInit]
         _ -> throwError $ InternalError $ "Incorrect initialization expression: " ++ show expr 
@@ -394,7 +394,7 @@ genStructAssign ::
 genStructAssign loc before level cObj expr = do
   case expr of
     -- \| This function can only be called with a field values assignments expressions
-    (StructInitializer vas ann) -> genFieldAssignments before vas
+    (StructInitializer vas _ ann) -> genFieldAssignments before vas
 
         where
 

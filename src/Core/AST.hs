@@ -297,7 +297,8 @@ instance Ord (TerminaType' expr a) where
       compareSame _ _ = EQ  -- Different constructors, already handled by typeTag
 
 -- | Type written in the source, once resolved: the type it denotes and the
--- names of types written in it, in source order
+-- names written in it, in source order, which are those of types and, in the
+-- type of a port, that of the action it triggers
 data ResolvedType' expr a = ResolvedType {
   terminaType :: TerminaType' expr a
   , typeIdents :: [Ident a]

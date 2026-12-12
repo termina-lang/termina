@@ -51,7 +51,7 @@ constInitializerOf obj@(Name ident ann) = do
 constInitializerOf (MemberAccess obj field _) = do
   initializer <- constInitializerOf obj
   case initializer of
-    StructInitializer fields _ ->
+    StructInitializer fields _ _ ->
       case [expr | FieldValueAssignment name expr _ <- fields, identName name == identName field] of
         [expr] -> return expr
         _ -> throwError $ annotateError Internal ENotConstant
@@ -508,10 +508,10 @@ foldExpression (ArraySliceExpression ak obj lower upper ann) = do
     _ -> return ()
   return folded
 -- | A struct initializer checks the value of each field against its type.
-foldExpression (StructInitializer fvas ann) = do
+foldExpression (StructInitializer fvas mty ann) = do
   ann' <- foldAnnotation ann
   fvas' <- mapM foldFieldValueAssignment fvas
-  return $ StructInitializer fvas' ann'
+  return $ StructInitializer fvas' mty ann'
 -- | Every other expression is rebuilt from its folded children.
 foldExpression expr = rewriteExpression folding expr
 
@@ -857,7 +857,7 @@ foldGlobal (Emitter ident ty mInitExpr mods ann) = do
   mInitExpr' <- mapM foldExpression mInitExpr
   case (terminaType ty', mInitExpr') of
     (TGlobal EmitterClass "PeriodicTimer",
-     Just (StructInitializer [FieldValueAssignment (Ident "period" _) (StructInitializer fields _) _] _)) -> do
+     Just (StructInitializer [FieldValueAssignment (Ident "period" _) (StructInitializer fields _ _) _] _ _)) -> do
       seconds <- periodField "tv_sec" fields
       microseconds <- periodField "tv_usec" fields
       tick <- ST.gets tickMicroseconds
@@ -927,7 +927,7 @@ foldConstInitializer (TArray elemTy _) (ArrayExprListInitializer exprs ann) = do
   ann' <- foldAnnotation ann
   exprs' <- mapM (foldConstInitializer elemTy) exprs
   return $ ArrayExprListInitializer exprs' ann'
-foldConstInitializer _ (StructInitializer fields ann) = do
+foldConstInitializer _ (StructInitializer fields mty ann) = do
   ann' <- foldAnnotation ann
   fields' <- forM fields $ \case
     FieldValueAssignment ident expr fieldAnn -> do
@@ -935,7 +935,7 @@ foldConstInitializer _ (StructInitializer fields ann) = do
       expr' <- foldConstComponent expr
       return $ FieldValueAssignment ident expr' fieldAnn'
     field -> return field
-  return $ StructInitializer fields' ann'
+  return $ StructInitializer fields' mty ann'
 foldConstInitializer _ (EnumVariantInitializer enum variant args ann) = do
   ann' <- foldAnnotation ann
   args' <- mapM foldConstComponent args

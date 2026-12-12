@@ -189,7 +189,7 @@ factInlines fact = case fact of
         expression e = T.unpack (showText e)
 
         -- A TimeVal in seconds and microseconds
-        timeVal (StructInitializer fields _)
+        timeVal (StructInitializer fields _ _)
             | Just secs <- field "tv_sec" fields, Just usecs <- field "tv_usec" fields =
                 secs ++ " s" ++ (if usecs == "0" then "" else " " ++ usecs ++ " us")
         timeVal e = expression e

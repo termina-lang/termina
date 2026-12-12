@@ -692,7 +692,7 @@ genExpression (CheckedIndex size index ann) = do
 -- call, becomes a compound literal (T){ ... } around the same designated
 -- initializer.
 genExpression e@(EnumVariantInitializer _ _ _ ann) = genCompoundLiteral e ann
-genExpression e@(StructInitializer _ ann) = genCompoundLiteral e ann
+genExpression e@(StructInitializer _ _ ann) = genCompoundLiteral e ann
 genExpression e@(MonadicVariantInitializer _ ann) = genCompoundLiteral e ann
 genExpression o = throwError $ InternalError $ "Unsupported expression: " ++ show o
 
@@ -737,7 +737,7 @@ genInitializerExpr e@(StringInitializer value ann) = do
                 cPadding = replicate (max 0 (fromIntegral n - length value)) ('\0' @: char)
             return $ (cChars ++ cPadding) @:: cType |>> getLocation ann
         _ -> throwError $ InternalError $ "string initializer with non-literal size: " ++ show cType
-genInitializerExpr e@(StructInitializer fas ann) = do
+genInitializerExpr e@(StructInitializer fas _ ann) = do
     cType <- getExprType e >>= genType noqual
     cFields <- mapM genFieldInit fas
     return $ cFields @.: cType |>> getLocation ann

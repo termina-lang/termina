@@ -128,8 +128,8 @@ rewriteExpression r expr = case expr of
   ArrayExprListInitializer exprs ann ->
     (\ann' exprs' -> ArrayExprListInitializer exprs' ann')
       <$> onAnnotation r ann <*> traverse (onExpression r) exprs
-  StructInitializer fields ann ->
-    (\ann' fields' -> StructInitializer fields' ann')
+  StructInitializer fields mty ann ->
+    (\ann' fields' -> StructInitializer fields' mty ann')
       <$> onAnnotation r ann <*> traverse (rewriteFieldAssignment r) fields
   EnumVariantInitializer enumId variantId args ann ->
     (\ann' args' -> EnumVariantInitializer enumId variantId args' ann')

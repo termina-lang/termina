@@ -243,7 +243,7 @@ checkExpression expr = case expr of
     checkExpression e
     checkExpression size
   ArrayExprListInitializer es _ -> mapM_ checkExpression es
-  StructInitializer fields _ -> mapM_ checkFieldAssignment fields
+  StructInitializer fields _ _ -> mapM_ checkFieldAssignment fields
   EnumVariantInitializer _ _ args _ -> mapM_ checkExpression args
   MonadicVariantInitializer mv _ -> checkMonadicVariant mv
   AccessObject obj -> mapM_ checkExpression (indexExpressions obj)
@@ -322,7 +322,7 @@ checkEffectOrdering e = case e of
   CheckedIndex _ index _             -> checkEffectOrdering index
   ArrayInitializer inner size _      -> mapM_ checkInitElem [inner, size]
   ArrayExprListInitializer es _      -> mapM_ checkInitElem es
-  StructInitializer fields _         -> mapM_ checkInitField fields
+  StructInitializer fields _ _         -> mapM_ checkInitField fields
   MonadicVariantInitializer mv _     -> checkVariantOrdering mv
   _                                  -> return ()
 

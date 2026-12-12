@@ -1423,7 +1423,7 @@ fieldsIn global locals expr =
     FunctionCall {} -> fields (returnedBy global locals expr)
     MemberFunctionCall {} -> fields (returnedBy global locals expr)
     DerefMemberFunctionCall {} -> fields (returnedBy global locals expr)
-    StructInitializer assignments _ ->
+    StructInitializer assignments _ _ ->
       M.fromList (mapMaybe assigned assignments)
     AccessObject obj -> maybe M.empty copied (cellOf obj)
     _ -> M.empty
