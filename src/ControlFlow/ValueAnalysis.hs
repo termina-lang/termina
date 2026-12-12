@@ -876,13 +876,13 @@ refineEquality loc left right = do
 -- A range of few enough values goes in written out, which decides an equality
 -- that the ends alone cannot; a longer one goes in as an interval.
 seedIterator ::
-  Location -> Identifier -> TerminaType SemanticAnn
+  Location -> Identifier -> ResolvedType SemanticAnn
   -> Expression SemanticAnn -> Expression SemanticAnn
   -> ValueAnalysisMonad ()
 seedIterator loopLoc ident ty initE endE = do
   mFrom <- (>>= integerOfConst) <$> valueOf initE
   mTo <- (>>= integerOfConst) <$> valueOf endE
-  range <- rangeOfType ty
+  range <- rangeOfType (terminaType ty)
   locals <- getPath
   mapM_ (\(from, end) ->
     modifyGlobal (\g ->
@@ -941,7 +941,7 @@ checkStatement :: Statement SemanticAnn -> ValueAnalysisMonad ()
 checkStatement (DeclarationStmt ident _ ty mInitExpr ann) = do
   mapM_ recordExpression mInitExpr
   mapM_ noteEscapes mInitExpr
-  range <- rangeOfType ty
+  range <- rangeOfType (terminaType ty)
   let cell = Cell (identName ident) []
       origin = Assigned (getLocation ann)
   case mInitExpr of
@@ -1282,7 +1282,7 @@ valuesIn global locals expr =
           arithmetic range width op leftValues rightValues
         Casting inner ty _ -> do
           values <- valuesIn global locals inner >>= integersOf
-          range@(tlo, thi) <- intRange (platform global) ty
+          range@(tlo, thi) <- intRange (platform global) (terminaType ty)
           -- | A conversion does not raise. C converts a value that an unsigned
           -- type cannot hold modulo its range, and leaves to the implementation
           -- what a signed type gives, which is then any value of it.

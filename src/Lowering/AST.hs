@@ -12,7 +12,7 @@ module Lowering.AST (
   EnumVariant,
   Parameter,
   Modifier,
-  Lit, TerminaType,
+  Lit, TerminaType, ResolvedType,
   semanticTree
 ) where
 
@@ -28,28 +28,28 @@ import Semantic.AST (
   Expression,
   Object,
   Modifier,
-  Lit, TerminaType,
+  Lit, TerminaType, ResolvedType,
   semanticTree)
 import Utils.Annotations (QualifiedName)
 
-type MatchCase = MatchCase' TerminaType Expression Object
-type DefaultCase = DefaultCase' TerminaType Expression Object
-type CondIf = CondIf' TerminaType Expression Object
-type CondElse = CondElse' TerminaType Expression Object
-type CondElseIf = CondElseIf' TerminaType Expression Object
-type Statement = Statement' TerminaType Expression Object
-type BasicBlock = BasicBlock' TerminaType Expression Object
-type Block = Block' TerminaType Expression Object
+type MatchCase = MatchCase' ResolvedType Expression Object
+type DefaultCase = DefaultCase' ResolvedType Expression Object
+type CondIf = CondIf' ResolvedType Expression Object
+type CondElse = CondElse' ResolvedType Expression Object
+type CondElseIf = CondElseIf' ResolvedType Expression Object
+type Statement = Statement' ResolvedType Expression Object
+type BasicBlock = BasicBlock' ResolvedType Expression Object
+type Block = Block' ResolvedType Expression Object
 
-type AnnASTElement = AnnASTElement' TerminaType Expression Block
+type AnnASTElement = AnnASTElement' ResolvedType Expression Block
 type FieldAssignment = FieldAssignment' Expression
-type Global = Global' TerminaType Expression
+type Global = Global' ResolvedType Expression
 
-type TypeDef = TypeDef' TerminaType Expression Block
+type TypeDef = TypeDef' ResolvedType Expression Block
 
-type ClassMember = ClassMember' TerminaType Block
+type ClassMember = ClassMember' ResolvedType Block
 
-type AnnotatedProgram a = [AnnASTElement' TerminaType Expression Block a]
+type AnnotatedProgram a = [AnnASTElement' ResolvedType Expression Block a]
 
 type ModuleImport = ModuleImport' QualifiedName
-type TerminaModule = TerminaModule' TerminaType Expression Block QualifiedName
+type TerminaModule = TerminaModule' ResolvedType Expression Block QualifiedName

@@ -42,31 +42,31 @@ typeElement :: AnnASTElement ParserAnn
 typeElement (Function ident ps_ts mts bret mds_ts anns) = do
   ----------------------------------------
   -- Check the return type 
-  mty <- mapM (typeTypeSpecifier (getLocation anns) typeGlobalObject >=>
-      (\ty -> checkReturnType (getLocation anns) ty >> return ty)) mts
+  mty <- mapM (typeResolvedType (getLocation anns) typeGlobalObject >=>
+      (\ty -> checkReturnType (getLocation anns) (SAST.terminaType ty) >> return ty)) mts
   (ps_ty, typedBret) <- localScope $ do
       ps_ty <- forM ps_ts (\param@(Parameter paramId _ pann) -> do
           typedParam <- typeParameter (getLocation anns) param
-          insertLocalImmutObj (getLocation pann) (identName paramId) (paramType typedParam)
+          insertLocalImmutObj (getLocation pann) (identName paramId) (SAST.terminaType (paramType typedParam))
           return typedParam)
-      typedBret <- typeBlock mty bret
+      typedBret <- typeBlock (SAST.terminaType <$> mty) bret
       return (ps_ty, typedBret)
   mds_ty <- typeModifiers (getLocation anns) FunctionDeclaration typeGlobalObject mds_ts
-  let functionSeman = FunctionSeman ps_ty (fromMaybe TUnit mty) Returns
+  let functionSeman = FunctionSeman ps_ty (maybe TUnit SAST.terminaType mty) Returns
   return (Function (binderIdent ident) ps_ty mty typedBret mds_ty (SemanticAnn (FnSem functionSeman) anns))
 typeElement (ExternFunction ident ps_ts mts mode mds_ts anns) = do
   -- A function that never comes back to the caller has nothing to return
   when (mode == NoReturn && isJust mts) $
     throwError $ annotateError (getLocation anns) (ENoReturnFunctionReturnType (identName ident))
   -- Check the return type and the parameters with the rules of a function
-  mty <- mapM (typeTypeSpecifier (getLocation anns) typeGlobalObject >=>
-      (\ty -> checkReturnType (getLocation anns) ty >> return ty)) mts
+  mty <- mapM (typeResolvedType (getLocation anns) typeGlobalObject >=>
+      (\ty -> checkReturnType (getLocation anns) (SAST.terminaType ty) >> return ty)) mts
   ps_ty <- localScope $ forM ps_ts (\param@(Parameter paramId _ pann) -> do
       typedParam <- typeParameter (getLocation anns) param
-      insertLocalImmutObj (getLocation pann) (identName paramId) (paramType typedParam)
+      insertLocalImmutObj (getLocation pann) (identName paramId) (SAST.terminaType (paramType typedParam))
       return typedParam)
   mds_ty <- typeModifiers (getLocation anns) ExternFunctionDeclaration typeGlobalObject mds_ts
-  let functionSeman = FunctionSeman ps_ty (fromMaybe TUnit mty) mode
+  let functionSeman = FunctionSeman ps_ty (maybe TUnit SAST.terminaType mty) mode
   return (ExternFunction (binderIdent ident) ps_ty mty mode mds_ty (SemanticAnn (FnSem functionSeman) anns))
 typeElement (GlobalDeclaration gbl) = GlobalDeclaration <$> typeGlobal gbl
 typeElement (TypeDefinition tydef ann) = do

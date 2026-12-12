@@ -17,15 +17,15 @@ optionBoxUInt32ExprSemAnn :: SemanticAnn
 optionBoxUInt32ExprSemAnn = optionBoxExprSemAnn TUInt32
 
 array1 :: Statement SemanticAnn
-array1 = DeclarationStmt (internalBinderIdent "array1") Mutable arrayTS
+array1 = DeclarationStmt (internalBinderIdent "array1") Mutable (internalResolvedType arrayTS)
     (Just (ArrayInitializer uint32Const0 (buildConstExprTUSize 10) (arrayExprSemAnn TUInt32 (buildConstExprTUSize 10)))) stmtSemAnn
 
 foo0 :: Expression SemanticAnn
 foo0 = AccessObject (Name "foo0" (objSemAnn Mutable TUInt32))
 
 uint32Const0, uint32Const0xFFFF0000 :: Expression SemanticAnn
-uint32Const0 = Literal (I (TInteger 0 DecRepr) (Just TUInt32)) uint32ExprSemAnn
-uint32Const0xFFFF0000 = Literal (I (TInteger 4294901760 DecRepr) (Just TUInt32)) uint32ExprSemAnn
+uint32Const0 = Literal (I (TInteger 0 DecRepr) (Just (internalResolvedType TUInt32))) uint32ExprSemAnn
+uint32Const0xFFFF0000 = Literal (I (TInteger 4294901760 DecRepr) (Just (internalResolvedType TUInt32))) uint32ExprSemAnn
 
 constToFoo0 :: Statement SemanticAnn
 constToFoo0 = AssignmentStmt (Name "foo0" (objSemAnn Mutable TUInt32)) uint32Const0 stmtSemAnn
@@ -34,8 +34,8 @@ boxVar0 :: Expression SemanticAnn
 boxVar0 = AccessObject (Name "box_var0" boxUInt32SemAnn)
 
 option0, option1 :: Statement SemanticAnn
-option0 = DeclarationStmt (internalBinderIdent "option0") Mutable optionBoxUInt32TS (Just (MonadicVariantInitializer (Some boxVar0) optionBoxUInt32ExprSemAnn)) stmtSemAnn
-option1 = DeclarationStmt (internalBinderIdent "option1") Mutable optionBoxUInt32TS (Just (MonadicVariantInitializer None optionBoxUInt32ExprSemAnn)) stmtSemAnn
+option0 = DeclarationStmt (internalBinderIdent "option0") Mutable (internalResolvedType optionBoxUInt32TS) (Just (MonadicVariantInitializer (Some boxVar0) optionBoxUInt32ExprSemAnn)) stmtSemAnn
+option1 = DeclarationStmt (internalBinderIdent "option1") Mutable (internalResolvedType optionBoxUInt32TS) (Just (MonadicVariantInitializer None optionBoxUInt32ExprSemAnn)) stmtSemAnn
 
 twoDeclarations :: Block SemanticAnn
 twoDeclarations = Block [array1, option0] stmtSemAnn

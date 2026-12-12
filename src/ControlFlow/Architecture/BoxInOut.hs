@@ -214,7 +214,7 @@ inOutClassMember _ (ClassAction _ _ Nothing body _) = inOutBasicBlocks body
 inOutClassMember _ (ClassCase _ _ _ body _) = clearInputScope >> inOutBasicBlocks body
 inOutClassMember actionsToPorts (ClassAction _ name (Just input) body _ann) = do
     clearInputScope
-    case paramType input of
+    case terminaType (paramType input) of
         (TBoxSubtype _) -> do
             let inPt = actionsToPorts M.! (identName name)
             addBox ((identName . paramIdentifier) input) (InBoxInput ((identName . fieldIdentifier) inPt))
@@ -228,7 +228,7 @@ inOutClassMember _ (ClassProcedure _ name params body _ann) = do
     where
 
         addInParam :: Integer -> Parameter a -> BoxInOutMonad ()
-        addInParam argNum param = case paramType param of
+        addInParam argNum param = case terminaType (paramType param) of
             TBoxSubtype _ -> do
                 addBox ((identName . paramIdentifier) param) (InBoxProcedureCall (identName name) argNum)
             TOption (TBoxSubtype _) ->
@@ -243,12 +243,12 @@ inOutClass (Class _ _ members _ _) = do
     let actionsToPorts = M.fromList $ 
             (map (
                 \case {
-                    ClassField field@(FieldDefinition _ (TInPort _ action) _) -> (action, field);
-                    ClassField field@(FieldDefinition _ (TSinkPort _ action) _) -> (action, field);
+                    ClassField field@(FieldDefinition _ (ResolvedType (TInPort _ action) _) _) -> (action, field);
+                    ClassField field@(FieldDefinition _ (ResolvedType (TSinkPort _ action) _) _) -> (action, field);
                     _ -> error "This should not happen"
                 }) . filter (\case {
-                ClassField (FieldDefinition _ (TInPort {}) _) -> True;
-                ClassField (FieldDefinition _ (TSinkPort {}) _) -> True;
+                ClassField (FieldDefinition _ (ResolvedType (TInPort {}) _) _) -> True;
+                ClassField (FieldDefinition _ (ResolvedType (TSinkPort {}) _) _) -> True;
                 _ -> False
              })) members
     mapM_ (inOutClassMember actionsToPorts) members

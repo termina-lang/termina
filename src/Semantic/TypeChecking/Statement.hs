@@ -34,7 +34,8 @@ typeBlock rTy (Block stmts loc) = do
 typeStatement :: Maybe (SAST.TerminaType SemanticAnn) -> Statement ParserAnn -> SemanticMonad (SAST.Statement SemanticAnn)
 -- Declaration semantic analysis
 typeStatement _retTy (DeclarationStmt lhs_id lhs_ak lhs_ts expr anns) = do
-  lhs_type <- typeTypeSpecifier (getLocation anns) typeRHSObject lhs_ts
+  lhs_wtype <- typeResolvedType (getLocation anns) typeRHSObject lhs_ts
+  let lhs_type = SAST.terminaType lhs_wtype
   -- Check type is alright
   checkTerminaType (getLocation anns) lhs_type
   -- Check if the type is a valid declaration type
@@ -49,7 +50,7 @@ typeStatement _retTy (DeclarationStmt lhs_id lhs_ak lhs_ts expr anns) = do
     Immutable -> insertLocalImmutObj (getLocation anns) (identName lhs_id) lhs_type
     Private -> throwError $ annotateError Internal (EInvalidObjectDeclaration (identName lhs_id))
   -- Return annotated declaration
-  return (SAST.DeclarationStmt (binderIdent lhs_id) lhs_ak lhs_type ety (buildStmtAnn anns))
+  return (SAST.DeclarationStmt (binderIdent lhs_id) lhs_ak lhs_wtype ety (buildStmtAnn anns))
 typeStatement _retTy (AssignmentStmt lhs_o rhs_expr anns) = do
   lhs_o_typed' <- typeLHSObject lhs_o
   (lhs_o_ak', lhs_o_type') <- getObjType lhs_o_typed'
@@ -103,7 +104,8 @@ typeStatement retTy (IfElseStmt condIf elifs condElse anns) = do
         <*> return (buildStmtAnn ann')
 -- Here we could implement some abstract interpretation analysis
 typeStatement retTy (ForLoopStmt it_id it_ts from_expr to_expr mWhile body_stmt anns) = do
-  it_ty <- typeTypeSpecifier (getLocation anns) typeRHSObject it_ts
+  it_wty <- typeResolvedType (getLocation anns) typeRHSObject it_ts
+  let it_ty = SAST.terminaType it_wty
   -- Check if the type of the iterator is a valid declaration type
   declTyOrFail (getLocation anns) it_ty
   -- Check the iterator is of integer type
@@ -113,7 +115,7 @@ typeStatement retTy (ForLoopStmt it_id it_ts from_expr to_expr mWhile body_stmt 
     (typeExpression (Just (TConstSubtype it_ty)) typeRHSObject from_expr)
   typed_toexpr <- catchMismatch (getLocation (getAnnotation to_expr)) (EForLoopUpperBoundTypeMismatch (TConstSubtype it_ty))
     (typeExpression (Just (TConstSubtype it_ty)) typeRHSObject to_expr)
-  SAST.ForLoopStmt (binderIdent it_id) it_ty typed_fromexpr typed_toexpr
+  SAST.ForLoopStmt (binderIdent it_id) it_wty typed_fromexpr typed_toexpr
     <$> (case mWhile of
               Nothing -> return Nothing
               Just whileC -> do
@@ -189,7 +191,7 @@ typeStatement retTy (MatchStmt matchE cases mDefaultCase ann) = do
                 -- inside the enum
                 variantMap = M.fromList (
                   map (\(EnumVariant vId variantParams vann) ->
-                    (identName vId, EnumVariant vId (TReference refKind <$> variantParams) vann)) flsDef)
+                    (identName vId, EnumVariant vId ((\(SAST.ResolvedType ty idents) -> SAST.ResolvedType (TReference refKind ty) idents) <$> variantParams) vann)) flsDef)
                 caseMap = M.fromList (map (\c@(MatchCase i _ _ _) -> (identName i, c)) cases)
             when total (foldM (checkMissingCase caseMap) [] flsDefIdents >>=
               \case { [] -> return (); cs -> throwError $ annotateError (getLocation ann) (EMatchMissingCases cs); })
@@ -305,7 +307,7 @@ typeStatement retTy (MatchStmt matchE cases mDefaultCase ann) = do
       typeMatchCase enumId loc caseMap variantMap caseId =
         case M.lookup caseId variantMap of
           Nothing -> throwError $ annotateError (getLocation ann) (EMatchCaseUnknownVariant caseId)
-          Just (EnumVariant _ vData _) ->  typeMatchCase' c vData
+          Just (EnumVariant _ vData _) ->  typeMatchCase' c (map SAST.terminaType vData)
 
         where
 
@@ -374,7 +376,7 @@ typeStatement _ (ContinueStmt contE anns) =
                     Just (Just param@(Parameter _ ty _), SemanticAnn _ loc) ->
                         case args of
                           [arg] -> do
-                            typed_arg <- typeExpression (Just ty) typeRHSObject arg
+                            typed_arg <- typeExpression (Just (SAST.terminaType ty)) typeRHSObject arg
                             return (([param], [typed_arg]), TUnit)
                           [] -> throwError $ annotateError (getLocation ann) (EContinueActionMissingArgs (ident, getLocation loc))
                           _ -> throwError $ annotateError (getLocation ann) (EContinueActionExtraArgs (ident, [param], getLocation loc) (fromIntegral (length args)))

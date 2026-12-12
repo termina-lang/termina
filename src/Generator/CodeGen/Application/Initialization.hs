@@ -22,16 +22,16 @@ import Generator.CodeGen.Expression
 import Generator.CodeGen.Application.Config (genConfigPathName)
 
 genInitializeObj :: Location -> Bool -> Global SemanticAnn -> CGenerator [CCompoundBlockItem]
-genInitializeObj loc before (Resource (Ident identifier _) ty@(TAtomic {}) (Just expr) _ _) = do
+genInitializeObj loc before (Resource (Ident identifier _) (ResolvedType ty@(TAtomic {}) _) (Just expr) _ _) = do
     cType <- genType noqual ty
     let cObj = identifier @: cType
     genAtomicInitialization loc before 0 cObj expr
-genInitializeObj loc before (Resource (Ident identifier _) ty@(TAtomicArray {}) (Just expr) _ _) = do
+genInitializeObj loc before (Resource (Ident identifier _) (ResolvedType ty@(TAtomicArray {}) _) (Just expr) _ _) = do
     cType <- genType noqual ty
     let cObj = identifier @: cType
     genAtomicArrayInitialization loc before 0 cObj expr
 -- | A deque starts empty, over the array that holds its boxes
-genInitializeObj loc before (Resource (Ident identifier _) (TDeque _ size) _ _ _) = do
+genInitializeObj loc before (Resource (Ident identifier _) (ResolvedType (TDeque _ size) _) _ _ _) = do
     cSize <- genConstExpression size
     let initCall = termina__deque__init @@
             [addrOf (identifier @: termina__deque_t), dequeItems identifier @: CTArray termina__box_t cSize, cSize] |>> loc
@@ -39,7 +39,7 @@ genInitializeObj loc before (Resource (Ident identifier _) (TDeque _ size) _ _ _
         then return [pre_cr initCall |>> loc]
         else return [no_cr initCall |>> loc]
 -- | The lock of a TestPool is the one of the pool inside it
-genInitializeObj loc before (Resource (Ident identifier _) (TTestPool {}) _ _ _) = do
+genInitializeObj loc before (Resource (Ident identifier _) (ResolvedType (TTestPool {}) _) _ _ _) = do
     let cLockNone =
             ((identifier @: typeDef testPool) @. "pool" @: termina__pool_t) @. resourceLockTypeField @: termina__resource_lock_type_t
                 @. "type" @: enumFieldType @= "termina__resource_lock_type__none" @: enumFieldType

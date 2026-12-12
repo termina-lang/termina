@@ -18,12 +18,12 @@ import Generator.CodeGen.Doc (genDoc)
 
 genFunctionDecl :: AnnASTElement SemanticAnn -> CGenerator [CFileItem]
 genFunctionDecl (Function (Ident identifier _) parameters rts _ _ ann) = do
-    cRetType <- maybe (return (CTVoid noqual)) (genType noqual) rts
+    cRetType <- maybe (return (CTVoid noqual)) (\(ResolvedType ty _) -> genType noqual ty) rts
     cParamDecls <- mapM genParameterDeclaration parameters
     doc <- genDoc ann parameters
     return [documented doc (CExtDecl (CEDFunction Nothing [] cRetType identifier cParamDecls) (buildDeclarationAnn ann True))]
 genFunctionDecl (ExternFunction (Ident identifier _) parameters rts mode _ ann) = do
-    cRetType <- maybe (return (CTVoid noqual)) (genType noqual) rts
+    cRetType <- maybe (return (CTVoid noqual)) (\(ResolvedType ty _) -> genType noqual ty) rts
     cParamDecls <- mapM genParameterDeclaration parameters
     let funspecs = [CNoReturn | mode == NoReturn]
     doc <- genDoc ann parameters
@@ -32,15 +32,15 @@ genFunctionDecl item = throwError $ InternalError $ "Not a function: " ++ show i
 
 genFunction :: AnnASTElement SemanticAnn -> CGenerator [CFileItem]
 genFunction (Function (Ident identifier _) parameters rts (Block stmts _) _ ann) = do
-    cRetType <- maybe (return (CTVoid noqual)) (genType noqual) rts
-    cParamDecls <- mapM (\(Parameter (Ident pid _) pty _) -> do
+    cRetType <- maybe (return (CTVoid noqual)) (\(ResolvedType ty _) -> genType noqual ty) rts
+    cParamDecls <- mapM (\(Parameter (Ident pid _) (ResolvedType pty _) _) -> do
         cPty <- genParameterType pty
         return $ genParameterIdentifier pid @: cPty) parameters
     setCoveredFunction identifier
     cBody <- foldM (\acc x -> do
         cStmt <- genBlocks x
         return $ acc ++ cStmt) [] stmts
-    ignored <- mapM (\(Parameter (Ident pid _) pty _) -> do
+    ignored <- mapM (\(Parameter (Ident pid _) (ResolvedType pty _) _) -> do
         cPty <- genType noqual pty
         return (genParameterIdentifier pid, cPty)) [p | p@(Parameter (Ident pid _) _ _) <- parameters, isIgnoredParameter pid]
     return [ pre_cr $ function identifier cParamDecls @-> cRetType $

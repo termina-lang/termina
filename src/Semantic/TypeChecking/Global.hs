@@ -25,7 +25,8 @@ import Core.Utils
 
 typeGlobal :: Global ParserAnn -> SemanticMonad (SAST.Global SemanticAnn)
 typeGlobal (Task ident ts mexpr mods anns) = do
-  ty <- typeTypeSpecifier (getLocation anns) typeGlobalObject ts
+  wty <- typeResolvedType (getLocation anns) typeGlobalObject ts
+  let ty = SAST.terminaType wty
   checkTerminaType (getLocation anns) ty
   case ty of
     TGlobal TaskClass _ -> do
@@ -38,10 +39,11 @@ typeGlobal (Task ident ts mexpr mods anns) = do
       tyMods <- typeModifiers (getLocation anns) TaskDeclaration typeGlobalObject mods
       unless (any (\(SAST.Modifier modIdent _) -> modIdent == "priority") tyMods) $
         throwError $ annotateError (getLocation anns) (EMissingTaskPriority (identName ident))
-      return (SAST.Task (binderIdent ident) ty exprty tyMods (buildGlobalAnn anns ty))
+      return (SAST.Task (binderIdent ident) wty exprty tyMods (buildGlobalAnn anns ty))
     _ -> throwError $ annotateError (getLocation anns) (EInvalidTaskType ty)
 typeGlobal (Handler ident ts mexpr mods anns) = do
-  ty <- typeTypeSpecifier (getLocation anns) typeGlobalObject ts
+  wty <- typeResolvedType (getLocation anns) typeGlobalObject ts
+  let ty = SAST.terminaType wty
   checkTerminaType (getLocation anns) ty
   case ty of
     TGlobal HandlerClass _ -> do
@@ -52,11 +54,12 @@ typeGlobal (Handler ident ts mexpr mods anns) = do
           -- If it has not, we need to check that the type has actually NO fields
           Nothing -> Just <$> typeAssignmentExpression ty typeGlobalObject (StructInitializer [] Nothing (undocumented (getLocation anns)))
       tyMods <- typeModifiers (getLocation anns) HandlerDeclaration typeGlobalObject mods
-      return (SAST.Handler (binderIdent ident) ty exprty tyMods (buildGlobalAnn anns ty))
+      return (SAST.Handler (binderIdent ident) wty exprty tyMods (buildGlobalAnn anns ty))
     _ -> throwError $ annotateError (getLocation anns) (EInvalidHandlerType ty)
 typeGlobal (Test ident ts mexpr mods anns) = do
   onlyInTest (getLocation anns) ("test instance " ++ (identName ident))
-  ty <- typeTypeSpecifier (getLocation anns) typeGlobalObject ts
+  wty <- typeResolvedType (getLocation anns) typeGlobalObject ts
+  let ty = SAST.terminaType wty
   checkTerminaType (getLocation anns) ty
   case ty of
     TGlobal TestClass _ -> do
@@ -65,10 +68,11 @@ typeGlobal (Test ident ts mexpr mods anns) = do
           Just expr -> Just <$> typeAssignmentExpression ty typeGlobalObject expr
           Nothing -> Just <$> typeAssignmentExpression ty typeGlobalObject (StructInitializer [] Nothing (undocumented (getLocation anns)))
       tyMods <- typeModifiers (getLocation anns) TestInstanceDeclaration typeGlobalObject mods
-      return (SAST.Test (binderIdent ident) ty exprty tyMods (buildGlobalAnn anns ty))
+      return (SAST.Test (binderIdent ident) wty exprty tyMods (buildGlobalAnn anns ty))
     _ -> throwError $ annotateError (getLocation anns) (EInvalidTestType ty)
 typeGlobal (Resource ident ts mexpr mods anns) = do
-  ty <- typeTypeSpecifier (getLocation anns) typeGlobalObject ts
+  wty <- typeResolvedType (getLocation anns) typeGlobalObject ts
+  let ty = SAST.terminaType wty
   checkTerminaType (getLocation anns) ty
   case ty of
     -- | User-defined resources
@@ -86,7 +90,7 @@ typeGlobal (Resource ident ts mexpr mods anns) = do
       when (isUnprotected tyMods) $
           getGlobalTypeDef (getLocation anns) clsId >>= \case{
               TypeDefinition (Class _clsKind _ident members _provides _mods) clsAnn ->
-                let fields = [fieldIdentifier fld | ClassField fld@(FieldDefinition _ fty _) <- members, (not . portTy) fty]
+                let fields = [fieldIdentifier fld | ClassField fld@(FieldDefinition _ fty _) <- members, (not . portTy . SAST.terminaType) fty]
                     writers = [WritingProcedure (identName member) ak | ClassProcedure ak member _ _ _ <- members, ak /= Immutable]
                       ++ [WritingMethod (identName member) ak | ClassMethod ak member _ _ _ _ <- members, ak /= Immutable] in
                 case (fields, writers) of {
@@ -95,7 +99,7 @@ typeGlobal (Resource ident ts mexpr mods anns) = do
                 };
               _ -> throwError $ annotateError Internal EExpectedClassType;
             }
-      return (SAST.Resource (binderIdent ident) ty exprty tyMods (buildGlobalAnn anns ty))
+      return (SAST.Resource (binderIdent ident) wty exprty tyMods (buildGlobalAnn anns ty))
     -- | Memory pools 
     TPool {} -> do
       exprty <-
@@ -103,7 +107,7 @@ typeGlobal (Resource ident ts mexpr mods anns) = do
           Just _ -> throwError $ annotateError (getLocation anns) EInvalidPoolInitialization
           Nothing   -> return Nothing
       tyMods <- typeModifiers (getLocation anns) PoolDeclaration typeGlobalObject mods
-      return (SAST.Resource (binderIdent ident) ty exprty tyMods (buildGlobalAnn anns ty))
+      return (SAST.Resource (binderIdent ident) wty exprty tyMods (buildGlobalAnn anns ty))
     -- | Deques, which always start empty
     TDeque {} -> do
       exprty <-
@@ -111,7 +115,7 @@ typeGlobal (Resource ident ts mexpr mods anns) = do
           Just _ -> throwError $ annotateError (getLocation anns) EDequeInitialized
           Nothing   -> return Nothing
       tyMods <- typeModifiers (getLocation anns) DequeDeclaration typeGlobalObject mods
-      return (SAST.Resource (binderIdent ident) ty exprty tyMods (buildGlobalAnn anns ty))
+      return (SAST.Resource (binderIdent ident) wty exprty tyMods (buildGlobalAnn anns ty))
     -- | Pools of a unit test, which start empty like any pool
     TTestPool {} -> do
       exprty <-
@@ -119,7 +123,7 @@ typeGlobal (Resource ident ts mexpr mods anns) = do
           Just _ -> throwError $ annotateError (getLocation anns) (ETestComponentInitialized ty)
           Nothing   -> return Nothing
       tyMods <- typeModifiers (getLocation anns) TestPoolDeclaration typeGlobalObject mods
-      return (SAST.Resource (binderIdent ident) ty exprty tyMods (buildGlobalAnn anns ty))
+      return (SAST.Resource (binderIdent ident) wty exprty tyMods (buildGlobalAnn anns ty))
     -- | Atomic variables
     TAtomic {} -> do
       exprty <-
@@ -127,7 +131,7 @@ typeGlobal (Resource ident ts mexpr mods anns) = do
           Just expr -> Just <$> typeAssignmentExpression ty typeGlobalObject expr
           Nothing -> Just <$> typeAssignmentExpression ty typeGlobalObject (StructInitializer [] Nothing (undocumented (getLocation anns)))
       tyMods <- typeModifiers (getLocation anns) AtomicDeclaration typeGlobalObject mods
-      return (SAST.Resource (binderIdent ident) ty exprty tyMods (buildGlobalAnn anns ty))
+      return (SAST.Resource (binderIdent ident) wty exprty tyMods (buildGlobalAnn anns ty))
     -- | Atomic arrays
     TAtomicArray {} -> do
       exprty <-
@@ -135,7 +139,7 @@ typeGlobal (Resource ident ts mexpr mods anns) = do
           Just expr -> Just <$> typeAssignmentExpression ty typeGlobalObject expr
           Nothing -> Just <$> typeAssignmentExpression ty typeGlobalObject (StructInitializer [] Nothing (undocumented (getLocation anns)))
       tyMods <- typeModifiers (getLocation anns) AtomicArrayDeclaration typeGlobalObject mods
-      return (SAST.Resource (binderIdent ident) ty exprty tyMods (buildGlobalAnn anns ty))
+      return (SAST.Resource (binderIdent ident) wty exprty tyMods (buildGlobalAnn anns ty))
     _ -> throwError $ annotateError (getLocation anns) (EInvalidResourceType ty)
   
   where
@@ -146,7 +150,8 @@ typeGlobal (Resource ident ts mexpr mods anns) = do
     isUnprotected (_ : xs) = isUnprotected xs
 
 typeGlobal (Emitter ident ts mexpr mods anns) = do
-  ty <- typeTypeSpecifier (getLocation anns) typeGlobalObject ts
+  wty <- typeResolvedType (getLocation anns) typeGlobalObject ts
+  let ty = SAST.terminaType wty
   checkTerminaType (getLocation anns) ty
   case ty of
     TGlobal EmitterClass clsId -> do
@@ -158,7 +163,7 @@ typeGlobal (Emitter ident ts mexpr mods anns) = do
           -- If it has not, we need to check that the type has actually NO fields
           Nothing -> Just <$> typeAssignmentExpression ty typeGlobalObject (StructInitializer [] Nothing (undocumented (getLocation anns)))
       tyMods <- typeModifiers (getLocation anns) EmitterDeclaration typeGlobalObject mods
-      return (SAST.Emitter (binderIdent ident) ty exprty tyMods (buildGlobalAnn anns ty))
+      return (SAST.Emitter (binderIdent ident) wty exprty tyMods (buildGlobalAnn anns ty))
     -- | Emitters of a unit test, which only a case fires
     TTestEmitter {} -> do
       exprty <-
@@ -166,10 +171,11 @@ typeGlobal (Emitter ident ts mexpr mods anns) = do
           Just _ -> throwError $ annotateError (getLocation anns) (ETestComponentInitialized ty)
           Nothing -> return Nothing
       tyMods <- typeModifiers (getLocation anns) TestEmitterDeclaration typeGlobalObject mods
-      return (SAST.Emitter (binderIdent ident) ty exprty tyMods (buildGlobalAnn anns ty))
+      return (SAST.Emitter (binderIdent ident) wty exprty tyMods (buildGlobalAnn anns ty))
     _ -> throwError $ annotateError (getLocation anns) (EInvalidEmitterType ty)
 typeGlobal (Channel ident ts mexpr mods anns) = do
-  ty <- typeTypeSpecifier (getLocation anns) typeGlobalObject ts
+  wty <- typeResolvedType (getLocation anns) typeGlobalObject ts
+  let ty = SAST.terminaType wty
   checkTerminaType (getLocation anns) ty
   case ty of
     TMsgQueue _ _ -> do
@@ -180,7 +186,7 @@ typeGlobal (Channel ident ts mexpr mods anns) = do
           -- If it has not, we need to check that the type has actually NO fields
           Nothing -> return Nothing
       tyMods <- typeModifiers (getLocation anns) ChannelDeclaration typeGlobalObject mods
-      return (SAST.Channel (binderIdent ident) ty exprty tyMods (buildGlobalAnn anns ty))
+      return (SAST.Channel (binderIdent ident) wty exprty tyMods (buildGlobalAnn anns ty))
     -- | Channels of a unit test, which a case reads
     TTestChannel {} -> do
       exprty <-
@@ -188,10 +194,11 @@ typeGlobal (Channel ident ts mexpr mods anns) = do
           Just _ -> throwError $ annotateError (getLocation anns) (ETestComponentInitialized ty)
           Nothing -> return Nothing
       tyMods <- typeModifiers (getLocation anns) TestChannelDeclaration typeGlobalObject mods
-      return (SAST.Channel (binderIdent ident) ty exprty tyMods (buildGlobalAnn anns ty))
+      return (SAST.Channel (binderIdent ident) wty exprty tyMods (buildGlobalAnn anns ty))
     _ -> throwError $ annotateError (getLocation anns) (EInvalidChannelType ty)
 typeGlobal (Const ident ts expr mods anns) = do
-  ty <- typeTypeSpecifier (getLocation anns) typeGlobalObject ts
+  wty <- typeResolvedType (getLocation anns) typeGlobalObject ts
+  let ty = SAST.terminaType wty
   checkTerminaType (getLocation anns) ty
   globalConstTyOrFail (getLocation anns) ty
   -- | A constant has the type TConstSubtype of the declared one, which marks
@@ -201,11 +208,12 @@ typeGlobal (Const ident ts expr mods anns) = do
   let constType = TConstSubtype ty
   typed_expr <- typeAssignmentExpression constType typeGlobalObject expr
   tyMods <- typeModifiers (getLocation anns) ConstantDeclaration typeGlobalObject mods
-  return (SAST.Const (binderIdent ident) constType typed_expr tyMods (buildGlobalAnn anns constType))
+  return (SAST.Const (binderIdent ident) (wty { SAST.terminaType = constType }) typed_expr tyMods (buildGlobalAnn anns constType))
 typeGlobal (ConstExpr ident ts expr mods anns) = do
-  ty <- typeTypeSpecifier (getLocation anns) typeGlobalObject ts
+  wty <- typeResolvedType (getLocation anns) typeGlobalObject ts
+  let ty = SAST.terminaType wty
   checkTerminaType (getLocation anns) ty
   declTyOrFail (getLocation anns) ty
   typed_expr <- typeAssignmentExpression ty typeGlobalObject expr
   tyMods <- typeModifiers (getLocation anns) ConstantDeclaration typeGlobalObject mods
-  return (SAST.ConstExpr (binderIdent ident) ty typed_expr tyMods (buildGlobalAnn anns ty))
+  return (SAST.ConstExpr (binderIdent ident) wty typed_expr tyMods (buildGlobalAnn anns ty))

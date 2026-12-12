@@ -74,12 +74,12 @@ declaredNames = foldr addName M.empty
 -- | A parameter of one of the interfaces the environment declares by hand,
 -- which no source file writes and which therefore has no position.
 builtinParameter :: Identifier -> TerminaType SemanticAnn -> Parameter SemanticAnn
-builtinParameter ident ty = Parameter (internalBinderIdent ident) ty (buildExpAnn (undocumented Internal) ty)
+builtinParameter ident ty = Parameter (internalBinderIdent ident) (internalResolvedType ty) (buildExpAnn (undocumented Internal) ty)
 
 -- | A function of the language whose body the OSAL provides.
 builtinFunction :: Identifier -> [Parameter SemanticAnn] -> TerminaType SemanticAnn -> GlobalDecl SemanticAnn
 builtinFunction ident params ty =
-  ExternFunction (internalBinderIdent ident) params (Just ty) Returns [] (SemanticAnn (FnSem (FunctionSeman params ty Returns)) (undocumented Internal))
+  ExternFunction (internalBinderIdent ident) params (Just (internalResolvedType ty)) Returns [] (SemanticAnn (FnSem (FunctionSeman params ty Returns)) (undocumented Internal))
 
 -- | A type that the language or the platform declares.
 builtinType :: SemanTypeDef SemanticAnn -> GlobalDecl SemanticAnn
@@ -88,12 +88,12 @@ builtinType tydef = TypeDefinition tydef (buildTypeAnn (undocumented Internal))
 -- | An emitter and a resource that the system declares, given their names and
 -- the names of their classes.
 builtinEmitter, builtinResource :: Identifier -> Identifier -> GlobalDecl SemanticAnn
-builtinEmitter ident cls = GlobalDeclaration (Emitter (internalBinderIdent ident) ty Nothing [] (buildGlobalAnn (undocumented Internal) ty))
+builtinEmitter ident cls = GlobalDeclaration (Emitter (internalBinderIdent ident) (internalResolvedType ty) Nothing [] (buildGlobalAnn (undocumented Internal) ty))
 
   where
 
     ty = TGlobal EmitterClass cls
-builtinResource ident cls = GlobalDeclaration (Resource (internalBinderIdent ident) ty Nothing [] (buildGlobalAnn (undocumented Internal) ty))
+builtinResource ident cls = GlobalDeclaration (Resource (internalBinderIdent ident) (internalResolvedType ty) Nothing [] (buildGlobalAnn (undocumented Internal) ty))
 
   where
 
@@ -210,8 +210,8 @@ stdlibGlobalEnv outBufSize inBufSize =
     -- | SysPrint interface
     builtinType (Interface SystemInterface (internalBinderIdent "SysPrint") [] [
       -- | procedure clock_get_uptime (&mut self, current_time : &mut TimeVal)
-      InterfaceProcedure Mutable (internalBinderIdent "print") [builtinParameter "str" (TReference Immutable (TArray TChar (Literal (I (TInteger outBufSize DecRepr) (Just (TConstSubtype TUSize))) (buildExpAnn (undocumented Internal) (TConstSubtype TUSize)))))] [] (buildExpAnn (undocumented Internal) TUnit),
-      InterfaceProcedure Mutable (internalBinderIdent "println") [builtinParameter "str" (TReference Immutable (TArray TChar (Literal (I (TInteger outBufSize DecRepr) (Just (TConstSubtype TUSize))) (buildExpAnn (undocumented Internal) (TConstSubtype TUSize)))))] [] (buildExpAnn (undocumented Internal) TUnit),
+      InterfaceProcedure Mutable (internalBinderIdent "print") [builtinParameter "str" (TReference Immutable (TArray TChar (Literal (I (TInteger outBufSize DecRepr) (Just (internalResolvedType (TConstSubtype TUSize)))) (buildExpAnn (undocumented Internal) (TConstSubtype TUSize)))))] [] (buildExpAnn (undocumented Internal) TUnit),
+      InterfaceProcedure Mutable (internalBinderIdent "println") [builtinParameter "str" (TReference Immutable (TArray TChar (Literal (I (TInteger outBufSize DecRepr) (Just (internalResolvedType (TConstSubtype TUSize)))) (buildExpAnn (undocumented Internal) (TConstSubtype TUSize)))))] [] (buildExpAnn (undocumented Internal) TUnit),
       InterfaceProcedure Mutable (internalBinderIdent "print_char") [builtinParameter "value" TChar] [] (buildExpAnn (undocumented Internal) TUnit),
       InterfaceProcedure Mutable (internalBinderIdent "println_char") [builtinParameter "value" TChar] [] (buildExpAnn (undocumented Internal) TUnit),
       InterfaceProcedure Mutable (internalBinderIdent "print_u8") [builtinParameter "value" TUInt8, builtinParameter "base" (TEnum "SysPrintBase")] [] (buildExpAnn (undocumented Internal) TUnit),
@@ -239,7 +239,7 @@ stdlibGlobalEnv outBufSize inBufSize =
     ] []),
     builtinType (Interface SystemInterface (internalBinderIdent "SysGetChar") [] [
       InterfaceProcedure Mutable (internalBinderIdent "read") [ 
-          builtinParameter "str" (TReference Mutable (TArray TChar (Literal (I (TInteger inBufSize DecRepr) (Just (TConstSubtype TUSize))) (buildExpAnn (undocumented Internal) (TConstSubtype TUSize))))),
+          builtinParameter "str" (TReference Mutable (TArray TChar (Literal (I (TInteger inBufSize DecRepr) (Just (internalResolvedType (TConstSubtype TUSize)))) (buildExpAnn (undocumented Internal) (TConstSubtype TUSize))))),
           builtinParameter "read_bytes" (TReference Mutable TUSize)] [] (buildExpAnn (undocumented Internal) TUnit)
     ] [])
   ]

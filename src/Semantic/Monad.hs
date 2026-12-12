@@ -254,7 +254,7 @@ getRHSVarTy loc ident =
               _  -> throwError errorGlobal;
             }
           ) >>= (\case{
-                  GlobalDeclaration (Const _ ts _ _ _) -> return (Immutable, ts);
+                  GlobalDeclaration (Const _ ts _ _ _) -> return (Immutable, terminaType ts);
                   GlobalDeclaration (ConstExpr {}) -> throwError $ annotateError loc (EInvalidAccessToConstExpr ident);
                   GlobalDeclaration _ -> throwError $ annotateError loc (EInvalidAccessToGlobal ident);
                   _ -> throwError $ annotateError loc (ENotNamedObject ident);
@@ -275,7 +275,7 @@ getGlobalVarTy loc ident =
                 }
               ) >>= (\case {
                         decl | Just ty@(TGlobal ResourceClass _) <- globalObjectType decl -> return (Mutable, ty);
-                        GlobalDeclaration (Const _ ts _ _ _) -> return (Immutable, ts);
+                        GlobalDeclaration (Const _ ts _ _ _) -> return (Immutable, terminaType ts);
                         GlobalDeclaration (ConstExpr {}) -> throwError $ annotateError loc (EInvalidAccessToConstExpr ident);
                         _ -> throwError $ annotateError loc (EInvalidAccessToGlobal ident);
                       });

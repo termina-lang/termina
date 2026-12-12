@@ -10,13 +10,13 @@ module Elaboration.AST (
   module Elaboration.AST,
   module Core.AST,
   module BasicBlocks,
-  TerminaType
+  TerminaType, ResolvedType
 ) where
 
 import Core.AST
 import Core.Tree
 import BasicBlocks
-import Semantic.AST (TerminaType)
+import Semantic.AST (TerminaType, ResolvedType)
 import Utils.Annotations
 
 data Object a
@@ -33,7 +33,7 @@ data Object a
 
 data Expression a
   = AccessObject (Object a)
-  | Literal (Lit' TerminaType a) a
+  | Literal (Lit' ResolvedType a) a
   -- | A binary operation emitted with the check of its operator: the amount of
   -- a shift, the result of a signed operation or the divisor of an unsigned
   -- division or remainder.
@@ -41,7 +41,7 @@ data Expression a
   -- | A binary operation emitted as the C operator alone.
   | UncheckedBinOp Op (Expression a) (Expression a) a
   | ReferenceExpression AccessKind (Object a) a
-  | Casting (Expression a) (TerminaType a) a
+  | Casting (Expression a) (ResolvedType a) a
   | FunctionCall (Ident a) [Expression a] a
   | MemberFunctionCall (Object a) (Ident a) [Expression a] a
   | DerefMemberFunctionCall (Object a) (Ident a) [Expression a] a
@@ -167,26 +167,26 @@ instance Annotated Expression where
   updateAnnotation (StringInitializer s _) = StringInitializer s
   updateAnnotation (CheckedIndex size index _) = CheckedIndex size index
 
-type Lit = Lit' TerminaType
-type Parameter = Parameter' TerminaType
+type Lit = Lit' ResolvedType
+type Parameter = Parameter' ResolvedType
 type Modifier = Modifier' Expression
-type FieldDefinition = FieldDefinition' TerminaType
-type EnumVariant = EnumVariant' TerminaType
-type InterfaceMember = InterfaceMember' TerminaType Expression
+type FieldDefinition = FieldDefinition' ResolvedType
+type EnumVariant = EnumVariant' ResolvedType
+type InterfaceMember = InterfaceMember' ResolvedType Expression
 type FieldAssignment = FieldAssignment' Expression
 type MonadicVariant = MonadicVariant' Expression
 
-type MatchCase = MatchCase' TerminaType Expression Object
-type DefaultCase = DefaultCase' TerminaType Expression Object
-type CondIf = CondIf' TerminaType Expression Object
-type CondElse = CondElse' TerminaType Expression Object
-type CondElseIf = CondElseIf' TerminaType Expression Object
-type Statement = Statement' TerminaType Expression Object
-type BasicBlock = BasicBlock' TerminaType Expression Object
-type Block = Block' TerminaType Expression Object
+type MatchCase = MatchCase' ResolvedType Expression Object
+type DefaultCase = DefaultCase' ResolvedType Expression Object
+type CondIf = CondIf' ResolvedType Expression Object
+type CondElse = CondElse' ResolvedType Expression Object
+type CondElseIf = CondElseIf' ResolvedType Expression Object
+type Statement = Statement' ResolvedType Expression Object
+type BasicBlock = BasicBlock' ResolvedType Expression Object
+type Block = Block' ResolvedType Expression Object
 
-type AnnASTElement = AnnASTElement' TerminaType Expression Block
-type Global = Global' TerminaType Expression
-type TypeDef = TypeDef' TerminaType Expression Block
-type ClassMember = ClassMember' TerminaType Block
-type AnnotatedProgram a = [AnnASTElement' TerminaType Expression Block a]
+type AnnASTElement = AnnASTElement' ResolvedType Expression Block
+type Global = Global' ResolvedType Expression
+type TypeDef = TypeDef' ResolvedType Expression Block
+type ClassMember = ClassMember' ResolvedType Block
+type AnnotatedProgram a = [AnnASTElement' ResolvedType Expression Block a]

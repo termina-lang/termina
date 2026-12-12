@@ -69,21 +69,21 @@ mapParameterMonadic ::
   -- | The new parameter
   Parameter SemanticAnn
   -> MonadicTypesMonad ()
-mapParameterMonadic (Parameter _ (TReference _ ts) _) = insertMonadicType ts
-mapParameterMonadic (Parameter _ ts _) = insertMonadicType ts
+mapParameterMonadic (Parameter _ (ResolvedType (TReference _ ts) _) _) = insertMonadicType ts
+mapParameterMonadic (Parameter _ (ResolvedType ts _) _) = insertMonadicType ts
 
 mapMaybeMonadic ::
   -- | The new element
-  Maybe (TerminaType SemanticAnn)
+  Maybe (ResolvedType SemanticAnn)
   -> MonadicTypesMonad ()
-mapMaybeMonadic (Just ts) = insertMonadicType ts
+mapMaybeMonadic (Just (ResolvedType ts _)) = insertMonadicType ts
 mapMaybeMonadic Nothing = return ()
 
 mapStatementMonadic ::
   -- | The new element
   Statement SemanticAnn
   -> MonadicTypesMonad ()
-mapStatementMonadic (DeclarationStmt _ _ ts _ _) = insertMonadicType ts
+mapStatementMonadic (DeclarationStmt _ _ (ResolvedType ts _) _ _) = insertMonadicType ts
 mapStatementMonadic (IfElseStmt condIf elseIfs elseBlk _) =
   -- | Get the monadic types types from the statements
   mapM_ mapStatementMonadic (blockBody . condIfBody $ condIf) >>
@@ -112,7 +112,7 @@ mapClassMemberMonadic ::
   -- | The new element
   ClassMember SemanticAnn
   -> MonadicTypesMonad ()
-mapClassMemberMonadic (ClassField field) = insertMonadicType (fieldType field)
+mapClassMemberMonadic (ClassField (FieldDefinition _ (ResolvedType ts _) _)) = insertMonadicType ts
 mapClassMemberMonadic (ClassMethod _ _ params maybeRet blkRet _) =
   -- | Get the monadic types types from the return type
   mapMaybeMonadic maybeRet >>
@@ -152,10 +152,10 @@ mapTypeDefMonadic ::
   -> MonadicTypesMonad ()
 mapTypeDefMonadic (Struct _ fields _) =
   -- | Get the monadic types types from the fields
-  mapM_ (\(FieldDefinition _ ts _) -> insertMonadicType ts) fields
+  mapM_ (\(FieldDefinition _ (ResolvedType ts _) _) -> insertMonadicType ts) fields
 mapTypeDefMonadic (Enum _ variants _) =
   -- | Get the monadic types types from the fields
-  mapM_ (\(EnumVariant _ tss _) -> mapM_ insertMonadicType tss) variants
+  mapM_ (\(EnumVariant _ tss _) -> mapM_ (\(ResolvedType ts _) -> insertMonadicType ts) tss) variants
 mapTypeDefMonadic (Class _ _ members _ _) =
   -- | Get the monadic types types from the class members
   mapM_ mapClassMemberMonadic members
@@ -181,10 +181,10 @@ mapMonadicTypes (ExternFunction _ params maybeRet _ _ _) =
 mapMonadicTypes (TypeDefinition typeDef _) =
   -- | Get the monadic types types from the type definition
   mapTypeDefMonadic typeDef
-mapMonadicTypes (GlobalDeclaration (Resource _ (TMsgQueue ts _) _ _ _)) =
+mapMonadicTypes (GlobalDeclaration (Resource _ (ResolvedType (TMsgQueue ts _) _) _ _ _)) =
   -- | Get the monadic types types from the message queue type
   insertMonadicType (TOption ts)
-mapMonadicTypes (GlobalDeclaration (Const _ ts _ _ _)) =
+mapMonadicTypes (GlobalDeclaration (Const _ (ResolvedType ts _) _ _ _)) =
   -- | Get the monadic type of a constant or of the elements of a constant array
   insertMonadicType (elementsOf ts)
 

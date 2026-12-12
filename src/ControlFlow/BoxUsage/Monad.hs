@@ -213,7 +213,7 @@ defVariableOptionBox ident loc =
 -- box.
 defArgumentsProc :: Parameter a -> Location -> BoxUsageM BoxUsageError ()
 defArgumentsProc ps loc
-  = case paramType ps of
+  = case terminaType (paramType ps) of
       TBoxSubtype _ -> defBox ((identName . paramIdentifier) ps) loc
       TReference Mutable (TOption (TBoxSubtype _)) -> defOptionBoxParam ((identName . paramIdentifier) ps)
       -- | A plain parameter is a variable, which the forward pass owns
@@ -223,7 +223,7 @@ defArgumentsProc ps loc
 -- the caller moves it once the procedure returns.
 returnOptionBoxParam :: Location -> Parameter a -> BoxUsageM BoxUsageError ()
 returnOptionBoxParam loc ps
-  = case paramType ps of
+  = case terminaType (paramType ps) of
       TReference Mutable (TOption (TBoxSubtype _)) -> safeUpdateOptionBox ((identName . paramIdentifier) ps) (Moved loc)
       _ -> return ()
 

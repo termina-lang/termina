@@ -54,7 +54,7 @@ data Expression
   -- ^ Name of a constexpr. 
   | BinOp Op (Expression a) (Expression a) a
   | ReferenceExpression AccessKind (Object a) a
-  | Casting (Expression a) (TerminaType a) a
+  | Casting (Expression a) (ResolvedType a) a
   -- Invocation expressions
   | FunctionCall (Ident a) [Expression a] a
   | MemberFunctionCall (Object a) (Ident a) [Expression a] a
@@ -249,7 +249,7 @@ data Statement a =
   DeclarationStmt
     (Ident a) -- ^ name of the variable
     AccessKind -- ^ kind of declaration (mutable "var" or immutable "let")
-    (TerminaType a) -- ^ type of the variable
+    (ResolvedType a) -- ^ type of the variable
     (Maybe (Expression a)) -- ^ initialization expression, absent in a deferred declaration
     a
   | AssignmentStmt
@@ -264,7 +264,7 @@ data Statement a =
   -- | For loop
   | ForLoopStmt
     (Ident a) -- ^ name of the iterator variable
-    (TerminaType a) -- ^ type of iterator variable
+    (ResolvedType a) -- ^ type of iterator variable
     (Expression a) -- ^ initial value of the iterator
     (Expression a) -- ^ final value of the iterator
     (Maybe (Expression a)) -- ^ break condition (optional)
@@ -302,20 +302,22 @@ data Block a
 
 ----------------------------------------
 type TerminaType = TerminaType' Expression
-type Parameter = Parameter' TerminaType
-type Lit = Lit' TerminaType
+
+type ResolvedType = ResolvedType' Expression
+type Parameter = Parameter' ResolvedType
+type Lit = Lit' ResolvedType
 type Modifier = Modifier' Expression
-type FieldDefinition = FieldDefinition' TerminaType
-type EnumVariant = EnumVariant' TerminaType
+type FieldDefinition = FieldDefinition' ResolvedType
+type EnumVariant = EnumVariant' ResolvedType
 type MonadicVariant = MonadicVariant' Expression
 
-type AnnASTElement = AnnASTElement' TerminaType Expression Block
+type AnnASTElement = AnnASTElement' ResolvedType Expression Block
 type FieldAssignment = FieldAssignment' Expression
-type Global = Global' TerminaType Expression
+type Global = Global' ResolvedType Expression
 
-type TypeDef = TypeDef' TerminaType Expression Block
+type TypeDef = TypeDef' ResolvedType Expression Block
 
-type InterfaceMember = InterfaceMember' TerminaType Expression
-type ClassMember = ClassMember' TerminaType Block
+type InterfaceMember = InterfaceMember' ResolvedType Expression
+type ClassMember = ClassMember' ResolvedType Block
 
-type AnnotatedProgram a = [AnnASTElement' TerminaType Expression Block a]
+type AnnotatedProgram a = [AnnASTElement' ResolvedType Expression Block a]

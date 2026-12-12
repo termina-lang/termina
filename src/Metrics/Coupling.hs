@@ -69,7 +69,7 @@ unitCalls arch = M.fromList . concatMap topLevel . concat
       case el of
         Function name _ _ body _ _ -> [((Nothing, identName name), blockCalls (Context arch Nothing M.empty) body)]
         TypeDefinition (Class _ cls members _ _) _ ->
-          let ctx = Context arch (Just (identName cls)) (M.fromList [ ((identName . fieldIdentifier) f, fieldType f) | ClassField f <- members ])
+          let ctx = Context arch (Just (identName cls)) (M.fromList [ ((identName . fieldIdentifier) f, terminaType (fieldType f)) | ClassField f <- members ])
           in [ ((Just (identName cls), (identName name)), blockCalls ctx body) | (name, body) <- concatMap memberBody members ]
         _ -> []
 

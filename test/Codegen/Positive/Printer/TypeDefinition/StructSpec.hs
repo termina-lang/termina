@@ -21,7 +21,7 @@ struct id0 {
 structWithOneField :: AnnASTElement SemanticAnn
 structWithOneField = internalTypeDefinition 
   (Struct (internalBinderIdent "id0") [
-    FieldDefinition (internalBinderIdent "field0") TUInt8 (buildExpAnn (undocumented Internal) TUInt8)
+    FieldDefinition (internalBinderIdent "field0") (internalResolvedType TUInt8) (buildExpAnn (undocumented Internal) TUInt8)
   ] [])
 
 {- | Struct type with two fields.
@@ -34,8 +34,8 @@ struct id0 {
 structWithTwoFields :: AnnASTElement SemanticAnn
 structWithTwoFields = internalTypeDefinition
   (Struct (internalBinderIdent "id0") [
-    FieldDefinition (internalBinderIdent "field0") TUInt8 (buildExpAnn (undocumented Internal) TUInt8),
-    FieldDefinition (internalBinderIdent "field1") TUInt16 (buildExpAnn (undocumented Internal) TUInt16)
+    FieldDefinition (internalBinderIdent "field0") (internalResolvedType TUInt8) (buildExpAnn (undocumented Internal) TUInt8),
+    FieldDefinition (internalBinderIdent "field1") (internalResolvedType TUInt16) (buildExpAnn (undocumented Internal) TUInt16)
   ] [])
 
 {- | Packed Struct type.
@@ -50,9 +50,9 @@ struct id0 {
 packedStruct :: AnnASTElement SemanticAnn
 packedStruct = internalTypeDefinition
   (Struct (internalBinderIdent "id0") [
-    FieldDefinition (internalBinderIdent "field0") TUInt8 (buildExpAnn (undocumented Internal) TUInt8),
-    FieldDefinition (internalBinderIdent "field1") TUInt16 (buildExpAnn (undocumented Internal) TUInt16),
-    FieldDefinition (internalBinderIdent "field2") (TArray TUInt32 (buildConstExprTUSize 10)) 
+    FieldDefinition (internalBinderIdent "field0") (internalResolvedType TUInt8) (buildExpAnn (undocumented Internal) TUInt8),
+    FieldDefinition (internalBinderIdent "field1") (internalResolvedType TUInt16) (buildExpAnn (undocumented Internal) TUInt16),
+    FieldDefinition (internalBinderIdent "field2") (internalResolvedType (TArray TUInt32 (buildConstExprTUSize 10)))
       (buildExpAnn (undocumented Internal) (TArray TUInt32 (buildConstExprTUSize 10)))
   ] [Modifier "packed" Nothing])
 

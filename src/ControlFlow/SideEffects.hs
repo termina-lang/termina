@@ -38,7 +38,7 @@ callMutations e = case e of
     mutated (SemanticAnn (ESem (AppType ps _)) _) args =
       [ objectPath obj
       | (p, arg) <- zip ps args
-      , isMutableRef (paramType p)
+      , isMutableRef (terminaType (paramType p))
       , Just obj <- [referencedObject arg]
       ]
     mutated _ _ = []
@@ -424,7 +424,7 @@ checkStatement stmt = case stmt of
 -- | What each node means to this pass. It learns nothing from a condition and
 -- carries nothing from one statement to the next, so the refinements are empty
 -- and the state of a path is the unit.
-transfer :: Transfer' TerminaType Expression Object () SideEffectsEnv SideEffectsError
+transfer :: Transfer' ResolvedType Expression Object () SideEffectsEnv SideEffectsError
 transfer = Transfer
   {
     onStatement = checkStatement

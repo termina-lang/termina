@@ -29,7 +29,7 @@ import Data.Maybe (fromMaybe)
 import qualified Data.Text as T
 
 import ControlFlow.Architecture.Types (ResourceLock(..))
-import Core.AST (AccessKind(..), ClassKind(..), Ident(..), Lit'(..), DocComment, FieldAssignment'(..), Identifier, Parameter'(..), TInteger(..), TerminaType'(..))
+import Core.AST (AccessKind(..), ClassKind(..), Ident(..), Lit'(..), DocComment, FieldAssignment'(..), Identifier, Parameter'(..), TInteger(..), TerminaType'(..), ResolvedType'(..))
 import Doc.Facts
 import Doc.Model
 import Generator.CodeGen.Common
@@ -290,7 +290,7 @@ cDoc params (DocModel summary body tags _) =
         direction ParamOut _ = CParamOut
         direction ParamInOut _ = CParamInOut
         direction ParamPlain name =
-            case [ ts | Parameter (Ident pid _) ts _ <- params, pid == name ] of
+            case [ ts | Parameter (Ident pid _) (ResolvedType ts _) _ <- params, pid == name ] of
                 TReference Mutable _ : _ -> CParamInOut
                 _ -> CParamIn
 

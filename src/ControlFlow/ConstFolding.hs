@@ -98,14 +98,15 @@ evalConstExpression expr@(BinOp op lhs rhs ann) = do
   plt <- ST.gets targetPlatform
   case (lhs', rhs') of
     (c1, c2) -> evalBinOp plt (getLocation ann) op c1 c2 ty
-evalConstExpression (Casting expr' ty ann) = do
+evalConstExpression (Casting expr' wty ann) = do
   constExpr <- evalConstExpression expr'
   plt <- ST.gets targetPlatform
+  let ty = terminaType wty
   case constExpr of
     (I constValue@(TInteger i _) _) ->
       if intTy ty && not (memberIntCons plt i ty)
         then throwError $ annotateError (getLocation ann) (EConstIntegerOverflow i ty)
-        else return $ I constValue (Just ty)
+        else return $ I constValue (Just wty)
     _ -> throwError $ annotateError Internal EInvalidConstantEvaluation
 evalConstExpression (IsEnumVariantExpression value _ variant _) = do
   initializer <- testedInitializer value
@@ -152,9 +153,13 @@ foldType loc (TConstSubtype ty) = TConstSubtype <$> foldType loc ty
 foldType loc (TReference ak ty) = TReference ak <$> foldType loc ty
 foldType _ ty = return ty
 
+-- | A resolved type with the sizes of the type it denotes folded.
+foldResolvedType :: Location -> ResolvedType SemanticAnn -> ConstFoldMonad (ResolvedType SemanticAnn)
+foldResolvedType loc (ResolvedType ty idents) = (`ResolvedType` idents) <$> foldType loc ty
+
 foldParam :: Location -> Parameter SemanticAnn -> ConstFoldMonad (Parameter SemanticAnn)
-foldParam loc (Parameter name ty ann) = 
-  (\ty' -> Parameter name ty' ann) <$> foldType loc ty
+foldParam loc (Parameter name ty ann) =
+  (\ty' -> Parameter name ty' ann) <$> foldResolvedType loc ty
 
 foldInterfaceMember :: InterfaceMember SemanticAnn -> ConstFoldMonad (InterfaceMember SemanticAnn)
 foldInterfaceMember (InterfaceProcedure ak procId params mods ann) = do
@@ -438,10 +443,11 @@ foldExpression e@(BinOp op lhs rhs ann) = do
     constantDivisor k checks = do
       proven NonZeroDivisor "the divisor is a constant" checks
       when (k /= -1) $ proven NoOverflow "the divisor is a constant other than -1" checks
-foldExpression (Casting expr ty ann) = do
+foldExpression (Casting expr wty ann) = do
   ann' <- foldAnnotation ann
   expr' <- foldExpression expr
   plt <- ST.gets targetPlatform
+  let ty = terminaType wty
   case expr' of
     -- | We only fold integer-to-integer casts, where the result is exact and
     -- thus trivially uniform with C. Any cast involving a floating-point type
@@ -450,10 +456,10 @@ foldExpression (Casting expr ty ann) = do
     -- IEEE-754 behaviour.
     Literal (I (TInteger i repr) _) _ | intTy ty ->
       if memberIntCons plt i ty then
-        return $ Literal (I (TInteger i repr) (Just ty)) ann'
+        return $ Literal (I (TInteger i repr) (Just wty)) ann'
       else
         throwError $ annotateError (getLocation ann) (EConstIntegerOverflow i ty)
-    _ -> return $ Casting expr' ty ann'
+    _ -> return $ Casting expr' wty ann'
 foldExpression (FunctionCall ident args ann) = do
   ann' <- foldAnnotation ann
   args' <- mapM foldExpression args
@@ -513,9 +519,9 @@ foldStatement :: Statement SemanticAnn -> ConstFoldMonad (Statement SemanticAnn)
 foldStatement (DeclarationStmt ident ak ty initExpr ann) = do
   let stmtLoc = getLocation ann
   ann' <- foldAnnotation ann
-  ty' <- foldType (getLocation ann) ty
+  ty' <- foldResolvedType (getLocation ann) ty
   initExpr' <- mapM foldExpression initExpr
-  mapM_ (checkType stmtLoc ty') initExpr'
+  mapM_ (checkType stmtLoc (terminaType ty')) initExpr'
   return $ DeclarationStmt ident ak ty' initExpr' ann'
 foldStatement (AssignmentStmt obj expr ann) = do
   let stmtLoc = getLocation ann
@@ -570,14 +576,14 @@ foldBasicBlock (IfElseBlock ifCond elifs mElse ann) = do
 foldBasicBlock (ForLoopBlock iter ty from_expr to_expr mWhile body_stmt ann) = do
   let stmtLoc = getLocation ann
   ann' <- foldAnnotation ann
-  ty' <- foldType stmtLoc ty
+  ty' <- foldResolvedType stmtLoc ty
   body_stmt' <- foldBasicBlocks body_stmt
   mWhile' <- mapM foldExpression mWhile
   fromValue <- evalConstExpression from_expr
   toValue <- evalConstExpression to_expr
   -- | The bounds are written as the values they fold to.
-  let from_expr' = Literal fromValue (buildExpAnn (sourceOf (getAnnotation from_expr)) ty')
-      to_expr' = Literal toValue (buildExpAnn (sourceOf (getAnnotation to_expr)) ty')
+  let from_expr' = Literal fromValue (buildExpAnn (sourceOf (getAnnotation from_expr)) (terminaType ty'))
+      to_expr' = Literal toValue (buildExpAnn (sourceOf (getAnnotation to_expr)) (terminaType ty'))
   return $ ForLoopBlock iter ty' from_expr' to_expr' mWhile' body_stmt' ann'
 foldBasicBlock (MatchBlock expr cases mDefaultCase ann) = do
   expr' <- foldExpression expr
@@ -721,7 +727,7 @@ foldAtomicIndex obj obj' index' folded = do
 checkCallArgs :: SemanticAnn -> [Expression SemanticAnn] -> ConstFoldMonad ()
 checkCallArgs (SemanticAnn (ESem (AppType params _ty)) exprLoc) args =
   zipWithM_ (\param arg -> case param of
-    Parameter _ paramTy _ -> checkType (getLocation exprLoc) paramTy arg) params args
+    Parameter _ paramTy _ -> checkType (getLocation exprLoc) (terminaType paramTy) arg) params args
 checkCallArgs _ _ = throwError $ annotateError Internal EInvalidConstantEvaluation
 
 foldBasicBlocks :: Block SemanticAnn -> ConstFoldMonad (Block SemanticAnn)
@@ -734,7 +740,7 @@ foldFieldDefinition :: FieldDefinition SemanticAnn -> ConstFoldMonad (FieldDefin
 foldFieldDefinition (FieldDefinition name ty ann) = do
   let defLoc = getLocation ann
   ann' <- foldAnnotation ann
-  ty' <- foldType defLoc ty
+  ty' <- foldResolvedType defLoc ty
   return $ FieldDefinition name ty' ann'
 
 foldTypeDef :: Location -> TypeDef SemanticAnn -> ConstFoldMonad (TypeDef SemanticAnn)
@@ -749,7 +755,7 @@ foldTypeDef loc (Enum ident variants mods) = do
 
     foldEnumVariant :: EnumVariant SemanticAnn -> ConstFoldMonad (EnumVariant SemanticAnn)
     foldEnumVariant (EnumVariant variantId tys ann) = do
-      tys' <- mapM (foldType loc) tys
+      tys' <- mapM (foldResolvedType loc) tys
       return $ EnumVariant variantId tys' ann
 
 foldTypeDef loc (Class ck classId members provides mods) = do
@@ -763,7 +769,7 @@ foldTypeDef loc (Class ck classId members provides mods) = do
       ClassField <$> foldFieldDefinition fdef
     foldClassMember (ClassMethod ak ident params mrty body ann) = do
       params' <- mapM (foldParam loc) params
-      mrty' <- mapM (foldType loc) mrty
+      mrty' <- mapM (foldResolvedType loc) mrty
       body' <- foldBasicBlocks body
       return $ ClassMethod ak ident params' mrty' body' ann
     foldClassMember (ClassProcedure ak ident params body ann) = do
@@ -772,7 +778,7 @@ foldTypeDef loc (Class ck classId members provides mods) = do
       return $ ClassProcedure ak ident params' body' ann
     foldClassMember (ClassViewer ident params mrty body ann) = do
       params' <- mapM (foldParam loc) params
-      mrty' <- mapM (foldType loc) mrty
+      mrty' <- mapM (foldResolvedType loc) mrty
       body' <- foldBasicBlocks body
       return $ ClassViewer ident params' mrty' body' ann
     foldClassMember (ClassAction ak ident params body ann) = do
@@ -792,9 +798,9 @@ foldGlobal :: Global SemanticAnn -> ConstFoldMonad (Global SemanticAnn)
 foldGlobal (Resource ident ty mInitExpr mods ann) = do
   let glbLoc = getLocation ann
   ann' <- foldAnnotation ann
-  ty' <- foldType glbLoc ty
+  ty' <- foldResolvedType glbLoc ty
   -- | A take leaves room for one box only if the deque can hold one
-  case ty' of
+  case terminaType ty' of
     TDeque _ (Literal (I (TInteger 0 _) _) _) ->
       throwError $ annotateError glbLoc (EDequeWithoutCapacity (identName ident))
     _ -> return ()
@@ -803,7 +809,7 @@ foldGlobal (Resource ident ty mInitExpr mods ann) = do
 foldGlobal (Task ident ty mInitExpr mods ann) = do
   let glbLoc = getLocation ann
   ann' <- foldAnnotation ann
-  ty' <- foldType glbLoc ty
+  ty' <- foldResolvedType glbLoc ty
   mInitExpr' <- mapM foldExpression mInitExpr
   mods' <- mapM foldModifier mods
   forM_ mods' $ \case
@@ -815,41 +821,41 @@ foldGlobal (Task ident ty mInitExpr mods ann) = do
 foldGlobal (Handler ident ty mInitExpr mods ann) = do
   let glbLoc = getLocation ann
   ann' <- foldAnnotation ann
-  ty' <- foldType glbLoc ty
+  ty' <- foldResolvedType glbLoc ty
   mInitExpr' <- mapM foldExpression mInitExpr
   return $ Handler ident ty' mInitExpr' mods ann'
 foldGlobal (Test ident ty mInitExpr mods ann) = do
   let glbLoc = getLocation ann
   ann' <- foldAnnotation ann
-  ty' <- foldType glbLoc ty
+  ty' <- foldResolvedType glbLoc ty
   mInitExpr' <- mapM foldExpression mInitExpr
   return $ Test ident ty' mInitExpr' mods ann'
 foldGlobal (Const identifier ty expr mods ann) = do
   let glbLoc = getLocation ann
   ann' <- foldAnnotation ann
-  ty' <- foldType glbLoc ty
-  expr' <- foldConstInitializer ty' expr
-  recordConstant (identName identifier) ty' expr'
+  ty' <- foldResolvedType glbLoc ty
+  expr' <- foldConstInitializer (terminaType ty') expr
+  recordConstant (identName identifier) (terminaType ty') expr'
   return $ Const identifier ty' expr' mods ann'
 foldGlobal (ConstExpr identifier ty expr mods ann) = do
   let glbLoc = getLocation ann
   ann' <- foldAnnotation ann
-  ty' <- foldType glbLoc ty
-  expr' <- foldConstInitializer ty' expr
-  recordConstant (identName identifier) ty' expr'
+  ty' <- foldResolvedType glbLoc ty
+  expr' <- foldConstInitializer (terminaType ty') expr
+  recordConstant (identName identifier) (terminaType ty') expr'
   return $ ConstExpr identifier ty' expr' mods ann'
 foldGlobal (Channel ident ty mInitExpr mods ann) = do
   let glbLoc = getLocation ann
   ann' <- foldAnnotation ann
-  ty' <- foldType glbLoc ty
+  ty' <- foldResolvedType glbLoc ty
   mInitExpr' <- mapM foldExpression mInitExpr
   return $ Channel ident ty' mInitExpr' mods ann'
 foldGlobal (Emitter ident ty mInitExpr mods ann) = do
   let glbLoc = getLocation ann
   ann' <- foldAnnotation ann
-  ty' <- foldType glbLoc ty
+  ty' <- foldResolvedType glbLoc ty
   mInitExpr' <- mapM foldExpression mInitExpr
-  case (ty', mInitExpr') of
+  case (terminaType ty', mInitExpr') of
     (TGlobal EmitterClass "PeriodicTimer",
      Just (StructInitializer [FieldValueAssignment (Ident "period" _) (StructInitializer fields _) _] _)) -> do
       seconds <- periodField "tv_sec" fields
@@ -1002,14 +1008,14 @@ foldElement (Function ident params mrty body mods ann) = do
   let funLoc = getLocation ann
   ann' <- foldAnnotation ann
   params' <- mapM (foldParam funLoc) params
-  mrty' <- mapM (foldType funLoc) mrty
+  mrty' <- mapM (foldResolvedType funLoc) mrty
   body' <- foldBasicBlocks body
   return $ Function ident params' mrty' body' mods ann'
 foldElement (ExternFunction ident params mrty mode mods ann) = do
   let funLoc = getLocation ann
   ann' <- foldAnnotation ann
   params' <- mapM (foldParam funLoc) params
-  mrty' <- mapM (foldType funLoc) mrty
+  mrty' <- mapM (foldResolvedType funLoc) mrty
   return $ ExternFunction ident params' mrty' mode mods ann'
 
 -- | The constants carry over from the modules folded before this one, and the

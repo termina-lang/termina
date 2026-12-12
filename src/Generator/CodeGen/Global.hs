@@ -14,7 +14,7 @@ import Generator.CodeGen.Doc (genDoc, genInstanceDoc)
 import Utils.Annotations
 
 genGlobalDecl :: AnnASTElement SemanticAnn -> CGenerator [CFileItem]
-genGlobalDecl (GlobalDeclaration (Resource (Ident identifier _) ts@(TDeque _ size) _ _ ann)) = do
+genGlobalDecl (GlobalDeclaration (Resource (Ident identifier _) (ResolvedType ts@(TDeque _ size) _) _ _ ann)) = do
     cTs <- genType noqual ts
     cSize <- genConstExpression size
     doc <- genInstanceDoc identifier ann
@@ -22,37 +22,37 @@ genGlobalDecl (GlobalDeclaration (Resource (Ident identifier _) ts@(TDeque _ siz
        (Just (dequeItems identifier)) Nothing)) (buildDeclarationAnn ann True),
        documented doc $ CExtDecl (CEDVariable (Just CExtern) (CDecl (CTypeSpec cTs)
        (Just identifier) Nothing)) (buildDeclarationAnn ann False)]
-genGlobalDecl (GlobalDeclaration (Resource (Ident identifier _) ts _ _ ann)) = do
+genGlobalDecl (GlobalDeclaration (Resource (Ident identifier _) (ResolvedType ts _) _ _ ann)) = do
     cTs <- genType noqual ts
     doc <- genInstanceDoc identifier ann
     return [documented doc $ CExtDecl (CEDVariable (Just CExtern) (CDecl (CTypeSpec cTs)
        (Just identifier) Nothing)) (buildDeclarationAnn ann True)]
-genGlobalDecl (GlobalDeclaration (Channel (Ident identifier _) ts _ _ ann)) = do
+genGlobalDecl (GlobalDeclaration (Channel (Ident identifier _) (ResolvedType ts _) _ _ ann)) = do
     cTs <- genType noqual ts
     doc <- genInstanceDoc identifier ann
     return [documented doc $ CExtDecl (CEDVariable (Just CExtern) (CDecl (CTypeSpec cTs)
         (Just identifier) Nothing)) (buildDeclarationAnn ann True)]
-genGlobalDecl (GlobalDeclaration (Task (Ident identifier _) ts _ _ ann)) = do
+genGlobalDecl (GlobalDeclaration (Task (Ident identifier _) (ResolvedType ts _) _ _ ann)) = do
     cTs <- genType noqual ts
     doc <- genInstanceDoc identifier ann
     return [documented doc $ CExtDecl (CEDVariable (Just CExtern) (CDecl (CTypeSpec cTs)
         (Just identifier) Nothing)) (buildDeclarationAnn ann True)]
-genGlobalDecl (GlobalDeclaration (Handler (Ident identifier _) ts _ _ ann)) = do
+genGlobalDecl (GlobalDeclaration (Handler (Ident identifier _) (ResolvedType ts _) _ _ ann)) = do
     cTs <- genType noqual ts
     doc <- genInstanceDoc identifier ann
     return [documented doc $ CExtDecl (CEDVariable (Just CExtern) (CDecl (CTypeSpec cTs)
         (Just identifier) Nothing)) (buildDeclarationAnn ann True)]
-genGlobalDecl (GlobalDeclaration (Emitter (Ident identifier _) ts _ _ ann)) = do
+genGlobalDecl (GlobalDeclaration (Emitter (Ident identifier _) (ResolvedType ts _) _ _ ann)) = do
     cTs <- genType noqual ts
     doc <- genInstanceDoc identifier ann
     return [documented doc $ CExtDecl (CEDVariable (Just CExtern) (CDecl (CTypeSpec cTs)
         (Just identifier) Nothing)) (buildDeclarationAnn ann True)]
-genGlobalDecl (GlobalDeclaration (Test (Ident identifier _) ts _ _ ann)) = do
+genGlobalDecl (GlobalDeclaration (Test (Ident identifier _) (ResolvedType ts _) _ _ ann)) = do
     cTs <- genType noqual ts
     doc <- genDoc ann []
     return [documented doc $ CExtDecl (CEDVariable (Just CExtern) (CDecl (CTypeSpec cTs)
         (Just identifier) Nothing)) (buildDeclarationAnn ann True)]
-genGlobalDecl (GlobalDeclaration (Const (Ident identifier _) ts _expr _ ann)) = do
+genGlobalDecl (GlobalDeclaration (Const (Ident identifier _) (ResolvedType ts _) _expr _ ann)) = do
     cTs <- genType constqual ts
     doc <- genDoc ann []
     return [
@@ -65,38 +65,38 @@ genGlobalDecl decl = throwError $ InternalError $ "unsupported global declaratio
 
 genGlobal :: AnnASTElement SemanticAnn -> CGenerator [CFileItem]
 -- | A deque comes with the array that holds its boxes
-genGlobal (GlobalDeclaration (Resource (Ident identifier _) ts@(TDeque _ size) _ _ ann)) = do
+genGlobal (GlobalDeclaration (Resource (Ident identifier _) (ResolvedType ts@(TDeque _ size) _) _ _ ann)) = do
     cTs <- genType noqual ts
     cSize <- genConstExpression size
     return [CExtDecl (CEDVariable Nothing (CDecl (CTypeSpec (CTArray termina__box_t cSize))
         (Just (dequeItems identifier)) Nothing)) (buildDeclarationAnn ann True),
         CExtDecl (CEDVariable Nothing (CDecl (CTypeSpec cTs)
         (Just identifier) Nothing)) (buildDeclarationAnn ann False)]
-genGlobal (GlobalDeclaration (Resource (Ident identifier _) ts _ _ ann)) = do
+genGlobal (GlobalDeclaration (Resource (Ident identifier _) (ResolvedType ts _) _ _ ann)) = do
     cTs <- genType noqual ts
     return [CExtDecl (CEDVariable Nothing (CDecl (CTypeSpec cTs)
         (Just identifier) Nothing)) (buildDeclarationAnn ann True)] 
-genGlobal (GlobalDeclaration (Channel (Ident identifier _) ts _ _ ann)) = do
+genGlobal (GlobalDeclaration (Channel (Ident identifier _) (ResolvedType ts _) _ _ ann)) = do
     cTs <- genType noqual ts
     return [CExtDecl (CEDVariable Nothing (CDecl (CTypeSpec cTs)
         (Just identifier) Nothing)) (buildDeclarationAnn ann True)] 
-genGlobal (GlobalDeclaration (Task (Ident identifier _) ts _ _ ann)) = do
+genGlobal (GlobalDeclaration (Task (Ident identifier _) (ResolvedType ts _) _ _ ann)) = do
     cTs <- genType noqual ts
     return [CExtDecl (CEDVariable Nothing (CDecl (CTypeSpec cTs)
         (Just identifier) Nothing)) (buildDeclarationAnn ann True)] 
-genGlobal (GlobalDeclaration (Handler (Ident identifier _) ts _ _ ann)) = do
+genGlobal (GlobalDeclaration (Handler (Ident identifier _) (ResolvedType ts _) _ _ ann)) = do
     cTs <- genType noqual ts
     return [CExtDecl (CEDVariable Nothing (CDecl (CTypeSpec cTs)
         (Just identifier) Nothing)) (buildDeclarationAnn ann True)] 
-genGlobal (GlobalDeclaration (Emitter (Ident identifier _) ts _ _ ann)) = do
+genGlobal (GlobalDeclaration (Emitter (Ident identifier _) (ResolvedType ts _) _ _ ann)) = do
     cTs <- genType noqual ts
     return [CExtDecl (CEDVariable Nothing (CDecl (CTypeSpec cTs)
         (Just identifier) Nothing)) (buildDeclarationAnn ann True)]
-genGlobal (GlobalDeclaration (Test (Ident identifier _) ts _ _ ann)) = do
+genGlobal (GlobalDeclaration (Test (Ident identifier _) (ResolvedType ts _) _ _ ann)) = do
     cTs <- genType noqual ts
     return [CExtDecl (CEDVariable Nothing (CDecl (CTypeSpec cTs)
         (Just identifier) Nothing)) (buildDeclarationAnn ann True)]
-genGlobal (GlobalDeclaration (Const (Ident identifier _) ts expr _ ann)) = do
+genGlobal (GlobalDeclaration (Const (Ident identifier _) (ResolvedType ts _) expr _ ann)) = do
     cTs <- genType constqual ts
     cExpr <- genInitializerExpr expr
     return [

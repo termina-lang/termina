@@ -27,15 +27,15 @@ twoDymArrayRowExprAnn = arrayExprSemAnn TInt64 (buildConstExprTUSize 2)
 twoDymArrayExprAnn = twoDymArrayExprSemAnn TInt64 (buildConstExprTUSize 2) (buildConstExprTUSize 2)
 
 array3, array4 :: Statement SemanticAnn
-array3 = DeclarationStmt (internalBinderIdent "array3") Mutable arrayTS (Just (ArrayInitializer uint32Const0 (buildConstExprTUSize 10) arrayExprAnn)) stmtSemAnn
-array4 = DeclarationStmt (internalBinderIdent "array4") Mutable twoDimArrayTS (Just (ArrayInitializer (ArrayInitializer uint32Const0 (buildConstExprTUSize 2) twoDymArrayRowExprAnn) (buildConstExprTUSize 2) twoDymArrayExprAnn)) stmtSemAnn
+array3 = DeclarationStmt (internalBinderIdent "array3") Mutable (internalResolvedType arrayTS) (Just (ArrayInitializer uint32Const0 (buildConstExprTUSize 10) arrayExprAnn)) stmtSemAnn
+array4 = DeclarationStmt (internalBinderIdent "array4") Mutable (internalResolvedType twoDimArrayTS) (Just (ArrayInitializer (ArrayInitializer uint32Const0 (buildConstExprTUSize 2) twoDymArrayRowExprAnn) (buildConstExprTUSize 2) twoDymArrayExprAnn)) stmtSemAnn
 
 foo0 :: Expression SemanticAnn
 foo0 = AccessObject (Name "foo0" (objSemAnn Mutable TUInt32))
 
 foo1, foo2 :: Statement SemanticAnn
-foo1 = DeclarationStmt (internalBinderIdent "foo1") Mutable TUInt32 (Just foo0) stmtSemAnn
-foo2 = DeclarationStmt (internalBinderIdent "foo2") Mutable TUInt32 (Just uint32Const0) stmtSemAnn
+foo1 = DeclarationStmt (internalBinderIdent "foo1") Mutable (internalResolvedType TUInt32) (Just foo0) stmtSemAnn
+foo2 = DeclarationStmt (internalBinderIdent "foo2") Mutable (internalResolvedType TUInt32) (Just uint32Const0) stmtSemAnn
 
 tmDescriptorObjSemAnn :: SemanticAnn
 tmDescriptorObjSemAnn = structObjSemAnn Mutable "TMDescriptor"
@@ -46,8 +46,8 @@ tmDescriptorExprSemAnn = structExprSemAnn "TMDescriptor"
 messageExprSemAnn = structExprSemAnn "Message"
 
 uint32Const0, uint32Const0xFFFF0000 :: Expression SemanticAnn
-uint32Const0 = Literal (I (TInteger 0 DecRepr) (Just TUInt32)) uint32ExprSemAnn
-uint32Const0xFFFF0000 = Literal (I (TInteger 4294901760 DecRepr) (Just TUInt32)) uint32ExprSemAnn
+uint32Const0 = Literal (I (TInteger 0 DecRepr) (Just (internalResolvedType TUInt32))) uint32ExprSemAnn
+uint32Const0xFFFF0000 = Literal (I (TInteger 4294901760 DecRepr) (Just (internalResolvedType TUInt32))) uint32ExprSemAnn
 
 -- | Initialization expression:
 -- { field_a = 0 : u32, field_b = 0xFFFF0000 : u32 } : StructA
@@ -65,19 +65,19 @@ tmDescriptorFieldsInit0 =
          FieldValueAssignment (internalMemberRefIdent "TMDescriptor" "field1") structAFieldsInit0 undefined] tmDescriptorExprSemAnn
 
 struct0, struct1 :: Statement SemanticAnn
-struct0 = DeclarationStmt (internalBinderIdent "struct0") Mutable tmDescriptorTS (Just tmDescriptorFieldsInit0) stmtSemAnn
-struct1 = DeclarationStmt (internalBinderIdent "struct1") Mutable tmDescriptorTS (Just (AccessObject (Name "struct0" tmDescriptorObjSemAnn))) stmtSemAnn
+struct0 = DeclarationStmt (internalBinderIdent "struct0") Mutable (internalResolvedType tmDescriptorTS) (Just tmDescriptorFieldsInit0) stmtSemAnn
+struct1 = DeclarationStmt (internalBinderIdent "struct1") Mutable (internalResolvedType tmDescriptorTS) (Just (AccessObject (Name "struct0" tmDescriptorObjSemAnn))) stmtSemAnn
 
 enum0, enum1 :: Statement SemanticAnn
-enum0 = DeclarationStmt (internalBinderIdent "enum0") Mutable messageTS (Just (EnumVariantInitializer (internalTopLevelRefIdent "Message") (internalMemberRefIdent "Message" "Reset") [] messageExprSemAnn)) stmtSemAnn
-enum1 = DeclarationStmt (internalBinderIdent "enum1") Mutable messageTS (Just (EnumVariantInitializer (internalTopLevelRefIdent "Message") (internalMemberRefIdent "Message" "In") [uint32Const0, uint32Const0] messageExprSemAnn)) stmtSemAnn
+enum0 = DeclarationStmt (internalBinderIdent "enum0") Mutable (internalResolvedType messageTS) (Just (EnumVariantInitializer (internalTopLevelRefIdent "Message") (internalMemberRefIdent "Message" "Reset") [] messageExprSemAnn)) stmtSemAnn
+enum1 = DeclarationStmt (internalBinderIdent "enum1") Mutable (internalResolvedType messageTS) (Just (EnumVariantInitializer (internalTopLevelRefIdent "Message") (internalMemberRefIdent "Message" "In") [uint32Const0, uint32Const0] messageExprSemAnn)) stmtSemAnn
 
 boxVar0 :: Expression SemanticAnn
 boxVar0 = AccessObject (Name "box_var0" boxUInt32SemAnn)
 
 option0, option1 :: Statement SemanticAnn
-option0 = DeclarationStmt (internalBinderIdent "option0") Mutable optionBoxUInt32TS (Just (MonadicVariantInitializer (Some boxVar0) optionBoxUInt32ExprSemAnn)) stmtSemAnn
-option1 = DeclarationStmt (internalBinderIdent "option1") Mutable optionBoxUInt32TS (Just (MonadicVariantInitializer None optionBoxUInt32ExprSemAnn)) stmtSemAnn
+option0 = DeclarationStmt (internalBinderIdent "option0") Mutable (internalResolvedType optionBoxUInt32TS) (Just (MonadicVariantInitializer (Some boxVar0) optionBoxUInt32ExprSemAnn)) stmtSemAnn
+option1 = DeclarationStmt (internalBinderIdent "option1") Mutable (internalResolvedType optionBoxUInt32TS) (Just (MonadicVariantInitializer None optionBoxUInt32ExprSemAnn)) stmtSemAnn
 
 spec :: Spec
 spec = do

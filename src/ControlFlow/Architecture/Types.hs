@@ -12,7 +12,7 @@ import Utils.Annotations
 data TPFunction a = TPFunction
     Identifier -- ^ name of the member function
     [Parameter a] -- ^ list of parameters (possibly empty)
-    (Maybe (TerminaType a)) -- ^ return type of the membber function
+    (Maybe (ResolvedType a)) -- ^ return type of the membber function
     (Block a) -- ^ statements block
     a -- ^ annotations
   deriving Show
@@ -334,7 +334,7 @@ data TPGlobalConstant a = TPGlobalConstant {
     constantName :: Identifier,
 
     -- | Type of the global constant
-    constantType :: TerminaType a,
+    constantType :: ResolvedType a,
 
     -- | Value of the global constant
     constantValue :: Expression a,

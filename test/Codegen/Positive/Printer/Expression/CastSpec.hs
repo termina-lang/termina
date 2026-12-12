@@ -8,15 +8,15 @@ import Semantic.Types
 import Semantic.AST
 
 castUInt32toUInt8, castUInt32toUInt16 :: Expression SemanticAnn
-castUInt32toUInt8 = Casting (Literal (I (TInteger 0xFFFF0000 HexRepr) (Just TUInt32)) uint32ExprSemAnn) TUInt8 uint8ExprSemAnn
-castUInt32toUInt16 = Casting (Literal (I (TInteger 0xFFFF0000 HexRepr) (Just TUInt32)) uint32ExprSemAnn) TUInt16 uint16ExprSemAnn
+castUInt32toUInt8 = Casting (Literal (I (TInteger 0xFFFF0000 HexRepr) (Just (internalResolvedType TUInt32))) uint32ExprSemAnn) (internalResolvedType TUInt8) uint8ExprSemAnn
+castUInt32toUInt16 = Casting (Literal (I (TInteger 0xFFFF0000 HexRepr) (Just (internalResolvedType TUInt32))) uint32ExprSemAnn) (internalResolvedType TUInt16) uint16ExprSemAnn
 
 var0 :: Expression SemanticAnn
 var0 = AccessObject (Name "var0" (objSemAnn Mutable TUInt32))
 
 castVar0toUInt8, castVar0toUInt32 :: Expression SemanticAnn
-castVar0toUInt8 = Casting var0 TUInt8 uint8ExprSemAnn
-castVar0toUInt32 = Casting var0 TUInt32 uint32ExprSemAnn
+castVar0toUInt8 = Casting var0 (internalResolvedType TUInt8) uint8ExprSemAnn
+castVar0toUInt32 = Casting var0 (internalResolvedType TUInt32) uint32ExprSemAnn
 
 tmDescriptor0 :: Object SemanticAnn
 tmDescriptor0 = Name "tm_descriptor0" (structObjSemAnn Mutable "TMDescriptor")
@@ -25,7 +25,7 @@ tmDescriptor0field0 :: Object SemanticAnn
 tmDescriptor0field0 = MemberAccess tmDescriptor0 (internalMemberRefIdent "TMDescriptor" "field0") (objSemAnn Mutable TUInt32)
 
 castTMDescriptor0field0toUInt8 :: Expression SemanticAnn
-castTMDescriptor0field0toUInt8 = Casting (AccessObject tmDescriptor0field0) TUInt8 uint8ExprSemAnn
+castTMDescriptor0field0toUInt8 = Casting (AccessObject tmDescriptor0field0) (internalResolvedType TUInt8) uint8ExprSemAnn
 
 spec :: Spec
 spec = do

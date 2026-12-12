@@ -37,22 +37,22 @@ genFieldMembers fld@(FieldDefinition _ _ ann) = do
     return $ map (documentedMember doc) decls
 
 genFieldDeclaration :: FieldDefinition SemanticAnn -> CGenerator [CDeclaration]
-genFieldDeclaration (FieldDefinition (Ident identifier _) ts@(TFixedLocation {}) _) = do
+genFieldDeclaration (FieldDefinition (Ident identifier _) (ResolvedType ts@(TFixedLocation {}) _) _) = do
     cTs <- genType noqual ts
     return [field identifier cTs]
-genFieldDeclaration (FieldDefinition (Ident identifier _) (TAccessPort ts@(TAllocator {})) _) = do
+genFieldDeclaration (FieldDefinition (Ident identifier _) (ResolvedType (TAccessPort ts@(TAllocator {})) _) _) = do
     cTs <- genType noqual ts
     return [field identifier cTs]
-genFieldDeclaration (FieldDefinition (Ident identifier _) (TAccessPort ts@(TAtomicAccess {})) _) = do
+genFieldDeclaration (FieldDefinition (Ident identifier _) (ResolvedType (TAccessPort ts@(TAtomicAccess {})) _) _) = do
     cTs <- genType noqual ts
     return [field identifier cTs]
-genFieldDeclaration (FieldDefinition (Ident identifier _) (TAccessPort ts@(TAtomicArrayAccess {})) _) = do
+genFieldDeclaration (FieldDefinition (Ident identifier _) (ResolvedType (TAccessPort ts@(TAtomicArrayAccess {})) _) _) = do
     cTs <- genType noqual ts
     return [field identifier cTs]
-genFieldDeclaration (FieldDefinition (Ident identifier _) (TAccessPort ts@(TDequeAccess {})) _) = do
+genFieldDeclaration (FieldDefinition (Ident identifier _) (ResolvedType (TAccessPort ts@(TDequeAccess {})) _) _) = do
     cTs <- genType noqual ts
     return [field identifier cTs]
-genFieldDeclaration (FieldDefinition (Ident identifier _) (TAccessPort (TInterface _ _)) (SemanticAnn (FSem (AccessPortField members)) _)) = do
+genFieldDeclaration (FieldDefinition (Ident identifier _) (ResolvedType (TAccessPort (TInterface _ _)) _) (SemanticAnn (FSem (AccessPortField members)) _)) = do
     let cThatField = field thatField (ptr void)
     memberFields <- mapM genInterfaceProcedureField (M.elems members)
     return [
@@ -65,7 +65,7 @@ genFieldDeclaration (FieldDefinition (Ident identifier _) (TAccessPort (TInterfa
     where
 
         -- The pointer to a procedure, with the summary of the procedure.
-        genInterfaceProcedureField :: InterfaceMember' TerminaType expr SemanticAnn -> CGenerator CMember
+        genInterfaceProcedureField :: InterfaceMember' ResolvedType expr SemanticAnn -> CGenerator CMember
         genInterfaceProcedureField (InterfaceProcedure ak (Ident procedure _) params _modifiers procAnn) = do
             doc <- genBriefDoc procAnn
             cParams <- mapM genCParameter params
@@ -79,8 +79,8 @@ genFieldDeclaration (FieldDefinition (Ident identifier _) (TAccessPort (TInterfa
                 cThisParam = CParameter thisParam cThisType
                 cFuncPointerType = CTFunctionPointer (CTVoid noqual) (cEventParam : cThisParam : cParams) noqual
             return $ documentedMember doc (CDecl (CTypeSpec cFuncPointerType) (Just procedure) Nothing)
-genFieldDeclaration (FieldDefinition _ (TAccessPort (TInterface _ _)) ann) = error $ "Invalid access port annotation" ++ show ann
-genFieldDeclaration (FieldDefinition (Ident identifier _) ts _) = do
+genFieldDeclaration (FieldDefinition _ (ResolvedType (TAccessPort (TInterface _ _)) _) ann) = error $ "Invalid access port annotation" ++ show ann
+genFieldDeclaration (FieldDefinition (Ident identifier _) (ResolvedType ts _) _) = do
     cTs <- genType noqual ts
     return [field identifier cTs]
 
@@ -236,8 +236,8 @@ genEnumVariantParameterStruct ann identifier (EnumVariant (Ident this_variant _)
     let doc = generatedDoc [textInline "Data of ", codeInline (identifier ++ "::" ++ this_variant), textInline "."] <$ enumDoc
     return $ documented doc $ CExtDecl (CEDStructUnion (Just paramsStructName) (CStruct CStructTag Nothing (map undocumentedMember pParams) [])) cAnn
     where
-        genEnumVariantParameter :: TerminaType SemanticAnn -> Integer -> CGenerator CDeclaration
-        genEnumVariantParameter ts index = do
+        genEnumVariantParameter :: ResolvedType SemanticAnn -> Integer -> CGenerator CDeclaration
+        genEnumVariantParameter (ResolvedType ts _) index = do
             cParamType <- genType noqual ts
             return $ CDecl (CTypeSpec cParamType) (Just (variantParamField index)) Nothing
 
@@ -247,8 +247,8 @@ classifyClassMembers (Class clsKind _identifier members _provides _modifiers) =
         fld@(ClassField fieldDef) -> case clsKind of
             TaskClass -> (fld : fields, funcs)
             _ -> case fieldDef of
-                (FieldDefinition _ (TSinkPort {}) _) -> (fields, funcs)
-                (FieldDefinition _ (TInPort {}) _) -> (fields, funcs)
+                (FieldDefinition _ (ResolvedType (TSinkPort {}) _) _) -> (fields, funcs)
+                (FieldDefinition _ (ResolvedType (TInPort {}) _) _) -> (fields, funcs)
                 _ -> (fld : fields, funcs)
         func -> (fields, func : funcs)) ([], []) members
 classifyClassMembers e = throwError $ InternalError $ "Not a class definition: " ++ show e
@@ -392,8 +392,8 @@ genTypeDefinitionDecl clsdef@(TypeDefinition cls@(Class clsKind (Ident identifie
     fields' <- case clsKind of
         TaskClass -> return fields
         _ -> return $ filter (\case {
-            ClassField (FieldDefinition _ (TSinkPort {}) _) -> False;
-            ClassField (FieldDefinition _ (TInPort {}) _) -> False;
+            ClassField (FieldDefinition _ (ResolvedType (TSinkPort {}) _) _) -> False;
+            ClassField (FieldDefinition _ (ResolvedType (TInPort {}) _) _) -> False;
             _ -> True}) fields
     cFields <- concat <$> traverse genClassField fields'
     cFunctions <- traverse (genClassFunctionDeclaration clsdef) (filter (not . isPrivateClassMember) functions)
@@ -456,8 +456,8 @@ genTypeDefinitionDecl ts = throwError $ InternalError $ "Unsupported type defini
 -- is the order of the identifiers of the ports of a task class.
 triggeringPorts :: [ClassMember SemanticAnn] -> [(Identifier, Identifier)]
 triggeringPorts members =
-    sortOn fst [ (port, action) | ClassField (FieldDefinition (Ident port _) (TSinkPort _ action) _) <- members ]
-    ++ sortOn fst [ (port, action) | ClassField (FieldDefinition (Ident port _) (TInPort _ action) _) <- members ]
+    sortOn fst [ (port, action) | ClassField (FieldDefinition (Ident port _) (ResolvedType (TSinkPort _ action) _) _) <- members ]
+    ++ sortOn fst [ (port, action) | ClassField (FieldDefinition (Ident port _) (ResolvedType (TInPort _ action) _) _) <- members ]
 
 -- | Methods and viewers can only be called from the members of their own
 -- class, which are all defined in the same source file. They have internal
@@ -520,7 +520,7 @@ genClassFunctionDeclaration clsdef@(TypeDefinition (Class _ (Ident identifier _)
 
     declaration = case member of
         ClassViewer (Ident viewer _) params rts _ _ -> do
-            retType <- maybe (return void) (genType noqual) rts
+            retType <- maybe (return void) (\(ResolvedType ty _) -> genType noqual ty) rts
             cParamDecls <- mapM genParameterDeclaration params
             cEventParam <- getEventParam
             cSelfParam <- genConstSelfParam clsdef
@@ -536,7 +536,7 @@ genClassFunctionDeclaration clsdef@(TypeDefinition (Class _ (Ident identifier _)
             return $ CExtDecl (CEDFunction storage [] void clsFuncName (cEventParam : cThisParam : cParamDecls)) (buildDeclarationAnn ann True)
         ClassMethod ak (Ident method _) params rts _ _ -> do
             cParamDecls <- mapM genParameterDeclaration params
-            retType <- maybe (return (CTVoid noqual)) (genType noqual) rts
+            retType <- maybe (return (CTVoid noqual)) (\(ResolvedType ty _) -> genType noqual ty) rts
             clsFuncName <- genClassFunctionName identifier method
             cEventParam <- getEventParam
             cSelfParam <- case ak of
@@ -585,8 +585,8 @@ genTaskClassCode (TypeDefinition (Class TaskClass (Ident classId _) members _pro
         actions :: [(Identifier, TerminaType SemanticAnn, Identifier)]
         actions = foldl (\acc member ->
             case member of
-                ClassField (FieldDefinition (Ident identifier _) (TSinkPort dts action) _) -> (identifier, dts, action) : acc
-                ClassField (FieldDefinition (Ident identifier _) (TInPort dts action) _) -> (identifier, dts, action) : acc
+                ClassField (FieldDefinition (Ident identifier _) (ResolvedType (TSinkPort dts action) _) _) -> (identifier, dts, action) : acc
+                ClassField (FieldDefinition (Ident identifier _) (ResolvedType (TInPort dts action) _) _) -> (identifier, dts, action) : acc
                 _ -> acc
             ) [] members
 
@@ -737,7 +737,7 @@ genClassDefinition clsdef@(TypeDefinition cls@(Class clsKind (Ident identifier _
         genClassFunctionDefinition :: ClassMember SemanticAnn -> CGenerator CFileItem
         genClassFunctionDefinition (ClassViewer (Ident viewer _) parameters rts (Block stmts _) ann) = do
             clsFuncName <- genClassFunctionName identifier viewer
-            cRetType <- maybe (return void) (genType noqual) rts
+            cRetType <- maybe (return void) (\(ResolvedType ty _) -> genType noqual ty) rts
             cParamDecls <- mapM genParameterDeclaration parameters
             cEventParam <- getEventParam
             cSelfParam <- genConstSelfParam clsdef
@@ -774,7 +774,7 @@ genClassDefinition clsdef@(TypeDefinition cls@(Class clsKind (Ident identifier _
 
         genClassFunctionDefinition (ClassMethod ak (Ident method _) parameters rts (Block stmts _) ann) = do
             clsFuncName <- genClassFunctionName identifier method
-            cRetType <- maybe (return void) (genType noqual) rts
+            cRetType <- maybe (return void) (\(ResolvedType ty _) -> genType noqual ty) rts
             cEventParam <- getEventParam
             cSelfParam <- case ak of
                 Immutable -> genConstSelfParam clsdef
@@ -837,7 +837,7 @@ genClassDefinition clsdef@(TypeDefinition cls@(Class clsKind (Ident identifier _
             setCoveredFunction (identifier ++ "::" ++ member)
             cItems <- genItems
             used <- gets eventParamUsed
-            ignored <- mapM (\(Parameter (Ident pid _) pty _) -> do
+            ignored <- mapM (\(Parameter (Ident pid _) (ResolvedType pty _) _) -> do
                 cPty <- genType noqual pty
                 return (genParameterIdentifier pid, cPty)) [p | p@(Parameter (Ident pid _) _ _) <- memberParams, isIgnoredParameter pid]
             let cEventParamType = _const . ptr $ _const termina__event_t

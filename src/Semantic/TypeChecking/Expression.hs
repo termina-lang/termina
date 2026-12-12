@@ -44,7 +44,7 @@ checkObjectNotMoved loc obj = do
     Just movedLocation -> throwError $ annotateError loc (EObjectPreviouslyMoved movedLocation)
 
 checkConstant :: Location -> SAST.TerminaType SemanticAnn -> SAST.Lit SemanticAnn -> SemanticMonad ()
-checkConstant loc expected_type (I ti (Just type_c)) =
+checkConstant loc expected_type (I ti (Just (SAST.ResolvedType type_c _))) =
   -- |type_c| is correct
   checkTerminaType loc type_c >>
   -- | Check that the constant is well-typed
@@ -58,7 +58,7 @@ checkConstant loc expected_type (I ti Nothing) =
   catchExpectedNum loc EUnexpectedNumericConstant (intTyOrFail loc expected_type) >>
   -- | Check that the constant is in the range of the type
   checkIntConstant loc expected_type ti
-checkConstant loc expected_type (F _ (Just type_c)) =
+checkConstant loc expected_type (F _ (Just (SAST.ResolvedType type_c _))) =
   -- | |type_c| is correct
   checkTerminaType loc type_c >>
   -- | Check that the explicit type is a floating-point type
@@ -80,7 +80,7 @@ checkIntConstant loc tyI ti@(TInteger i _) = do
   plt <- ST.gets targetPlatform
   if memberIntCons plt i tyI
     then return ()
-    else throwError $ annotateError loc (EConstantOutRange (I ti (Just tyI)))
+    else throwError $ annotateError loc (EConstantOutRange (I ti (Just (internalResolvedType tyI))))
 
 -- | On strict-alignment targets, reject taking a reference to a location that
 -- is reached through a member of a @packed@ struct: the resulting pointer is
@@ -289,25 +289,25 @@ checkTerminaType _ _ = return ()
 
 checkParameterType :: Location -> SAST.Parameter SemanticAnn -> SemanticMonad ()
 checkParameterType loc p =
-    let typeSpec = paramType p in
+    let typeSpec = SAST.terminaType (paramType p) in
     unless (parameterTy typeSpec) (throwError (annotateError loc (EInvalidParameterType p))) >>
     checkTerminaType loc typeSpec
 
 checkProcedureParameterType :: Location -> SAST.Parameter SemanticAnn -> SemanticMonad ()
 checkProcedureParameterType loc p =
-    let typeSpec = paramType p in
+    let typeSpec = SAST.terminaType (paramType p) in
     unless (procedureParamTy typeSpec) (throwError (annotateError loc (EInvalidProcedureParameterType typeSpec))) >>
     checkTerminaType loc typeSpec
   
 checkViewerParameterType :: Location -> SAST.Parameter SemanticAnn -> SemanticMonad ()
 checkViewerParameterType loc p =
-    let typeSpec = paramType p in
+    let typeSpec = SAST.terminaType (paramType p) in
     unless (viewerParamTy typeSpec) (throwError (annotateError loc (EInvalidViewerParameterType typeSpec))) >>
     checkTerminaType loc typeSpec
 
 checkActionParameterType :: Location -> SAST.Parameter SemanticAnn -> SemanticMonad ()
 checkActionParameterType loc p =
-    let typeSpec = paramType p in
+    let typeSpec = SAST.terminaType (paramType p) in
     unless (actionParamTy typeSpec) (throwError (annotateError loc (EInvalidActionParameterType typeSpec))) >>
     checkTerminaType loc typeSpec
     
@@ -415,7 +415,7 @@ getMemberField loc obj_ty ident =
                 strLoc = getLocation strAnn in
               maybe
               (throwError $ annotateError loc (EMemberAccessUnknownField (dident, strLoc) ident))
-              (\fld -> return (fieldType fld, fieldAnnotation fld)) mfield
+              (\fld -> return (SAST.terminaType (fieldType fld), fieldAnnotation fld)) mfield
         ;
         _ -> throwError $ annotateError Internal EExpectedStructType
       }
@@ -427,7 +427,7 @@ getMemberField loc obj_ty ident =
           case findClassField ident cls of
             Nothing -> throwError $ annotateError loc (EMemberAccessUnknownField (dident, getLocation clsAnn) ident)
             -- type |t| and the type inside |a| should be the same, no?
-            Just fld -> return fld
+            Just (fty, fann) -> return (SAST.terminaType fty, fann)
         ;
         -- Other types do not have members.
         _ -> throwError $ annotateError Internal EExpectedClassType
@@ -564,7 +564,7 @@ typeMemberFunctionCall ann ak obj_ty ident args =
                   when (psLen > asLen) (throwError $ annotateError (getLocation ann) (EMemberFunctionCallMissingArgs (ident, ps, getLocation anns) (fromIntegral asLen)))
                   typed_args <- localScope $ zipWithM (\(p, idx) e ->
                     catchMismatch (getLocation ann) (EMemberFunctionCallArgTypeMismatch (ident, p, getLocation anns) idx)
-                      (typeArgument (paramType p) e)) (zip ps [0 :: Integer ..]) args
+                      (typeArgument (SAST.terminaType (paramType p)) e)) (zip ps [0 :: Integer ..]) args
                   fty <- maybe (throwError $ annotateError Internal EInvalidMemberFunctionTypeAnnotation) return (getTypeSemAnn anns)
                   return ((ps, typed_args), fty)
                 Nothing -> throwError $ annotateError (getLocation ann) (EMemberAccessNotFunction ident)
@@ -588,7 +588,7 @@ typeMemberFunctionCall ann ak obj_ty ident args =
                   when (psLen > asLen) (throwError $ annotateError (getLocation ann) (EProcedureCallMissingArgs (ident, ps, loc) (fromIntegral asLen)))
                   typed_args <- localScope $ zipWithM (\(p, idx) e ->
                     catchMismatch (getLocation ann) (EProcedureCallArgTypeMismatch (ident, p, loc) idx)
-                      (typeArgument (paramType p) e)) (zip ps [0 :: Integer ..]) args
+                      (typeArgument (SAST.terminaType (paramType p)) e)) (zip ps [0 :: Integer ..]) args
                   return ((ps, typed_args), TUnit)
             );
             _ -> throwError $ annotateError Internal EExpectedInterfaceType
@@ -688,8 +688,8 @@ typeMemberFunctionCall ann ak obj_ty ident args =
         "take_back" -> typeBuiltinArgs "take_back" [opt]
         "put" -> typeBuiltinArgs "put" [box]
         "put_front" -> typeBuiltinArgs "put_front" [box]
-        "try_put" -> typeBuiltinArgs "try_put" [box, builtinParameter "rejected" (paramType opt)]
-        "replace" -> typeBuiltinArgs "replace" [box, builtinParameter "evicted" (paramType opt)]
+        "try_put" -> typeBuiltinArgs "try_put" [box, builtinParameter "rejected" (SAST.terminaType (paramType opt))]
+        "replace" -> typeBuiltinArgs "replace" [box, builtinParameter "evicted" (SAST.terminaType (paramType opt))]
         _ -> throwError $ annotateError (getLocation ann) (EUnknownProcedure ident)
     -- | A case fires the emitter that takes the place of a real one
     TAccessPort (TTestEmitterAccess ty_event) ->
@@ -732,7 +732,7 @@ typeMemberFunctionCall ann ak obj_ty ident args =
       | otherwise = do
           typed_args <- zipWithM (\(p, idx) e ->
             catchMismatch (getLocation ann) (EProcedureCallArgTypeMismatch (procName, p, Builtin) idx)
-              (typeArgument (paramType p) e)) (zip ps [0 :: Integer ..]) args
+              (typeArgument (SAST.terminaType (paramType p)) e)) (zip ps [0 :: Integer ..]) args
           return ((ps, typed_args), TUnit)
 
 ----------------------------------------
@@ -790,11 +790,11 @@ typeConstant :: Location
   -> SemanticMonad (SAST.Lit SemanticAnn)
 typeConstant _loc _typeObj (I tInt Nothing) = return $ SAST.I tInt Nothing
 typeConstant loc typeObj (I tInt (Just ts)) = do
-  ty <- typeTypeSpecifier loc typeObj ts
+  ty <- typeResolvedType loc typeObj ts
   return $ SAST.I tInt (Just ty)
 typeConstant _loc _typeObj (F tFloat Nothing) = return $ SAST.F tFloat Nothing
 typeConstant loc typeObj (F tFloat (Just ts)) = do
-  ty <- typeTypeSpecifier loc typeObj ts
+  ty <- typeResolvedType loc typeObj ts
   return $ SAST.F tFloat (Just ty)
 typeConstant _loc _typeObj (B tBool) = return $ SAST.B tBool
 typeConstant loc _typeObj (C tChar) =
@@ -996,6 +996,13 @@ typeTypeSpecifier _ _ TSFloat64 = return TFloat64
 typeTypeSpecifier _ _ TSUnit   = return TUnit
 typeTypeSpecifier loc _ ts = throwError $ annotateError loc (EInvalidTypeSpecifier ts)
 
+-- | The type that a |TypeSpecifier| resolves to.
+typeResolvedType :: Location
+  -> (Object ParserAnn -> SemanticMonad (SAST.Object SemanticAnn))
+  -> PAST.TypeSpecifier ParserAnn
+  -> SemanticMonad (SAST.ResolvedType SemanticAnn)
+typeResolvedType loc typeObj ts = (`SAST.ResolvedType` []) <$> typeTypeSpecifier loc typeObj ts
+
 -- | The type of a part of a value: a field, an element or the value of a
 -- variant. The first argument decides whether the part is a constant: the
 -- whole value when a field is read or an initializer is typed, the index when
@@ -1085,7 +1092,7 @@ typeAssignmentExpression expected_type typeObj (StructInitializer fs mts pann) =
       >>= \case{
         TypeDefinition (Struct _ ty_fs _mods) strAnn  ->
           -- | A field of a constant is itself a constant.
-          let fields = map (\fd -> fd { fieldType = partTy expected_type (fieldType fd) }) ty_fs
+          let fields = map (\fd@(FieldDefinition _ (SAST.ResolvedType ty idents) _) -> fd { fieldType = SAST.ResolvedType (partTy expected_type ty) idents }) ty_fs
           in SAST.StructInitializer
             <$> typeFieldAssignments (getLocation pann) (TStruct id_ty, getLocation strAnn) typeObj fields fs
             <*> pure (buildExpAnn pann (TStruct id_ty));
@@ -1103,8 +1110,9 @@ typeAssignmentExpression expected_type typeObj (EnumVariantInitializer id_ty var
           let loc = getLocation enumAnn in
           case Data.List.find ((identName variant ==) . identName . variantIdentifier) ty_vs of
             Nothing -> throwError $ annotateError (getLocation pann) (EEnumVariantNotFound (identName enumId) (identName variant))
-            Just (EnumVariant _ ps _) ->
-              let (psLen , asLen ) = (length ps, length args) in
+            Just (EnumVariant _ wps _) ->
+              let ps = map SAST.terminaType wps
+                  (psLen , asLen ) = (length ps, length args) in
               if psLen == asLen
               then
                  flip (SAST.EnumVariantInitializer (topLevelRefIdent id_ty) (memberRefIdent (identName id_ty) variant)) (buildExpAnn pann (TEnum (identName id_ty)))
@@ -1146,7 +1154,7 @@ typeAssignmentExpression expectedType typeObj (ArrayExprListInitializer exprs pa
       -- The size of the expression list initializer will be the number of its elements
       let typed_init_size = SAST.Literal 
             (SAST.I (TInteger (fromIntegral $ length typed_exprs) DecRepr) 
-              (Just (TConstSubtype TUSize))) (buildExpAnn pann (TConstSubtype TUSize)) 
+              (Just (internalResolvedType (TConstSubtype TUSize)))) (buildExpAnn pann (TConstSubtype TUSize)) 
       return $ SAST.ArrayExprListInitializer typed_exprs (buildExpAnn pann (TArray ts typed_init_size))
     ts -> throwError $ annotateError (getLocation pann) (EArrayExprListInitializerNotArray ts)
 typeAssignmentExpression expectedType typeObj (MonadicVariantInitializer vexp anns) =
@@ -1211,7 +1219,7 @@ typeAssignmentExpression expectedType _typeObj (StringInitializer value pann) = 
       -- We will check the size of the array when we are performing the const propagation.
       -- The size of the expression list initializer will be the number of its elements
       let typed_init_size = 
-            SAST.Literal (SAST.I (TInteger (fromIntegral $ length value) DecRepr) (Just (TConstSubtype TUSize)))
+            SAST.Literal (SAST.I (TInteger (fromIntegral $ length value) DecRepr) (Just (internalResolvedType (TConstSubtype TUSize))))
                 (buildExpAnn pann (TConstSubtype TUSize))
       return $ SAST.StringInitializer value (buildExpAnn pann (TArray TChar typed_init_size))
     ty -> throwError $ annotateError (getLocation pann) (EStringInitializerNotArrayOfChars ty)
@@ -1243,7 +1251,7 @@ typeFunctionCall expectedType callee ps retty funcLocation args ann = do
   when (psLen < asLen) (throwError $ annotateError (getLocation ann) (EFunctionCallExtraArgs (ident, ps, funcLocation) (fromIntegral asLen)))
   when (psLen > asLen) (throwError $ annotateError (getLocation ann) (EFunctionCallMissingArgs (ident, ps, funcLocation) (fromIntegral asLen)))
   typed_args <- localScope $ zipWithM (\(p, idx) e -> catchMismatch (getLocation ann) (EFunctionCallArgTypeMismatch (ident, p, funcLocation) idx)
-      (typeArgument (paramType p) e)) (zip ps [0 :: Integer ..]) args
+      (typeArgument (SAST.terminaType (paramType p)) e)) (zip ps [0 :: Integer ..]) args
   checkExpectedTy (getLocation ann) expectedType retty
   return $ SAST.FunctionCall (topLevelRefIdent callee) typed_args expAnn
 
@@ -1355,7 +1363,8 @@ typeExpression Nothing typeObj (Literal c@Null pann) = do
   typed_c <- typeConstant (getLocation pann) typeObj c
   return $ SAST.Literal typed_c (buildExpAnn pann TUnit)
 typeExpression expectedType typeObj (Casting e nts pann) = do
-  nty <- typeTypeSpecifier (getLocation pann) typeObj nts
+  nwty <- typeResolvedType (getLocation pann) typeObj nts
+  let nty = SAST.terminaType nwty
   -- | Casting Expressions.
   typed_exp <- typeExpression Nothing typeObj e
   type_exp <- getExprType typed_exp
@@ -1368,7 +1377,7 @@ typeExpression expectedType typeObj (Casting e nts pann) = do
           (_, TConstSubtype _) -> TConstSubtype nty
           (_, _) -> nty
   checkExpectedTy (getLocation pann) expectedType result_ty
-  return (SAST.Casting typed_exp nty (buildExpAnn pann result_ty))
+  return (SAST.Casting typed_exp nwty (buildExpAnn pann result_ty))
 typeExpression expectedType typeObj (BinOp op le re pann) = do
 
   case op of
@@ -1730,12 +1739,12 @@ typeFieldAssignment
   -> SAST.FieldDefinition SemanticAnn
   -> FieldAssignment ParserAnn
   -> SemanticMonad (SAST.FieldAssignment SemanticAnn)
-typeFieldAssignment tyDef typeObj (FieldDefinition fid fty _) (FieldValueAssignment faid faexp pann) =
+typeFieldAssignment tyDef typeObj (FieldDefinition fid (SAST.ResolvedType fty _) _) (FieldValueAssignment faid faexp pann) =
   if identName fid == identName faid
   then
     flip (SAST.FieldValueAssignment (memberRefIdent (memberOwner (fst tyDef)) faid)) (buildExpAnn pann fty) <$> typeAssignmentExpression fty typeObj faexp
   else throwError $ annotateError (getLocation pann) (EFieldValueAssignmentUnknownFields tyDef [identName faid])
-typeFieldAssignment tyDef typeObj (FieldDefinition fid fty _) (FieldAddressAssignment faid addr pann) =
+typeFieldAssignment tyDef typeObj (FieldDefinition fid (SAST.ResolvedType fty _) _) (FieldAddressAssignment faid addr pann) =
   if identName fid == identName faid
   then
     case fty of
@@ -1743,7 +1752,7 @@ typeFieldAssignment tyDef typeObj (FieldDefinition fid fty _) (FieldAddressAssig
         flip (SAST.FieldAddressAssignment (memberRefIdent (memberOwner (fst tyDef)) faid)) (buildExpAnn pann fty) <$> typeAssignmentExpression TUSize typeObj addr
       ty -> throwError $ annotateError (getLocation pann) (EFieldNotFixedLocation (identName fid) ty)
   else throwError $ annotateError (getLocation pann) (EFieldValueAssignmentUnknownFields tyDef [identName faid])
-typeFieldAssignment tyDef _ (FieldDefinition fid fty _) (FieldPortConnection InboundPortConnection pid sid pann) =
+typeFieldAssignment tyDef _ (FieldDefinition fid (SAST.ResolvedType fty _) _) (FieldPortConnection InboundPortConnection pid sid pann) =
   if identName fid == identName pid
   then
     globalObjectType <$> getGlobalEntry (getLocation pann) (identName sid) >>=
@@ -1772,7 +1781,7 @@ typeFieldAssignment tyDef _ (FieldDefinition fid fty _) (FieldPortConnection Inb
       ty -> throwError $ annotateError (getLocation pann) (EFieldNotSinkOrInboundPort (identName fid) ty)
   else throwError $ annotateError (getLocation pann) (EFieldValueAssignmentUnknownFields tyDef [identName pid])
 
-typeFieldAssignment tyDef _ (FieldDefinition fid fty _) (FieldPortConnection OutboundPortConnection pid sid pann) =
+typeFieldAssignment tyDef _ (FieldDefinition fid (SAST.ResolvedType fty _) _) (FieldPortConnection OutboundPortConnection pid sid pann) =
   if identName fid == identName pid
   then
     globalObjectType <$> getGlobalEntry (getLocation pann) (identName sid) >>=
@@ -1790,7 +1799,7 @@ typeFieldAssignment tyDef _ (FieldDefinition fid fty _) (FieldPortConnection Out
           _ -> throwError $ annotateError (getLocation pann) $ EOutboundPortConnectionInvalidGlobal (identName sid)
       ty -> throwError $ annotateError (getLocation pann) (EFieldNotOutboundPort (identName fid) ty)
   else throwError $ annotateError (getLocation pann) (EFieldValueAssignmentUnknownFields tyDef [identName pid])
-typeFieldAssignment tyDef _ (FieldDefinition fid fty fann) (FieldPortConnection AccessPortConnection pid sid pann) =
+typeFieldAssignment tyDef _ (FieldDefinition fid (SAST.ResolvedType fty _) fann) (FieldPortConnection AccessPortConnection pid sid pann) =
   if identName fid == identName pid
   then
     globalObjectType <$> getGlobalEntry (getLocation pann) (identName sid) >>=

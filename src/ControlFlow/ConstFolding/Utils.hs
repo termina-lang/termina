@@ -127,7 +127,7 @@ evalBinOp :: (MonadError ConstFoldError m) => Platform -> Location
 evalBinOp plt loc Multiplication (I (TInteger lhs lhsRepr) _) (I (TInteger rhs rhsRepr) _) ty =
   let result = lhs * rhs in
   if memberIntCons plt result ty then
-    return $ I (TInteger result (intReprBinOp lhsRepr rhsRepr)) (Just ty)
+    return $ I (TInteger result (intReprBinOp lhsRepr rhsRepr)) (Just (internalResolvedType ty))
   else
     throwError $ annotateError loc (EConstIntegerOverflow result ty)
 evalBinOp plt loc Division (I (TInteger lhs lhsRepr) _) (I (TInteger rhs rhsRepr) _) ty =
@@ -136,19 +136,19 @@ evalBinOp plt loc Division (I (TInteger lhs lhsRepr) _) (I (TInteger rhs rhsRepr
   else
   let result = lhs `quot` rhs in
   if memberIntCons plt result ty then
-    return $ I (TInteger result (intReprBinOp lhsRepr rhsRepr)) (Just ty)
+    return $ I (TInteger result (intReprBinOp lhsRepr rhsRepr)) (Just (internalResolvedType ty))
   else
     throwError $ annotateError loc (EConstIntegerOverflow result ty)
 evalBinOp plt loc Addition (I (TInteger lhs lhsRepr) _) (I (TInteger rhs rhsRepr) _) ty =
   let result = lhs + rhs in
   if memberIntCons plt result ty then
-    return $ I (TInteger result (intReprBinOp lhsRepr rhsRepr)) (Just ty)
+    return $ I (TInteger result (intReprBinOp lhsRepr rhsRepr)) (Just (internalResolvedType ty))
   else
     throwError $ annotateError loc (EConstIntegerOverflow result ty)
 evalBinOp plt loc Subtraction (I (TInteger lhs lhsRepr) _) (I (TInteger rhs rhsRepr) _) ty =
   let result = lhs - rhs in
   if memberIntCons plt result ty then
-    return $ I (TInteger result (intReprBinOp lhsRepr rhsRepr)) (Just ty)
+    return $ I (TInteger result (intReprBinOp lhsRepr rhsRepr)) (Just (internalResolvedType ty))
   else if result < 0 then
     throwError $ annotateError loc (EConstIntegerUnderflow result ty)
   else
@@ -158,14 +158,14 @@ evalBinOp _ loc Modulo (I (TInteger lhs repr) _) (I (TInteger rhs _) _) ty =
     throwError $ annotateError loc EConstDivisionByZero
   else
   let result = lhs `rem` rhs in
-  return $ I (TInteger result repr) (Just ty)
+  return $ I (TInteger result repr) (Just (internalResolvedType ty))
 evalBinOp plt loc BitwiseLeftShift (I (TInteger lhs repr) _) (I (TInteger rhs _) _) ty =
   if rhs >= shiftWidth plt ty then
     throwError $ annotateError loc (EShiftAmountOutOfBounds (shiftWidth plt ty) rhs)
   else
     let result = lhs `shiftL` fromIntegral rhs in
     if memberIntCons plt result ty then
-      return $ I (TInteger result repr) (Just ty)
+      return $ I (TInteger result repr) (Just (internalResolvedType ty))
     else
       throwError $ annotateError loc (EConstIntegerOverflow result ty)
 evalBinOp plt loc BitwiseRightShift (I (TInteger lhs repr) _) (I (TInteger rhs _) _) ty =
@@ -174,7 +174,7 @@ evalBinOp plt loc BitwiseRightShift (I (TInteger lhs repr) _) (I (TInteger rhs _
   else
     let result = lhs `shiftR` fromIntegral rhs in
     if memberIntCons plt result ty then
-      return $ I (TInteger result repr) (Just ty)
+      return $ I (TInteger result repr) (Just (internalResolvedType ty))
     else
       throwError $ annotateError loc (EConstIntegerOverflow result ty)
 evalBinOp _ _ RelationalLT (I (TInteger lhs _) _) (I (TInteger rhs _) _) _ =
@@ -211,13 +211,13 @@ evalBinOp _ _ RelationalEqual (B lhs) (B rhs) _ = return $ B (lhs == rhs)
 evalBinOp _ _ RelationalNotEqual (B lhs) (B rhs) _ = return $ B (lhs /= rhs)
 evalBinOp _ _ BitwiseAnd (I (TInteger lhs lhsRepr) _) (I (TInteger rhs rhsRepr) _) ty = do
   let result = lhs .&. rhs
-  return $ I (TInteger result (intReprBinOp lhsRepr rhsRepr)) (Just ty)
+  return $ I (TInteger result (intReprBinOp lhsRepr rhsRepr)) (Just (internalResolvedType ty))
 evalBinOp _ _ BitwiseOr (I (TInteger lhs lhsRepr) _) (I (TInteger rhs rhsRepr) _) ty =
   let result = lhs .|. rhs in
-  return $ I (TInteger result (intReprBinOp lhsRepr rhsRepr)) (Just ty)
+  return $ I (TInteger result (intReprBinOp lhsRepr rhsRepr)) (Just (internalResolvedType ty))
 evalBinOp _ _ BitwiseXor (I (TInteger lhs lhsRepr) _) (I (TInteger rhs rhsRepr) _) ty =
   let result = lhs `xor` rhs in
-  return $ I (TInteger result (intReprBinOp lhsRepr rhsRepr)) (Just ty)
+  return $ I (TInteger result (intReprBinOp lhsRepr rhsRepr)) (Just (internalResolvedType ty))
 evalBinOp _ _ LogicalAnd (B lhs) (B rhs) _ =
   if lhs && rhs then
     return $ B True

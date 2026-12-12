@@ -296,6 +296,16 @@ instance Ord (TerminaType' expr a) where
       compareSame TUnit TUnit = EQ
       compareSame _ _ = EQ  -- Different constructors, already handled by typeTag
 
+-- | Type written in the source, once resolved: the type it denotes and the
+-- names of types written in it, in source order
+data ResolvedType' expr a = ResolvedType {
+  terminaType :: TerminaType' expr a
+  , typeIdents :: [Ident a]
+} deriving (Show, Functor, Foldable)
+
+instance (ShowText (expr a)) => ShowText (ResolvedType' expr a) where
+  showText = showText . terminaType
+
 instance (ShowText (expr a)) => ShowText (TerminaType' expr a) where
 
     showText TUInt8 = "u8"

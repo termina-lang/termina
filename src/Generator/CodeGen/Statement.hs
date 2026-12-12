@@ -376,7 +376,7 @@ genFieldAssign loc before level cObj fid expr = do
 
 genProcedureType :: [Parameter SemanticAnn] -> CGenerator CType
 genProcedureType tsParams = do
-    tsParams' <- traverse (genType noqual . paramType) tsParams
+    tsParams' <- traverse (\(Parameter _ (ResolvedType ty _) _) -> genType noqual ty) tsParams
     let cEventArgType = ptr termina__event_t
         cThatArgType = _const . ptr $ void
     return $ CTFunction void (cEventArgType : cThatArgType : tsParams')
@@ -713,7 +713,7 @@ genBasicBlock (IfElseBlock (CondIf expr ifBlks _) elifsBlks elseBlk ann) = do
                 Nothing -> return . Just $ _if cExpr' cBlk |>> getLocation ann'
                 Just prev' -> return . Just $ _if_else cExpr' cBlk prev' |>> getLocation ann'
 
-genBasicBlock (ForLoopBlock (Ident iterator _) iteratorTS initValue endValue breakCond body ann) = do
+genBasicBlock (ForLoopBlock (Ident iterator _) (ResolvedType iteratorTS _) initValue endValue breakCond body ann) = do
     initExpr <- genExpression initValue
     endExpr <- genExpression endValue
     cIteratorType <- genType noqual iteratorTS
@@ -1155,7 +1155,7 @@ genStatement (AssignmentStmt obj expr ann) = do
                     _ -> do
                         cExpr <- genExpression expr
                         return [pre_cr (cObj @= cExpr) |>> loc]
-genStatement (DeclarationStmt (Ident identifier _) ak ts expr ann) = do
+genStatement (DeclarationStmt (Ident identifier _) ak (ResolvedType ts _) expr ann) = do
   let loc = getLocation ann
   -- | A let is lowered as a const in C
   cType <- genType (if ak == Immutable then constqual else noqual) ts

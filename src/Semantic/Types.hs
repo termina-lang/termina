@@ -146,7 +146,7 @@ instance Located SemanticAnn where
 -- AST, without the bodies of its functions and of the members of its classes,
 -- and with its annotation, which holds its location and its documentation
 -- comment.
-type GlobalDecl a = AnnASTElement' TerminaType Expression EmptyBlock a
+type GlobalDecl a = AnnASTElement' ResolvedType Expression EmptyBlock a
 
 -- | The declaration that the global environment keeps of an element of the
 -- typed AST.
@@ -170,7 +170,7 @@ globalObjectType :: GlobalDecl a -> Maybe (TerminaType a)
 globalObjectType (GlobalDeclaration glb) = case glb of
   Const {} -> Nothing
   ConstExpr {} -> Nothing
-  _ -> Just (getGlobalType glb)
+  _ -> Just (terminaType (getGlobalType glb))
 globalObjectType _ = Nothing
 
 -- | The signature of a function of the environment, which its annotation
@@ -185,7 +185,7 @@ globalFunctionSeman _ = Nothing
 -- Aux constant type type-constructor
 data EmptyBlock a = EmptyBlock
   deriving (Show, Functor)
-type SemanTypeDef a = TypeDef' TerminaType Expression EmptyBlock a
+type SemanTypeDef a = TypeDef' ResolvedType Expression EmptyBlock a
 
 -- | A type definition without the bodies of the members of its classes.
 semanTypeDef :: TypeDef a -> SemanTypeDef a
@@ -325,6 +325,10 @@ binderIdent (Ident ident src) = Ident ident (SemanticAnn (ISem Binder) src)
 internalBinderIdent :: Identifier -> Ident SemanticAnn
 internalBinderIdent ident = binderIdent (Ident ident (undocumented Internal))
 
+-- | A type that the transpiler builds by hand, with no names written.
+internalResolvedType :: TerminaType a -> ResolvedType a
+internalResolvedType ty = ResolvedType ty []
+
 buildResourceClassAnn :: ParserAnn -> [GlobalDecl SemanticAnn] -> SemanticAnn
 buildResourceClassAnn ann ifaces = SemanticAnn (TSem (ResourceClassTypeDef ifaces)) ann
 
@@ -336,7 +340,7 @@ buildEnumVariantAnn = SemanticAnn VSem
 -- test builds by hand.
 
 internalVariant :: Identifier -> [TerminaType SemanticAnn] -> EnumVariant SemanticAnn
-internalVariant ident params = EnumVariant (internalBinderIdent ident) params (buildEnumVariantAnn (undocumented Internal))
+internalVariant ident params = EnumVariant (internalBinderIdent ident) (map internalResolvedType params) (buildEnumVariantAnn (undocumented Internal))
 
 -- | A type definition with the annotation that the type checker gives it. A
 -- resource class built by hand is taken to provide one interface, the first
@@ -353,10 +357,10 @@ internalTypeDefinition tydef@(Class ResourceClass _ members provides _) =
 internalTypeDefinition tydef = TypeDefinition tydef (buildTypeAnn (undocumented Internal))
 
 internalField :: Identifier -> TerminaType SemanticAnn -> FieldDefinition SemanticAnn
-internalField ident ty = FieldDefinition (internalBinderIdent ident) ty (buildFieldAnn (undocumented Internal))
+internalField ident ty = FieldDefinition (internalBinderIdent ident) (internalResolvedType ty) (buildFieldAnn (undocumented Internal))
 
 internalAccessPortField :: Identifier -> TerminaType SemanticAnn -> M.Map Identifier (InterfaceMember SemanticAnn) -> FieldDefinition SemanticAnn
-internalAccessPortField ident ty procs = FieldDefinition (internalBinderIdent ident) ty (buildAccessPortFieldAnn (undocumented Internal) procs)
+internalAccessPortField ident ty procs = FieldDefinition (internalBinderIdent ident) (internalResolvedType ty) (buildAccessPortFieldAnn (undocumented Internal) procs)
 
 -- | The annotation of a procedure of a class, as the type checker gives it.
 internalProcedureAnn :: SemanticAnn

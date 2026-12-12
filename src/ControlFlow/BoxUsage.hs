@@ -106,7 +106,7 @@ checkStatement :: Statement SemanticAnn -> BoxUsageM BoxUsageError ()
 checkStatement (DeclarationStmt ident _accK tyS initE ann)
   -- variable def is defined
   = let loc = getLocation ann in
-  case tyS of
+  case terminaType tyS of
     -- Box are only declared on match statements
     TOption (TBoxSubtype _) -> defVariableOptionBox (identName ident) loc
     -- Box are not possible, they come from somewhere else.
@@ -358,15 +358,15 @@ checkClassMember :: ClassMember SemanticAnn -> BoxUsageM BoxUsageError ()
 checkClassMember (ClassField {}) = return ()
 checkClassMember (ClassMethod _ak _ident ps _tyret bret _ann)
   = checkBlock bret
-  >> mapM_ (useArraySize . paramType) ps
+  >> mapM_ (useArraySize . terminaType . paramType) ps
 checkClassMember (ClassProcedure _ak _ident ps blk ann)
   = mapM_ (returnOptionBoxParam (getLocation ann)) ps
   >> checkBlock blk
-  >> mapM_ (useArraySize . paramType) ps
+  >> mapM_ (useArraySize . terminaType . paramType) ps
   >> mapM_ (`defArgumentsProc` getLocation ann) ps
 checkClassMember (ClassViewer _ident ps _tyret bret _ann)
   = checkBlock bret
-  >> mapM_ (useArraySize . paramType) ps
+  >> mapM_ (useArraySize . terminaType . paramType) ps
 checkClassMember (ClassAction _ak _ident Nothing bret _ann)
   = checkBlock bret
 checkClassMember (ClassAction _ak _ident (Just p) bret ann)
@@ -386,7 +386,7 @@ checkTypeDef (Enum {}) = return ()
 checkElement :: AnnASTElement SemanticAnn -> BoxUsageM BoxUsageError ()
 checkElement (Function _ident ps _ty blk _mods anns)
  = checkBlock blk
- >> mapM_ (useArraySize . paramType) ps
+ >> mapM_ (useArraySize . terminaType . paramType) ps
  >> mapM_ (`defArgumentsProc` getLocation anns) ps
  -- >> mapM_ ((annotateError (location anns)) . defVariable . paramIdentifier) ps
 checkElement (ExternFunction {})

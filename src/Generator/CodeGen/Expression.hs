@@ -136,7 +136,7 @@ genType _qual (TInterface SystemInterface _) = throwError $ InternalError "Syste
 genFunctionType :: TerminaType SemanticAnn -> [Parameter SemanticAnn] -> CGenerator CType
 genFunctionType ts tsParams = do
     ts' <- genType noqual ts
-    tsParams' <- traverse (genType noqual . paramType) tsParams
+    tsParams' <- traverse (\(Parameter _ (ResolvedType ty _) _) -> genType noqual ty) tsParams
     return (CTFunction ts' tsParams')
 
 -- | The C type of a parameter, which every place that emits one takes from
@@ -148,14 +148,14 @@ genParameterType :: TerminaType SemanticAnn -> CGenerator CType
 genParameterType ts = _const <$> genType noqual ts
 
 genParameterDeclaration :: Parameter SemanticAnn -> CGenerator CDeclaration
-genParameterDeclaration (Parameter (Ident identifier _) ts _) = do
+genParameterDeclaration (Parameter (Ident identifier _) (ResolvedType ts _) _) = do
     cParamType <- genParameterType ts
     return $ CDecl (CTypeSpec cParamType) (Just (genParameterIdentifier identifier)) Nothing
 
 -- | The same parameter as part of the prototype of a function pointer, where
 -- C asks for the name as well as the type.
 genCParameter :: Parameter SemanticAnn -> CGenerator CParameter
-genCParameter (Parameter (Ident identifier _) ts _) =
+genCParameter (Parameter (Ident identifier _) (ResolvedType ts _) _) =
     CParameter (genParameterIdentifier identifier) <$> genParameterType ts
 
 
@@ -610,7 +610,7 @@ genExpression e@(Literal c ann) = do
         (B b) -> return $ b @: cType |>> getLocation ann
         (C chr) -> return $ chr @: cType |>> getLocation ann
         Null -> throwError $ InternalError "Null constant should not be translated to C"
-genExpression (Casting expr ts ann) = do
+genExpression (Casting expr (ResolvedType ts _) ann) = do
     cType <- genType noqual ts
     -- | A binary operation is first cast to its own type, so that the value
     -- converted to the target type is the one of the operation.

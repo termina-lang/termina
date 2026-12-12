@@ -13,7 +13,7 @@ tmDescriptorTS = TStruct "TMDescriptor"
 
 constUInt32 :: Expression SemanticAnn
 -- | 1024 : u32
-constUInt32 = Literal (I (TInteger 1024 DecRepr) (Just TUInt32)) uint32ExprSemAnn
+constUInt32 = Literal (I (TInteger 1024 DecRepr) (Just (internalResolvedType TUInt32))) uint32ExprSemAnn
 
 arrayObjAnn :: SemanticAnn
 arrayObjAnn = arrayObjSemAnn Mutable TUInt32 (buildConstExprTUSize 10)
@@ -32,8 +32,8 @@ structAExprSemAnn = structExprSemAnn "StructA"
 tmDescriptorExprSemAnn = structExprSemAnn "TMDescriptor"
 
 uint32Const0, uint32Const0xFFFF0000 :: Expression SemanticAnn
-uint32Const0 = Literal (I (TInteger 0 DecRepr) (Just TUInt32)) uint32ExprSemAnn
-uint32Const0xFFFF0000 = Literal (I (TInteger 4294901760 DecRepr) (Just TUInt32)) uint32ExprSemAnn
+uint32Const0 = Literal (I (TInteger 0 DecRepr) (Just (internalResolvedType TUInt32))) uint32ExprSemAnn
+uint32Const0xFFFF0000 = Literal (I (TInteger 4294901760 DecRepr) (Just (internalResolvedType TUInt32))) uint32ExprSemAnn
 
 -- | Initialization expression:
 -- { field_a = 0 : u32, field_b = 0xFFFF0000 : u32 } : StructA
@@ -77,10 +77,10 @@ tmDescriptorFieldsInit3 =
          FieldValueAssignment (internalMemberRefIdent "TMDescriptor" "field1") structAFieldsInit3 stmtSemAnn] tmDescriptorExprSemAnn
 
 struct0Declaration0, struct0Declaration1, struct0Declaration2, struct1Declaration :: Statement SemanticAnn
-struct0Declaration0 = DeclarationStmt (internalBinderIdent "struct0") Mutable tmDescriptorTS (Just tmDescriptorFieldsInit0) stmtSemAnn
-struct0Declaration1 = DeclarationStmt (internalBinderIdent "struct0") Mutable tmDescriptorTS (Just tmDescriptorFieldsInit1) stmtSemAnn
-struct0Declaration2 = DeclarationStmt (internalBinderIdent "struct0") Mutable tmDescriptorTS (Just tmDescriptorFieldsInit3) stmtSemAnn
-struct1Declaration = DeclarationStmt (internalBinderIdent "struct1") Mutable tmDescriptorTS (Just (AccessObject (Name "struct0" tmDescriptorObjSemAnn))) stmtSemAnn
+struct0Declaration0 = DeclarationStmt (internalBinderIdent "struct0") Mutable (internalResolvedType tmDescriptorTS) (Just tmDescriptorFieldsInit0) stmtSemAnn
+struct0Declaration1 = DeclarationStmt (internalBinderIdent "struct0") Mutable (internalResolvedType tmDescriptorTS) (Just tmDescriptorFieldsInit1) stmtSemAnn
+struct0Declaration2 = DeclarationStmt (internalBinderIdent "struct0") Mutable (internalResolvedType tmDescriptorTS) (Just tmDescriptorFieldsInit3) stmtSemAnn
+struct1Declaration = DeclarationStmt (internalBinderIdent "struct1") Mutable (internalResolvedType tmDescriptorTS) (Just (AccessObject (Name "struct0" tmDescriptorObjSemAnn))) stmtSemAnn
 
 struct0 :: Object SemanticAnn
 struct0 = Name "struct0" tmDescriptorObjSemAnn
@@ -101,10 +101,10 @@ function0 :: AnnASTElement SemanticAnn
 function0 = Function (internalBinderIdent "function0") [] Nothing (Block [struct0Declaration0, struct1Declaration, struct0Assignment0, returnVoid] stmtSemAnn) [] unitSemAnn
 
 function1 :: AnnASTElement SemanticAnn
-function1 = Function (internalBinderIdent "function1") [] (Just TUInt32) (Block [struct0Declaration0, struct1Declaration, struct0Assignment0, returnStructField0] stmtSemAnn) [] unitSemAnn
+function1 = Function (internalBinderIdent "function1") [] (Just (internalResolvedType TUInt32)) (Block [struct0Declaration0, struct1Declaration, struct0Assignment0, returnStructField0] stmtSemAnn) [] unitSemAnn
 
 function2 :: AnnASTElement SemanticAnn
-function2 = Function (internalBinderIdent "function2") [builtinParameter "param0" TUInt32] (Just TUInt32)
+function2 = Function (internalBinderIdent "function2") [builtinParameter "param0" TUInt32] (Just (internalResolvedType TUInt32))
   (Block [
     struct0Declaration1, 
     struct1Declaration, 
@@ -112,7 +112,7 @@ function2 = Function (internalBinderIdent "function2") [builtinParameter "param0
     returnStructField0] stmtSemAnn) [] unitSemAnn
 
 function3 :: AnnASTElement SemanticAnn
-function3 = Function (internalBinderIdent "function3") [builtinParameter "param0" TUInt32, builtinParameter "param1" (TReference Mutable (TArray TUInt32 (buildConstExprTUSize 10)))] (Just TUInt32) 
+function3 = Function (internalBinderIdent "function3") [builtinParameter "param0" TUInt32, builtinParameter "param1" (TReference Mutable (TArray TUInt32 (buildConstExprTUSize 10)))] (Just (internalResolvedType TUInt32)) 
   (Block [
     struct0Declaration2, 
     struct1Declaration, 

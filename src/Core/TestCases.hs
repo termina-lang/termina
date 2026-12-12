@@ -30,12 +30,12 @@ parsedCases = programCases classOf
 
 -- | The numbered cases of a program after type checking, where the type of a
 -- test instance is a test class.
-typedCases :: Located a => [AnnASTElement' (TerminaType' texpr) expr blk a] -> Either String [NumberedCase]
+typedCases :: Located a => [AnnASTElement' (ResolvedType' texpr) expr blk a] -> Either String [NumberedCase]
 typedCases = programCases classOf
 
     where
 
-        classOf (TGlobal TestClass cls) = Just cls
+        classOf (ResolvedType (TGlobal TestClass cls) _) = Just cls
         classOf _ = Nothing
 
 -- | The numbered cases of the test instances of a program, given its elements

@@ -35,7 +35,7 @@ module ControlFlow.Dataflow (
 ) where
 
 import BasicBlocks
-import Lowering.AST (Identifier, Ident(..), TerminaType, Expression, Object)
+import Lowering.AST (Identifier, Ident(..), ResolvedType, Expression, Object)
 import Semantic.Types (SemanticAnn)
 import Utils.Annotations (Location, getLocation)
 
@@ -153,7 +153,7 @@ data Transfer' ty expr obj p g e = Transfer
   }
 
 -- | What a node of the lowered AST means to the pass.
-type Transfer = Transfer' TerminaType Expression Object
+type Transfer = Transfer' ResolvedType Expression Object
 
 -- | Walks a block forwards.
 walkForward :: Lattice p => Transfer' ty expr obj p g e -> Block' ty expr obj SemanticAnn -> DataflowM p g e ()

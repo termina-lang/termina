@@ -389,7 +389,7 @@ checkBody ps loc body = do
 
     -- | A box parameter is consumed, not read, so the linearity check owns it.
     isBoxParam :: Parameter SemanticAnn -> Bool
-    isBoxParam p = case paramType p of
+    isBoxParam p = case terminaType (paramType p) of
       TBoxSubtype _ -> True
       _ -> False
 
@@ -422,8 +422,8 @@ checkSelfBody err loc body = do
 -- | A field is used when any member of the class reads it. Sink and in ports
 -- are driven by the runtime, so they are not read by anybody.
 checkFieldIsRead :: ClassMember SemanticAnn -> VarUsageMonad ()
-checkFieldIsRead (ClassField (FieldDefinition _ (TSinkPort {}) _)) = return ()
-checkFieldIsRead (ClassField (FieldDefinition _ (TInPort {}) _)) = return ()
+checkFieldIsRead (ClassField (FieldDefinition _ (ResolvedType (TSinkPort {}) _) _)) = return ()
+checkFieldIsRead (ClassField (FieldDefinition _ (ResolvedType (TInPort {}) _) _)) = return ()
 checkFieldIsRead (ClassField fdef) = do
   wasRead <- S.member (selfFieldKey ((identName . fieldIdentifier) fdef)) . readIdents <$> getGlobal
   unless wasRead

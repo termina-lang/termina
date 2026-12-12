@@ -259,7 +259,7 @@ checkClass members
 
   where
 
-    dequeFields = [(identName fid, getLocation ann) | ClassField (FieldDefinition fid (TAccessPort (TDequeAccess _)) ann) <- members]
+    dequeFields = [(identName fid, getLocation ann) | ClassField (FieldDefinition fid (ResolvedType (TAccessPort (TDequeAccess _)) _) ann) <- members]
     deques = map fst dequeFields
     (taken, put) = dequeOperations members
 

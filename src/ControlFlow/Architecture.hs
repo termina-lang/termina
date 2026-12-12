@@ -188,13 +188,13 @@ genArchGlobal _ (Const identifier ty expr _ ann) = do
 -- | Const expressions have been already substituted by the type checker
 -- | Nothing to do here
 genArchGlobal _ (ConstExpr {}) = return ()
-genArchGlobal modName (Emitter ident (TTestEmitter ety) _ _ ann) =
+genArchGlobal modName (Emitter ident (ResolvedType (TTestEmitter ety) _) _ _ ann) =
   ST.modify $ \tp ->
     tp {
       testEmitters = M.insert (identName ident) (TPTestEmitter (identName ident) ety modName ann) (testEmitters tp)
     }
 genArchGlobal modName (Emitter ident emitterCls mExpr _ ann) = do
-  case emitterCls of
+  case terminaType emitterCls of
     (TGlobal EmitterClass "Interrupt") -> ST.modify $ \tp ->
       tp {
         emitters = M.insert (identName ident) (TPInterruptEmitter (identName ident) ann) (emitters tp)
@@ -216,7 +216,7 @@ genArchGlobal modName (Emitter ident emitterCls mExpr _ ann) = do
       }
     -- | Any other emitter class is not supported (this should not happen)
     _ -> throwError $ annotateError Internal EUnsupportedEmitterClass
-genArchGlobal modName (Task ident (TGlobal TaskClass tcls) (Just (StructInitializer assignments _)) modifiers tann) = do
+genArchGlobal modName (Task ident (ResolvedType (TGlobal TaskClass tcls) _) (Just (StructInitializer assignments _)) modifiers tann) = do
   tpClass <- ST.get >>= \tp -> return $ fromJust (M.lookup tcls (taskClasses tp))
   (inpConns, sinkConns, outpConns, apConns) <- foldM (\(inp, sink, outp, accp) assignment ->
     case assignment of
@@ -264,7 +264,7 @@ genArchGlobal modName (Task ident (TGlobal TaskClass tcls) (Just (StructInitiali
 -- | Task declaration without struct initializer or a proper type specifier
 -- This should not happen, since a task must define at least one inbound port
 genArchGlobal _ (Task {}) = error "Internal error: invalid task declaration"
-genArchGlobal modName (Resource ident (TGlobal ResourceClass rcls) initializer modifiers rann) =
+genArchGlobal modName (Resource ident (ResolvedType (TGlobal ResourceClass rcls) _) initializer modifiers rann) =
   case initializer of
     Nothing -> ST.modify $ \tp ->
       tp {
@@ -286,33 +286,33 @@ genArchGlobal modName (Resource ident (TGlobal ResourceClass rcls) initializer m
     -- This should not happen, since the type checker must not allow initializing a
     -- resource with anything other than a struct initializer 
     Just _ -> error "Internal error: resource initializer is not a struct initializer"
-genArchGlobal modName (Resource ident (TAtomic aty) _ _ rann) =
+genArchGlobal modName (Resource ident (ResolvedType (TAtomic aty) _) _ _ rann) =
   ST.modify $ \tp ->
     tp {
       atomics = M.insert (identName ident) (TPAtomic (identName ident) aty modName rann)  (atomics tp)
     }
-genArchGlobal modName (Resource ident (TAtomicArray aty size) _ _ rann) =
+genArchGlobal modName (Resource ident (ResolvedType (TAtomicArray aty size) _) _ _ rann) =
   ST.modify $ \tp ->
     tp {
       atomicArrays = M.insert (identName ident) (TPAtomicArray (identName ident) aty size modName rann) (atomicArrays tp)
     }
-genArchGlobal modName (Resource ident (TPool aty size) _ _ rann) =
+genArchGlobal modName (Resource ident (ResolvedType (TPool aty size) _) _ _ rann) =
   ST.modify $ \tp ->
     tp {
       pools = M.insert (identName ident) (TPPool (identName ident) aty size modName rann) (pools tp)
     }
-genArchGlobal modName (Resource ident (TDeque aty size) _ _ rann) =
+genArchGlobal modName (Resource ident (ResolvedType (TDeque aty size) _) _ _ rann) =
   ST.modify $ \tp ->
     tp {
       deques = M.insert (identName ident) (TPDeque (identName ident) aty size modName rann) (deques tp)
     }
-genArchGlobal modName (Resource ident (TTestPool aty size) _ _ rann) =
+genArchGlobal modName (Resource ident (ResolvedType (TTestPool aty size) _) _ _ rann) =
   ST.modify $ \tp ->
     tp {
       testPools = M.insert (identName ident) (TPPool (identName ident) aty size modName rann) (testPools tp)
     }
 genArchGlobal _ (Resource {}) = error "Internal error: invalid resource declaration"
-genArchGlobal modName (Handler ident (TGlobal HandlerClass hcls) (Just (StructInitializer assignments _)) modifiers hann) = do
+genArchGlobal modName (Handler ident (ResolvedType (TGlobal HandlerClass hcls) _) (Just (StructInitializer assignments _)) modifiers hann) = do
   tpClass <- ST.get >>= \tp -> return $ fromJust (M.lookup hcls (handlerClasses tp))
   (sinkConn, outpConns, apConns) <- foldM (\(sink, outp, accp) assignment -> do
     case assignment of
@@ -349,19 +349,19 @@ genArchGlobal modName (Handler ident (TGlobal HandlerClass hcls) (Just (StructIn
 -- | Handler declaration without struct initializer or a proper type specifier
 -- This should not happen, since a handler must define one sink port
 genArchGlobal _ (Handler {}) = error "Internal error: invalid handler declaration"
-genArchGlobal modName (Channel ident (TMsgQueue mty size) _ _ cann) =
+genArchGlobal modName (Channel ident (ResolvedType (TMsgQueue mty size) _) _ _ cann) =
   ST.modify $ \tp ->
     tp {
       channels = M.insert (identName ident) (TPMsgQueue (identName ident) mty size modName cann) (channels tp)
     }
 -- | A channel of a unit test is a message queue that a case reads
-genArchGlobal modName (Channel ident (TTestChannel mty size) _ _ cann) =
+genArchGlobal modName (Channel ident (ResolvedType (TTestChannel mty size) _) _ _ cann) =
   ST.modify $ \tp ->
     tp {
       testChannels = M.insert (identName ident) (TPMsgQueue (identName ident) mty size modName cann) (testChannels tp)
     }
 genArchGlobal _ (Channel {}) = error "Internal error: invalid channel declaration"
-genArchGlobal modName (Test ident (TGlobal TestClass tcls) initializer _ tann) = do
+genArchGlobal modName (Test ident (ResolvedType (TGlobal TestClass tcls) _) initializer _ tann) = do
   tpClass <- ST.get >>= \tp -> return $ fromJust (M.lookup tcls (testClasses tp))
   -- | A test class without ports has an instance without initializer
   let assignments = case initializer of

@@ -105,7 +105,7 @@ getAccessPorts :: [ClassMember a] -> M.Map Identifier (TerminaType a, a)
 getAccessPorts = foldl' (\acc member ->
   case member of
     ClassField (FieldDefinition fid fty ann) ->
-      case fty of
+      case terminaType fty of
         TAccessPort ty -> M.insert (identName fid) (ty, ann) acc
         _ -> acc
     _ -> acc
@@ -115,7 +115,7 @@ getInputPorts :: [ClassMember a] -> M.Map Identifier (TerminaType a, Identifier)
 getInputPorts = foldl' (\acc member ->
   case member of
     ClassField (FieldDefinition fid fty _) ->
-      case fty of
+      case terminaType fty of
         TInPort dataTy action -> M.insert (identName fid) (dataTy, action) acc
         _ -> acc
     _ -> acc
@@ -125,7 +125,7 @@ getSinkPorts :: [ClassMember a] -> M.Map Identifier (TerminaType a, Identifier)
 getSinkPorts = foldl' (\acc member ->
   case member of
     ClassField (FieldDefinition fid fty _) ->
-      case fty of
+      case terminaType fty of
         TSinkPort dataTy action -> M.insert (identName fid) (dataTy, action) acc
         _ -> acc
     _ -> acc
@@ -135,7 +135,7 @@ getOutputPorts :: [ClassMember a] -> M.Map Identifier (TerminaType a)
 getOutputPorts = foldl' (\acc member ->
   case member of
     ClassField (FieldDefinition fid fty _) ->
-      case fty of
+      case terminaType fty of
         TOutPort dataTy -> M.insert (identName fid) dataTy acc
         _ -> acc
     _ -> acc
@@ -145,7 +145,7 @@ getPortType :: Identifier -> [ClassMember a] -> TerminaType a
 getPortType ident [] = error $ "Internal error: no port with identifier " ++ ident
 getPortType ident (member : members) =
   case member of
-    ClassField (FieldDefinition fid fty _) | identName fid == ident -> fty
+    ClassField (FieldDefinition fid fty _) | identName fid == ident -> terminaType fty
     _ -> getPortType ident members
 
 getClassMembers :: TypeDef a -> [ClassMember a]

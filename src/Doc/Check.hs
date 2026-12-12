@@ -57,7 +57,7 @@ params name ps ann =
     names = map (identName . paramIdentifier) ps
 
     paramError mode param =
-      case [ paramType p | p <- ps, identName (paramIdentifier p) == param ] of
+      case [ terminaType (paramType p) | p <- ps, identName (paramIdentifier p) == param ] of
         [] -> Just (EUnknownDocParam name param names)
         ty : _ | mode `elem` [ParamOut, ParamInOut] -> EDocParamDirection param <$> inputKind ty
         _ -> Nothing
