@@ -657,7 +657,7 @@ instance (ShowText (expr a)) => ShowText (FieldAssignment' expr a) where
 
 data FieldDefinition' ty a = FieldDefinition {
   fieldIdentifier      :: Ident a
-  , fieldTerminaType :: ty a
+  , fieldType :: ty a
   , fieldAnnotation :: a
 } deriving (Show, Functor, Foldable)
 

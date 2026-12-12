@@ -112,7 +112,7 @@ mapClassMemberMonadic ::
   -- | The new element
   ClassMember SemanticAnn
   -> MonadicTypesMonad ()
-mapClassMemberMonadic (ClassField field) = insertMonadicType (fieldTerminaType field)
+mapClassMemberMonadic (ClassField field) = insertMonadicType (fieldType field)
 mapClassMemberMonadic (ClassMethod _ _ params maybeRet blkRet _) =
   -- | Get the monadic types types from the return type
   mapMaybeMonadic maybeRet >>

@@ -415,7 +415,7 @@ getMemberField loc obj_ty ident =
                 strLoc = getLocation strAnn in
               maybe
               (throwError $ annotateError loc (EMemberAccessUnknownField (dident, strLoc) ident))
-              (\fld -> return (fieldTerminaType fld, fieldAnnotation fld)) mfield
+              (\fld -> return (fieldType fld, fieldAnnotation fld)) mfield
         ;
         _ -> throwError $ annotateError Internal EExpectedStructType
       }
@@ -1085,7 +1085,7 @@ typeAssignmentExpression expected_type typeObj (StructInitializer fs mts pann) =
       >>= \case{
         TypeDefinition (Struct _ ty_fs _mods) strAnn  ->
           -- | A field of a constant is itself a constant.
-          let fields = map (\fd -> fd { fieldTerminaType = partTy expected_type (fieldTerminaType fd) }) ty_fs
+          let fields = map (\fd -> fd { fieldType = partTy expected_type (fieldType fd) }) ty_fs
           in SAST.StructInitializer
             <$> typeFieldAssignments (getLocation pann) (TStruct id_ty, getLocation strAnn) typeObj fields fs
             <*> pure (buildExpAnn pann (TStruct id_ty));
