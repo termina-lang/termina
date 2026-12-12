@@ -42,7 +42,7 @@ typeElement :: AnnASTElement ParserAnn
 typeElement (Function ident ps_ts mts bret mds_ts anns) = do
   ----------------------------------------
   -- Check the return type 
-  mty <- mapM (typeResolvedType (getLocation anns) typeGlobalObject >=>
+  mty <- mapM (typeTypeSpecifier (getLocation anns) typeGlobalObject >=>
       (\ty -> checkReturnType (getLocation anns) (SAST.terminaType ty) >> return ty)) mts
   (ps_ty, typedBret) <- localScope $ do
       ps_ty <- forM ps_ts (\param@(Parameter paramId _ pann) -> do
@@ -59,7 +59,7 @@ typeElement (ExternFunction ident ps_ts mts mode mds_ts anns) = do
   when (mode == NoReturn && isJust mts) $
     throwError $ annotateError (getLocation anns) (ENoReturnFunctionReturnType (identName ident))
   -- Check the return type and the parameters with the rules of a function
-  mty <- mapM (typeResolvedType (getLocation anns) typeGlobalObject >=>
+  mty <- mapM (typeTypeSpecifier (getLocation anns) typeGlobalObject >=>
       (\ty -> checkReturnType (getLocation anns) (SAST.terminaType ty) >> return ty)) mts
   ps_ty <- localScope $ forM ps_ts (\param@(Parameter paramId _ pann) -> do
       typedParam <- typeParameter (getLocation anns) param

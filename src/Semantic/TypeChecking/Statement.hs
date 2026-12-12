@@ -34,8 +34,8 @@ typeBlock rTy (Block stmts loc) = do
 typeStatement :: Maybe (SAST.TerminaType SemanticAnn) -> Statement ParserAnn -> SemanticMonad (SAST.Statement SemanticAnn)
 -- Declaration semantic analysis
 typeStatement _retTy (DeclarationStmt lhs_id lhs_ak lhs_ts expr anns) = do
-  lhs_wtype <- typeResolvedType (getLocation anns) typeRHSObject lhs_ts
-  let lhs_type = SAST.terminaType lhs_wtype
+  lhs_resolved_type <- typeTypeSpecifier (getLocation anns) typeRHSObject lhs_ts
+  let lhs_type = SAST.terminaType lhs_resolved_type
   -- Check type is alright
   checkTerminaType (getLocation anns) lhs_type
   -- Check if the type is a valid declaration type
@@ -50,7 +50,7 @@ typeStatement _retTy (DeclarationStmt lhs_id lhs_ak lhs_ts expr anns) = do
     Immutable -> insertLocalImmutObj (getLocation anns) (identName lhs_id) lhs_type
     Private -> throwError $ annotateError Internal (EInvalidObjectDeclaration (identName lhs_id))
   -- Return annotated declaration
-  return (SAST.DeclarationStmt (binderIdent lhs_id) lhs_ak lhs_wtype ety (buildStmtAnn anns))
+  return (SAST.DeclarationStmt (binderIdent lhs_id) lhs_ak lhs_resolved_type ety (buildStmtAnn anns))
 typeStatement _retTy (AssignmentStmt lhs_o rhs_expr anns) = do
   lhs_o_typed' <- typeLHSObject lhs_o
   (lhs_o_ak', lhs_o_type') <- getObjType lhs_o_typed'
@@ -104,8 +104,8 @@ typeStatement retTy (IfElseStmt condIf elifs condElse anns) = do
         <*> return (buildStmtAnn ann')
 -- Here we could implement some abstract interpretation analysis
 typeStatement retTy (ForLoopStmt it_id it_ts from_expr to_expr mWhile body_stmt anns) = do
-  it_wty <- typeResolvedType (getLocation anns) typeRHSObject it_ts
-  let it_ty = SAST.terminaType it_wty
+  it_resolved_ty <- typeTypeSpecifier (getLocation anns) typeRHSObject it_ts
+  let it_ty = SAST.terminaType it_resolved_ty
   -- Check if the type of the iterator is a valid declaration type
   declTyOrFail (getLocation anns) it_ty
   -- Check the iterator is of integer type
@@ -115,7 +115,7 @@ typeStatement retTy (ForLoopStmt it_id it_ts from_expr to_expr mWhile body_stmt 
     (typeExpression (Just (TConstSubtype it_ty)) typeRHSObject from_expr)
   typed_toexpr <- catchMismatch (getLocation (getAnnotation to_expr)) (EForLoopUpperBoundTypeMismatch (TConstSubtype it_ty))
     (typeExpression (Just (TConstSubtype it_ty)) typeRHSObject to_expr)
-  SAST.ForLoopStmt (binderIdent it_id) it_wty typed_fromexpr typed_toexpr
+  SAST.ForLoopStmt (binderIdent it_id) it_resolved_ty typed_fromexpr typed_toexpr
     <$> (case mWhile of
               Nothing -> return Nothing
               Just whileC -> do

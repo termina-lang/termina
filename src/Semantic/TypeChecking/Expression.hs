@@ -790,11 +790,11 @@ typeConstant :: Location
   -> SemanticMonad (SAST.Lit SemanticAnn)
 typeConstant _loc _typeObj (I tInt Nothing) = return $ SAST.I tInt Nothing
 typeConstant loc typeObj (I tInt (Just ts)) = do
-  ty <- typeResolvedType loc typeObj ts
+  ty <- typeTypeSpecifier loc typeObj ts
   return $ SAST.I tInt (Just ty)
 typeConstant _loc _typeObj (F tFloat Nothing) = return $ SAST.F tFloat Nothing
 typeConstant loc typeObj (F tFloat (Just ts)) = do
-  ty <- typeResolvedType loc typeObj ts
+  ty <- typeTypeSpecifier loc typeObj ts
   return $ SAST.F tFloat (Just ty)
 typeConstant _loc _typeObj (B tBool) = return $ SAST.B tBool
 typeConstant loc _typeObj (C tChar) =
@@ -808,7 +808,7 @@ typeTypeParam :: Location
   -> (Object ParserAnn -> SemanticMonad (SAST.Object SemanticAnn))
   -> PAST.TypeSpecifier ParserAnn
   -> TypeParameter ParserAnn
-  -> SemanticMonad (SAST.TerminaType SemanticAnn)
+  -> SemanticMonad (SAST.ResolvedType SemanticAnn)
 typeTypeParam loc typeObj _ (TypeParamIdentifier ident) = typeTypeSpecifier loc typeObj (TSDefinedType ident [])
 typeTypeParam loc typeObj _ (TypeParamTypeSpec ts') = typeTypeSpecifier loc typeObj ts'
 typeTypeParam loc _ ts _ = throwError $ annotateError loc (EInvalidTypeSpecifier ts)
@@ -823,23 +823,32 @@ typeSizeParam loc typeObj _ (TypeParamIdentifier ident) = typeExpression (Just (
 typeSizeParam _loc typeObj _ (TypeParamSize s) = typeExpression (Just (TConstSubtype TUSize)) typeObj s
 typeSizeParam loc _ ts _ = throwError $ annotateError loc (EInvalidTypeSpecifier ts)
 
--- | Function that translates a |TypeSpecifier| into a |TerminaType|.
+-- | The type that a |TypeSpecifier| resolves to, with the names of the types
+-- written in it, in source order.
 typeTypeSpecifier :: Location
   -> (Object ParserAnn -> SemanticMonad (SAST.Object SemanticAnn))
-  -> PAST.TypeSpecifier ParserAnn 
-  -> SemanticMonad (SAST.TerminaType SemanticAnn)
-typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "Allocator" _) [typeParam]) = 
+  -> PAST.TypeSpecifier ParserAnn
+  -> SemanticMonad (SAST.ResolvedType SemanticAnn)
+typeTypeSpecifier loc typeObj ts@(TSDefinedType name@(Ident "Allocator" _) [typeParam]) =
   case typeParam of
-    TypeParamIdentifier ident -> TAllocator <$> typeTypeSpecifier loc typeObj (TSDefinedType ident [])
-    TypeParamTypeSpec ts' -> TAllocator <$> typeTypeSpecifier loc typeObj ts'
+    TypeParamIdentifier ident -> do
+      SAST.ResolvedType ty idents <- typeTypeSpecifier loc typeObj (TSDefinedType ident [])
+      return (SAST.ResolvedType (TAllocator ty) (topLevelRefIdent name : idents))
+    TypeParamTypeSpec ts' -> do
+      SAST.ResolvedType ty idents <- typeTypeSpecifier loc typeObj ts'
+      return (SAST.ResolvedType (TAllocator ty) (topLevelRefIdent name : idents))
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
-typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "AtomicAccess" _) [typeParam]) =
+typeTypeSpecifier loc typeObj ts@(TSDefinedType name@(Ident "AtomicAccess" _) [typeParam]) =
   case typeParam of
-    TypeParamIdentifier ident -> TAtomicAccess <$> typeTypeSpecifier loc typeObj (TSDefinedType ident [])
-    TypeParamTypeSpec ts' -> TAtomicAccess <$> typeTypeSpecifier loc typeObj ts'
+    TypeParamIdentifier ident -> do
+      SAST.ResolvedType ty idents <- typeTypeSpecifier loc typeObj (TSDefinedType ident [])
+      return (SAST.ResolvedType (TAtomicAccess ty) (topLevelRefIdent name : idents))
+    TypeParamTypeSpec ts' -> do
+      SAST.ResolvedType ty idents <- typeTypeSpecifier loc typeObj ts'
+      return (SAST.ResolvedType (TAtomicAccess ty) (topLevelRefIdent name : idents))
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
-typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "AtomicArrayAccess" _) [typeParam, sizeParam]) = do
-  tyTypeParam <- case typeParam of
+typeTypeSpecifier loc typeObj ts@(TSDefinedType name@(Ident "AtomicArrayAccess" _) [typeParam, sizeParam]) = do
+  SAST.ResolvedType tyTypeParam idents <- case typeParam of
     TypeParamIdentifier ident -> typeTypeSpecifier loc typeObj (TSDefinedType ident [])
     TypeParamTypeSpec ts' -> typeTypeSpecifier loc typeObj ts'
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
@@ -847,14 +856,18 @@ typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "AtomicArrayAccess" _) [t
     TypeParamIdentifier ident ->  typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Name (identName ident) (undocumented loc)))
     TypeParamSize s -> typeExpression (Just (TConstSubtype TUSize)) typeObj s
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
-  return $ TAtomicArrayAccess tyTypeParam tySizeParam
-typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "Atomic" _) [typeParam]) = 
+  return (SAST.ResolvedType (TAtomicArrayAccess tyTypeParam tySizeParam) (topLevelRefIdent name : idents))
+typeTypeSpecifier loc typeObj ts@(TSDefinedType name@(Ident "Atomic" _) [typeParam]) =
   case typeParam of
-    TypeParamIdentifier ident -> TAtomic <$> typeTypeSpecifier loc typeObj (TSDefinedType ident [])
-    TypeParamTypeSpec ts' -> TAtomic <$> typeTypeSpecifier loc typeObj ts'
+    TypeParamIdentifier ident -> do
+      SAST.ResolvedType ty idents <- typeTypeSpecifier loc typeObj (TSDefinedType ident [])
+      return (SAST.ResolvedType (TAtomic ty) (topLevelRefIdent name : idents))
+    TypeParamTypeSpec ts' -> do
+      SAST.ResolvedType ty idents <- typeTypeSpecifier loc typeObj ts'
+      return (SAST.ResolvedType (TAtomic ty) (topLevelRefIdent name : idents))
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
-typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "AtomicArray" _) [typeParam, sizeParam]) = do
-  tyTypeParam <- case typeParam of
+typeTypeSpecifier loc typeObj ts@(TSDefinedType name@(Ident "AtomicArray" _) [typeParam, sizeParam]) = do
+  SAST.ResolvedType tyTypeParam idents <- case typeParam of
     TypeParamIdentifier ident -> typeTypeSpecifier loc typeObj (TSDefinedType ident [])
     TypeParamTypeSpec ts' -> typeTypeSpecifier loc typeObj ts'
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
@@ -862,31 +875,39 @@ typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "AtomicArray" _) [typePar
     TypeParamIdentifier ident ->  typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Name (identName ident) (undocumented loc)))
     TypeParamSize s -> typeExpression (Just (TConstSubtype TUSize)) typeObj s
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
-  return $ TAtomicArray tyTypeParam tySizeParam
-typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "Option" _) [typeParam]) = 
+  return (SAST.ResolvedType (TAtomicArray tyTypeParam tySizeParam) (topLevelRefIdent name : idents))
+typeTypeSpecifier loc typeObj ts@(TSDefinedType name@(Ident "Option" _) [typeParam]) =
   case typeParam of
-    TypeParamIdentifier ident -> TOption <$> typeTypeSpecifier loc typeObj (TSDefinedType ident [])
-    TypeParamTypeSpec ts' -> TOption <$> typeTypeSpecifier loc typeObj ts'
+    TypeParamIdentifier ident -> do
+      SAST.ResolvedType ty idents <- typeTypeSpecifier loc typeObj (TSDefinedType ident [])
+      return (SAST.ResolvedType (TOption ty) (topLevelRefIdent name : idents))
+    TypeParamTypeSpec ts' -> do
+      SAST.ResolvedType ty idents <- typeTypeSpecifier loc typeObj ts'
+      return (SAST.ResolvedType (TOption ty) (topLevelRefIdent name : idents))
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
-typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "Result" _) [typeParamOk, typeParamError]) = do
-  tyOk <- case typeParamOk of
+typeTypeSpecifier loc typeObj ts@(TSDefinedType name@(Ident "Result" _) [typeParamOk, typeParamError]) = do
+  SAST.ResolvedType tyOk identsOk <- case typeParamOk of
     TypeParamIdentifier ident -> typeTypeSpecifier loc typeObj (TSDefinedType ident [])
     TypeParamTypeSpec ts' -> typeTypeSpecifier loc typeObj ts'
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
-  tyError <- case typeParamError of
+  SAST.ResolvedType tyError identsError <- case typeParamError of
     TypeParamIdentifier ident -> typeTypeSpecifier loc typeObj (TSDefinedType ident [])
     TypeParamTypeSpec ts' -> typeTypeSpecifier loc typeObj ts'
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
-  return $ TResult tyOk tyError  
+  return (SAST.ResolvedType (TResult tyOk tyError) (topLevelRefIdent name : identsOk ++ identsError))
 typeTypeSpecifier loc _ ts@(TSDefinedType (Ident "Result" _) _) =
   throwError $ annotateError loc (EInvalidResultTypeSpecifier ts)
-typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "Status" _) [typeParam]) = 
+typeTypeSpecifier loc typeObj ts@(TSDefinedType name@(Ident "Status" _) [typeParam]) =
   case typeParam of
-    TypeParamIdentifier ident -> TStatus <$> typeTypeSpecifier loc typeObj (TSDefinedType ident [])
-    TypeParamTypeSpec ts' -> TStatus <$> typeTypeSpecifier loc typeObj ts'
+    TypeParamIdentifier ident -> do
+      SAST.ResolvedType ty idents <- typeTypeSpecifier loc typeObj (TSDefinedType ident [])
+      return (SAST.ResolvedType (TStatus ty) (topLevelRefIdent name : idents))
+    TypeParamTypeSpec ts' -> do
+      SAST.ResolvedType ty idents <- typeTypeSpecifier loc typeObj ts'
+      return (SAST.ResolvedType (TStatus ty) (topLevelRefIdent name : idents))
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
-typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "MsgQueue" _) [typeParam, sizeParam]) = do
-  tyTypeParam <- case typeParam of
+typeTypeSpecifier loc typeObj ts@(TSDefinedType name@(Ident "MsgQueue" _) [typeParam, sizeParam]) = do
+  SAST.ResolvedType tyTypeParam idents <- case typeParam of
     TypeParamIdentifier ident -> typeTypeSpecifier loc typeObj (TSDefinedType ident [])
     TypeParamTypeSpec ts' -> typeTypeSpecifier loc typeObj ts'
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
@@ -894,9 +915,9 @@ typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "MsgQueue" _) [typeParam,
     TypeParamIdentifier ident ->  typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Name (identName ident) (undocumented loc)))
     TypeParamSize s -> typeExpression (Just (TConstSubtype TUSize)) typeObj s
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
-  return $ TMsgQueue tyTypeParam tySizeParam
-typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "Pool" _) [typeParam, sizeParam]) = do
-  tyTypeParam <- case typeParam of
+  return (SAST.ResolvedType (TMsgQueue tyTypeParam tySizeParam) (topLevelRefIdent name : idents))
+typeTypeSpecifier loc typeObj ts@(TSDefinedType name@(Ident "Pool" _) [typeParam, sizeParam]) = do
+  SAST.ResolvedType tyTypeParam idents <- case typeParam of
     TypeParamIdentifier ident -> typeTypeSpecifier loc typeObj (TSDefinedType ident [])
     TypeParamTypeSpec ts' -> typeTypeSpecifier loc typeObj ts'
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
@@ -904,9 +925,9 @@ typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "Pool" _) [typeParam, siz
     TypeParamIdentifier ident ->  typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Name (identName ident) (undocumented loc)))
     TypeParamSize s -> typeExpression (Just (TConstSubtype TUSize)) typeObj s
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
-  return $ TPool tyTypeParam tySizeParam
-typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "Deque" _) [typeParam, sizeParam]) = do
-  tyTypeParam <- case typeParam of
+  return (SAST.ResolvedType (TPool tyTypeParam tySizeParam) (topLevelRefIdent name : idents))
+typeTypeSpecifier loc typeObj ts@(TSDefinedType name@(Ident "Deque" _) [typeParam, sizeParam]) = do
+  SAST.ResolvedType tyTypeParam idents <- case typeParam of
     TypeParamIdentifier ident -> typeTypeSpecifier loc typeObj (TSDefinedType ident [])
     TypeParamTypeSpec ts' -> typeTypeSpecifier loc typeObj ts'
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
@@ -914,33 +935,44 @@ typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "Deque" _) [typeParam, si
     TypeParamIdentifier ident ->  typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Name (identName ident) (undocumented loc)))
     TypeParamSize s -> typeExpression (Just (TConstSubtype TUSize)) typeObj s
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
-  return $ TDeque tyTypeParam tySizeParam
-typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "DequeAccess" _) [typeParam]) =
+  return (SAST.ResolvedType (TDeque tyTypeParam tySizeParam) (topLevelRefIdent name : idents))
+typeTypeSpecifier loc typeObj ts@(TSDefinedType name@(Ident "DequeAccess" _) [typeParam]) =
   case typeParam of
-    TypeParamIdentifier ident -> TDequeAccess <$> typeTypeSpecifier loc typeObj (TSDefinedType ident [])
-    TypeParamTypeSpec ts' -> TDequeAccess <$> typeTypeSpecifier loc typeObj ts'
+    TypeParamIdentifier ident -> do
+      SAST.ResolvedType ty idents <- typeTypeSpecifier loc typeObj (TSDefinedType ident [])
+      return (SAST.ResolvedType (TDequeAccess ty) (topLevelRefIdent name : idents))
+    TypeParamTypeSpec ts' -> do
+      SAST.ResolvedType ty idents <- typeTypeSpecifier loc typeObj ts'
+      return (SAST.ResolvedType (TDequeAccess ty) (topLevelRefIdent name : idents))
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
-typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "TestEmitter" _) [typeParam]) =
-  onlyInTest loc "TestEmitter" >>
-  TTestEmitter <$> typeTypeParam loc typeObj ts typeParam
-typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "TestEmitterAccess" _) [typeParam]) =
-  onlyInTest loc "TestEmitterAccess" >>
-  TTestEmitterAccess <$> typeTypeParam loc typeObj ts typeParam
-typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "TestChannelAccess" _) [typeParam]) =
-  onlyInTest loc "TestChannelAccess" >>
-  TTestChannelAccess <$> typeTypeParam loc typeObj ts typeParam
-typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "TestChannel" _) [typeParam, sizeParam]) =
-  onlyInTest loc "TestChannel" >>
-  TTestChannel <$> typeTypeParam loc typeObj ts typeParam <*> typeSizeParam loc typeObj ts sizeParam
-typeTypeSpecifier loc typeObj ts@(TSDefinedType (Ident "TestPool" _) [typeParam, sizeParam]) =
-  onlyInTest loc "TestPool" >>
-  TTestPool <$> typeTypeParam loc typeObj ts typeParam <*> typeSizeParam loc typeObj ts sizeParam
+typeTypeSpecifier loc typeObj ts@(TSDefinedType name@(Ident "TestEmitter" _) [typeParam]) = do
+  onlyInTest loc "TestEmitter"
+  SAST.ResolvedType ty idents <- typeTypeParam loc typeObj ts typeParam
+  return (SAST.ResolvedType (TTestEmitter ty) (topLevelRefIdent name : idents))
+typeTypeSpecifier loc typeObj ts@(TSDefinedType name@(Ident "TestEmitterAccess" _) [typeParam]) = do
+  onlyInTest loc "TestEmitterAccess"
+  SAST.ResolvedType ty idents <- typeTypeParam loc typeObj ts typeParam
+  return (SAST.ResolvedType (TTestEmitterAccess ty) (topLevelRefIdent name : idents))
+typeTypeSpecifier loc typeObj ts@(TSDefinedType name@(Ident "TestChannelAccess" _) [typeParam]) = do
+  onlyInTest loc "TestChannelAccess"
+  SAST.ResolvedType ty idents <- typeTypeParam loc typeObj ts typeParam
+  return (SAST.ResolvedType (TTestChannelAccess ty) (topLevelRefIdent name : idents))
+typeTypeSpecifier loc typeObj ts@(TSDefinedType name@(Ident "TestChannel" _) [typeParam, sizeParam]) = do
+  onlyInTest loc "TestChannel"
+  SAST.ResolvedType ty idents <- typeTypeParam loc typeObj ts typeParam
+  size <- typeSizeParam loc typeObj ts sizeParam
+  return (SAST.ResolvedType (TTestChannel ty size) (topLevelRefIdent name : idents))
+typeTypeSpecifier loc typeObj ts@(TSDefinedType name@(Ident "TestPool" _) [typeParam, sizeParam]) = do
+  onlyInTest loc "TestPool"
+  SAST.ResolvedType ty idents <- typeTypeParam loc typeObj ts typeParam
+  size <- typeSizeParam loc typeObj ts sizeParam
+  return (SAST.ResolvedType (TTestPool ty size) (topLevelRefIdent name : idents))
 typeTypeSpecifier loc typeObj (TSArray ts s) = do
-  ty <- typeTypeSpecifier loc typeObj ts
-  arraySize <- catchMismatch loc EArrayIndexNotUSize 
+  SAST.ResolvedType ty idents <- typeTypeSpecifier loc typeObj ts
+  arraySize <- catchMismatch loc EArrayIndexNotUSize
       (typeExpression (Just (TConstSubtype TUSize)) typeObj s)
-  return $ TArray ty arraySize
-typeTypeSpecifier loc _typeObj (TSDefinedType (Ident ident _) []) = do
+  return (SAST.ResolvedType (TArray ty arraySize) idents)
+typeTypeSpecifier loc _typeObj (TSDefinedType name@(Ident ident _) []) = do
   -- Check that the type was defined
   glbTypeDecl <- getGlobalTypeDef loc ident
   let loc' = getLocation (getAnnotation glbTypeDecl)
@@ -959,49 +991,50 @@ typeTypeSpecifier loc _typeObj (TSDefinedType (Ident ident _) []) = do
         throwError $ annotateError loc (ETypeNotInScope ident qualifiedName)
     _ -> return ()
 
-  case glbTypeDecl of
+  ty <- case glbTypeDecl of
     TypeDefinition (Struct s _ _) _ -> return $ TStruct (identName s)
     TypeDefinition (Enum e _ _) _ -> return $ TEnum (identName e)
     TypeDefinition (Class clsKind c _ _ _) _ -> return $ TGlobal clsKind (identName c)
     TypeDefinition (Interface kind i _ _ _) _ -> return $ TInterface kind (identName i)
     _ -> throwError $ annotateError loc (EGlobalNotType (ident, loc'))
-typeTypeSpecifier loc typeObj (TSReference ak ts) = 
-  TReference ak <$> typeTypeSpecifier loc typeObj ts
-typeTypeSpecifier loc typeObj (TSBoxSubtype ts) = 
-  TBoxSubtype <$> typeTypeSpecifier loc typeObj ts
-typeTypeSpecifier loc typeObj (TSLocation ts) = 
-  TFixedLocation <$> typeTypeSpecifier loc typeObj ts
-typeTypeSpecifier loc typeObj (TSAccessPort ty) =
-  TAccessPort <$> typeTypeSpecifier loc typeObj ty
-typeTypeSpecifier loc typeObj (TSSinkPort ty action) =
-  TSinkPort <$> typeTypeSpecifier loc typeObj ty <*> pure (identName action)
-typeTypeSpecifier loc typeObj (TSInPort ty action) = 
-  TInPort <$> typeTypeSpecifier loc typeObj ty <*> pure (identName action)
-typeTypeSpecifier loc typeObj (TSOutPort ty) = 
-  TOutPort <$> typeTypeSpecifier loc typeObj ty
+  return (SAST.ResolvedType ty [topLevelRefIdent name])
+typeTypeSpecifier loc typeObj (TSReference ak ts) = do
+  SAST.ResolvedType ty idents <- typeTypeSpecifier loc typeObj ts
+  return (SAST.ResolvedType (TReference ak ty) idents)
+typeTypeSpecifier loc typeObj (TSBoxSubtype ts) = do
+  SAST.ResolvedType ty idents <- typeTypeSpecifier loc typeObj ts
+  return (SAST.ResolvedType (TBoxSubtype ty) idents)
+typeTypeSpecifier loc typeObj (TSLocation ts) = do
+  SAST.ResolvedType ty idents <- typeTypeSpecifier loc typeObj ts
+  return (SAST.ResolvedType (TFixedLocation ty) idents)
+typeTypeSpecifier loc typeObj (TSAccessPort ts) = do
+  SAST.ResolvedType ty idents <- typeTypeSpecifier loc typeObj ts
+  return (SAST.ResolvedType (TAccessPort ty) idents)
+typeTypeSpecifier loc typeObj (TSSinkPort ts action) = do
+  SAST.ResolvedType ty idents <- typeTypeSpecifier loc typeObj ts
+  return (SAST.ResolvedType (TSinkPort ty (identName action)) idents)
+typeTypeSpecifier loc typeObj (TSInPort ts action) = do
+  SAST.ResolvedType ty idents <- typeTypeSpecifier loc typeObj ts
+  return (SAST.ResolvedType (TInPort ty (identName action)) idents)
+typeTypeSpecifier loc typeObj (TSOutPort ts) = do
+  SAST.ResolvedType ty idents <- typeTypeSpecifier loc typeObj ts
+  return (SAST.ResolvedType (TOutPort ty) idents)
 -- This is explicit just in case
-typeTypeSpecifier _ _ TSUInt8  = return TUInt8
-typeTypeSpecifier _ _ TSUInt16 = return TUInt16
-typeTypeSpecifier _ _ TSUInt32 = return TUInt32
-typeTypeSpecifier _ _ TSUInt64 = return TUInt64
-typeTypeSpecifier _ _ TSInt8   = return TInt8
-typeTypeSpecifier _ _ TSInt16  = return TInt16
-typeTypeSpecifier _ _ TSInt32  = return TInt32
-typeTypeSpecifier _ _ TSInt64  = return TInt64
-typeTypeSpecifier _ _ TSUSize  = return TUSize
-typeTypeSpecifier _ _ TSChar   = return TChar
-typeTypeSpecifier _ _ TSBool   = return TBool
-typeTypeSpecifier _ _ TSFloat32 = return TFloat32
-typeTypeSpecifier _ _ TSFloat64 = return TFloat64
-typeTypeSpecifier _ _ TSUnit   = return TUnit
+typeTypeSpecifier _ _ TSUInt8  = return (SAST.ResolvedType TUInt8 [])
+typeTypeSpecifier _ _ TSUInt16 = return (SAST.ResolvedType TUInt16 [])
+typeTypeSpecifier _ _ TSUInt32 = return (SAST.ResolvedType TUInt32 [])
+typeTypeSpecifier _ _ TSUInt64 = return (SAST.ResolvedType TUInt64 [])
+typeTypeSpecifier _ _ TSInt8   = return (SAST.ResolvedType TInt8 [])
+typeTypeSpecifier _ _ TSInt16  = return (SAST.ResolvedType TInt16 [])
+typeTypeSpecifier _ _ TSInt32  = return (SAST.ResolvedType TInt32 [])
+typeTypeSpecifier _ _ TSInt64  = return (SAST.ResolvedType TInt64 [])
+typeTypeSpecifier _ _ TSUSize  = return (SAST.ResolvedType TUSize [])
+typeTypeSpecifier _ _ TSChar   = return (SAST.ResolvedType TChar [])
+typeTypeSpecifier _ _ TSBool   = return (SAST.ResolvedType TBool [])
+typeTypeSpecifier _ _ TSFloat32 = return (SAST.ResolvedType TFloat32 [])
+typeTypeSpecifier _ _ TSFloat64 = return (SAST.ResolvedType TFloat64 [])
+typeTypeSpecifier _ _ TSUnit   = return (SAST.ResolvedType TUnit [])
 typeTypeSpecifier loc _ ts = throwError $ annotateError loc (EInvalidTypeSpecifier ts)
-
--- | The type that a |TypeSpecifier| resolves to.
-typeResolvedType :: Location
-  -> (Object ParserAnn -> SemanticMonad (SAST.Object SemanticAnn))
-  -> PAST.TypeSpecifier ParserAnn
-  -> SemanticMonad (SAST.ResolvedType SemanticAnn)
-typeResolvedType loc typeObj ts = (`SAST.ResolvedType` []) <$> typeTypeSpecifier loc typeObj ts
 
 -- | The type of a part of a value: a field, an element or the value of a
 -- variant. The first argument decides whether the part is a constant: the
@@ -1035,7 +1068,7 @@ typeAssignmentExpression expected_type@(TAtomic ty) typeObj (StructInitializer f
   -- | Check field type
   case mts of
     (Just ts) -> do
-      init_ty <- typeTypeSpecifier (getLocation pann) typeObj ts
+      init_ty <- SAST.terminaType <$> typeTypeSpecifier (getLocation pann) typeObj ts
       catchMismatch (getLocation pann)
         (EStructInitializerTypeMismatch expected_type)
         (sameTyOrError (getLocation pann) expected_type init_ty)
@@ -1048,7 +1081,7 @@ typeAssignmentExpression expected_type@(TAtomicArray ty size) typeObj (StructIni
   -- | Check field type
   case mts of
     (Just ts) -> do
-      init_ty <- typeTypeSpecifier (getLocation pann) typeObj ts
+      init_ty <- SAST.terminaType <$> typeTypeSpecifier (getLocation pann) typeObj ts
       catchMismatch (getLocation pann)
         (EStructInitializerTypeMismatch expected_type)
         (sameTyOrError (getLocation pann) expected_type init_ty)
@@ -1061,7 +1094,7 @@ typeAssignmentExpression expected_type@(TGlobal _ id_ty) typeObj (StructInitiali
   -- | Check field type
   case mts of
     (Just ts) -> do
-      init_ty <- typeTypeSpecifier (getLocation pann) typeObj ts
+      init_ty <- SAST.terminaType <$> typeTypeSpecifier (getLocation pann) typeObj ts
       catchMismatch (getLocation pann)
         (EStructInitializerTypeMismatch expected_type)
         (sameTyOrError (getLocation pann) expected_type init_ty)
@@ -1083,7 +1116,7 @@ typeAssignmentExpression expected_type typeObj (StructInitializer fs mts pann) =
       -- | Check field type
       case mts of
         (Just ts) -> do
-          init_ty <- typeTypeSpecifier (getLocation pann) typeObj ts
+          init_ty <- SAST.terminaType <$> typeTypeSpecifier (getLocation pann) typeObj ts
           catchMismatch (getLocation pann)
             (EStructInitializerTypeMismatch (TStruct id_ty))
             (sameTyOrError (getLocation pann) (TStruct id_ty) init_ty)
@@ -1110,8 +1143,8 @@ typeAssignmentExpression expected_type typeObj (EnumVariantInitializer id_ty var
           let loc = getLocation enumAnn in
           case Data.List.find ((identName variant ==) . identName . variantIdentifier) ty_vs of
             Nothing -> throwError $ annotateError (getLocation pann) (EEnumVariantNotFound (identName enumId) (identName variant))
-            Just (EnumVariant _ wps _) ->
-              let ps = map SAST.terminaType wps
+            Just (EnumVariant _ resolvedTys _) ->
+              let ps = map SAST.terminaType resolvedTys
                   (psLen , asLen ) = (length ps, length args) in
               if psLen == asLen
               then
@@ -1324,7 +1357,7 @@ typeExpression (Just expectedType) typeObj (Literal c pann) = do
 -- | Integer literals without an expected type but with a known type.
 typeExpression Nothing typeObj (Literal c@(I _ (Just ts)) pann) = do
   typed_c <- typeConstant (getLocation pann) typeObj c
-  typedTS <- typeTypeSpecifier (getLocation pann) typeObj ts
+  typedTS <- SAST.terminaType <$> typeTypeSpecifier (getLocation pann) typeObj ts
   case typedTS of
     TConstSubtype ty -> do
       checkConstant (getLocation pann) ty typed_c
@@ -1339,7 +1372,7 @@ typeExpression Nothing _ (Literal (I tInt Nothing) pann) = do
 -- | Float literals without an expected type but with a known type.
 typeExpression Nothing typeObj (Literal c@(F _ (Just ts)) pann) = do
   typed_c <- typeConstant (getLocation pann) typeObj c
-  typedTS <- typeTypeSpecifier (getLocation pann) typeObj ts
+  typedTS <- SAST.terminaType <$> typeTypeSpecifier (getLocation pann) typeObj ts
   case typedTS of
     TConstSubtype ty -> do
       checkConstant (getLocation pann) ty typed_c
@@ -1363,8 +1396,8 @@ typeExpression Nothing typeObj (Literal c@Null pann) = do
   typed_c <- typeConstant (getLocation pann) typeObj c
   return $ SAST.Literal typed_c (buildExpAnn pann TUnit)
 typeExpression expectedType typeObj (Casting e nts pann) = do
-  nwty <- typeResolvedType (getLocation pann) typeObj nts
-  let nty = SAST.terminaType nwty
+  nresolved_ty <- typeTypeSpecifier (getLocation pann) typeObj nts
+  let nty = SAST.terminaType nresolved_ty
   -- | Casting Expressions.
   typed_exp <- typeExpression Nothing typeObj e
   type_exp <- getExprType typed_exp
@@ -1377,7 +1410,7 @@ typeExpression expectedType typeObj (Casting e nts pann) = do
           (_, TConstSubtype _) -> TConstSubtype nty
           (_, _) -> nty
   checkExpectedTy (getLocation pann) expectedType result_ty
-  return (SAST.Casting typed_exp nwty (buildExpAnn pann result_ty))
+  return (SAST.Casting typed_exp nresolved_ty (buildExpAnn pann result_ty))
 typeExpression expectedType typeObj (BinOp op le re pann) = do
 
   case op of

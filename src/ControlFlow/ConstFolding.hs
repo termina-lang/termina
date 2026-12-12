@@ -98,15 +98,15 @@ evalConstExpression expr@(BinOp op lhs rhs ann) = do
   plt <- ST.gets targetPlatform
   case (lhs', rhs') of
     (c1, c2) -> evalBinOp plt (getLocation ann) op c1 c2 ty
-evalConstExpression (Casting expr' wty ann) = do
+evalConstExpression (Casting expr' resolvedTy ann) = do
   constExpr <- evalConstExpression expr'
   plt <- ST.gets targetPlatform
-  let ty = terminaType wty
+  let ty = terminaType resolvedTy
   case constExpr of
     (I constValue@(TInteger i _) _) ->
       if intTy ty && not (memberIntCons plt i ty)
         then throwError $ annotateError (getLocation ann) (EConstIntegerOverflow i ty)
-        else return $ I constValue (Just wty)
+        else return $ I constValue (Just resolvedTy)
     _ -> throwError $ annotateError Internal EInvalidConstantEvaluation
 evalConstExpression (IsEnumVariantExpression value _ variant _) = do
   initializer <- testedInitializer value
@@ -443,11 +443,11 @@ foldExpression e@(BinOp op lhs rhs ann) = do
     constantDivisor k checks = do
       proven NonZeroDivisor "the divisor is a constant" checks
       when (k /= -1) $ proven NoOverflow "the divisor is a constant other than -1" checks
-foldExpression (Casting expr wty ann) = do
+foldExpression (Casting expr resolvedTy ann) = do
   ann' <- foldAnnotation ann
   expr' <- foldExpression expr
   plt <- ST.gets targetPlatform
-  let ty = terminaType wty
+  let ty = terminaType resolvedTy
   case expr' of
     -- | We only fold integer-to-integer casts, where the result is exact and
     -- thus trivially uniform with C. Any cast involving a floating-point type
@@ -456,10 +456,10 @@ foldExpression (Casting expr wty ann) = do
     -- IEEE-754 behaviour.
     Literal (I (TInteger i repr) _) _ | intTy ty ->
       if memberIntCons plt i ty then
-        return $ Literal (I (TInteger i repr) (Just wty)) ann'
+        return $ Literal (I (TInteger i repr) (Just resolvedTy)) ann'
       else
         throwError $ annotateError (getLocation ann) (EConstIntegerOverflow i ty)
-    _ -> return $ Casting expr' wty ann'
+    _ -> return $ Casting expr' resolvedTy ann'
 foldExpression (FunctionCall ident args ann) = do
   ann' <- foldAnnotation ann
   args' <- mapM foldExpression args
