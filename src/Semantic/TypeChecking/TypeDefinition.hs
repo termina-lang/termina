@@ -108,6 +108,59 @@ checkInterfaceName (Ident iface pann) =
 
     loc = getLocation pann
 
+-- | Check that the interfaces written in the extends of an interface or in the
+-- provides of a class are reached once, written or through the ones they
+-- extend. The names are taken in order, and the error is given at the one that
+-- repeats an interface already reached: an interface that an earlier name
+-- extends, or one written twice.
+checkNoDuplicatedInterfaces ::
+  (Identifier -> Identifier -> Error) -- ^ an interface reached through another
+  -> (Identifier -> Error) -- ^ an interface written twice
+  -> [Ident ParserAnn]
+  -> SemanticMonad ()
+checkNoDuplicatedInterfaces previouslyExtended writtenTwice = void . foldM reach M.empty
+
+  where
+
+    -- | The interfaces reached so far, each one with the written name it was
+    -- reached through, or with nothing if it is written itself
+    reach :: M.Map Identifier (Maybe Identifier) -> Ident ParserAnn -> SemanticMonad (M.Map Identifier (Maybe Identifier))
+    reach reached (Ident x xAnn) =
+      case M.lookup x reached of
+        Just Nothing -> throwError $ annotateError xLoc (writtenTwice x)
+        Just (Just prevIface) -> throwError $ annotateError xLoc (previouslyExtended x prevIface)
+        Nothing -> do
+          extendedIfaces <- collectExtendedInterfaces xLoc x
+          foldM (\acc extendedIface ->
+            case M.lookup extendedIface acc of
+              Just (Just prevIface) -> throwError $ annotateError xLoc (previouslyExtended extendedIface prevIface)
+              Just Nothing -> throwError $ annotateError xLoc (previouslyExtended extendedIface x)
+              Nothing -> return $ M.insert extendedIface (Just x) acc) (M.insert x Nothing reached) extendedIfaces
+
+      where
+
+        xLoc = getLocation xAnn
+
+-- | The procedures of each interface written in the extends of an interface or
+-- in the provides of a class, extended ones included. The names are taken in
+-- order, and the error is given at the one whose interface repeats a procedure
+-- of an interface written before it.
+collectWrittenInterfaceProcedures ::
+  (Identifier -> Identifier -> Identifier -> Error) -- ^ a procedure of two interfaces
+  -> [Ident ParserAnn]
+  -> SemanticMonad (M.Map Identifier (M.Map Identifier (SAST.InterfaceMember SemanticAnn)))
+collectWrittenInterfaceProcedures duplicatedProcedure = foldM collect M.empty
+
+  where
+
+    collect collected (Ident x xAnn) = do
+      procedures <- collectInterfaceProcedures (getLocation xAnn) x
+      forM_ (M.keys procedures) $ \procedure ->
+        forM_ (M.toList collected) $ \(prevIface, prevProcedures) ->
+          when (M.member procedure prevProcedures) $
+            throwError $ annotateError (getLocation xAnn) (duplicatedProcedure x prevIface procedure)
+      return (M.insert x procedures collected)
+
 -- Type definition
 -- Here I am traversing lists serveral times, I prefer to be clear than
 -- proficient for the time being.
@@ -136,7 +189,7 @@ typeTypeDefinition ann (Interface RegularInterface ident extends members mds_ts)
   -- Check that every extended name is an interface
   mapM_ checkInterfaceName extends
   -- Check that there are no repeated extended interfaces
-  checkNoDuplicatedExtendedInterfaces extends
+  checkNoDuplicatedInterfaces EInterfacePreviouslyExtended EInterfaceDuplicatedExtendedIface extends
   -- Check procedure names are unique
   checkUniqueNames ann
     EInterfaceNotUniqueProcedure
@@ -144,7 +197,11 @@ typeTypeDefinition ann (Interface RegularInterface ident extends members mds_ts)
   -- Check that every procedure is well-defined
   procedures <- mapM typeInterfaceProcedure members
   -- Check that the name of the procedures is not repeated in the extended interfaces
-  checkNoDuplicatedExtendedProcedures extends
+  extendedProcedures <- collectWrittenInterfaceProcedures EInterfaceDuplicatedExtendedProcedure extends
+  forM_ members $ \(InterfaceProcedure _ procId _ _ _) ->
+    forM_ (M.toList extendedProcedures) $ \(prevIface, prevProcedures) ->
+      when (M.member (identName procId) prevProcedures) $
+        throwError $ annotateError (getLocation (identAnnotation procId)) (EInterfaceProcedurePreviouslyExtended (identName procId) prevIface)
   -- Type the modifiers
   mds_ty <- typeModifiers ann InterfaceDeclaration typeGlobalObject mds_ts
   -- If everything is fine, return the same definition.
@@ -165,76 +222,6 @@ typeTypeDefinition ann (Interface RegularInterface ident extends members mds_ts)
     
     -- | Checks that the procedures incorporated from the extended interfaces
     -- are not duplicated
-    checkNoDuplicatedExtendedProcedures ::
-      [Ident ParserAnn] -- Accumulator
-      -> SemanticMonad ()
-    checkNoDuplicatedExtendedProcedures [] = return ()
-    checkNoDuplicatedExtendedProcedures ifaces = do
-      -- | Collect the procedures of the extended interfaces. This function
-      -- returns a map from the extended interfaces to their procedures.
-      -- The function has already checked that there are no duplicated
-      -- procedures in the extended interfaces.
-      prevProcedures <- checkNoDuplicatedExtendedProcedures' M.empty ifaces
-      -- | Now we have to check that the procedures of the current interface
-      -- do not collide with the procedures of the extended interfaces.
-      forM_ members $ \(InterfaceProcedure _ procId _ _ _) -> do
-        forM_ (M.keys prevProcedures) $ \prevIface -> do
-          let prevProcedueresMap = prevProcedures M.! prevIface
-          case M.lookup (identName procId) prevProcedueresMap of
-            Nothing -> return ()
-            Just _ -> throwError $ annotateError (getLocation (identAnnotation procId)) (EInterfaceProcedurePreviouslyExtended (identName procId) prevIface)
-
-      where
-
-        checkNoDuplicatedExtendedProcedures' ::
-          M.Map Identifier (M.Map Identifier (SAST.InterfaceMember SemanticAnn))
-          -> [Ident ParserAnn]
-          -> SemanticMonad (M.Map Identifier (M.Map Identifier (SAST.InterfaceMember SemanticAnn)))
-        checkNoDuplicatedExtendedProcedures' acc [] = return acc
-        checkNoDuplicatedExtendedProcedures' acc (Ident p pAnn : ps) = do
-          -- Recursively check the rest of the interfaces
-          accxs <- checkNoDuplicatedExtendedProcedures' acc ps
-          -- Collect the procedures of the current extended interface, including
-          -- the procedures of the extended interfaces of the current interface.
-          extendedProcsMap <- collectInterfaceProcedures ann p
-          forM_ (M.keys extendedProcsMap) $ \extendedProc -> do
-            forM_ (M.keys accxs) $ \prevIface -> do
-              let prevProcsMap = accxs M.! prevIface
-              case M.lookup extendedProc prevProcsMap of
-                Nothing -> return ()
-                Just _ -> throwError $ annotateError (getLocation pAnn) (EInterfaceDuplicatedExtendedProcedure p prevIface extendedProc)
-          return $ M.insert p extendedProcsMap accxs
-
-    checkNoDuplicatedExtendedInterfaces ::
-      [Ident ParserAnn] -- List of interfaces to check
-      -> SemanticMonad ()
-    checkNoDuplicatedExtendedInterfaces [] = return ()
-    checkNoDuplicatedExtendedInterfaces ifaces =
-      void $ checkNoDuplicatedExtendedInterfaces' M.empty ifaces
-
-      where
-
-        -- | The errors on an extended interface are given at the name that
-        -- the extends of the interface writes
-        checkNoDuplicatedExtendedInterfaces' ::
-          M.Map Identifier (Maybe Identifier)
-          -> [Ident ParserAnn] -- List of interfaces to check
-          -> SemanticMonad (M.Map Identifier (Maybe Identifier))
-        checkNoDuplicatedExtendedInterfaces' acc [] = return acc
-        checkNoDuplicatedExtendedInterfaces' acc (Ident x xAnn : xs) = do
-          accxs <- checkNoDuplicatedExtendedInterfaces' acc xs
-          let xLoc = getLocation xAnn
-          case M.lookup x accxs of
-            Just (Just prevIface) -> throwError $ annotateError xLoc (EInterfacePreviouslyExtended x prevIface)
-            Just Nothing -> throwError $ annotateError xLoc (EInterfaceDuplicatedExtendedIface x)
-            Nothing -> do
-              extendedIfaces <- collectExtendedInterfaces ann x
-              foldM (\acc' extendedIface -> do
-                case M.lookup extendedIface acc' of
-                  Just (Just prevIface) -> throwError $ annotateError xLoc (EInterfacePreviouslyExtended extendedIface prevIface)
-                  Just Nothing -> throwError $ annotateError xLoc (EInterfacePreviouslyExtended x extendedIface)
-                  Nothing -> return $ M.insert extendedIface (Just x) acc') (M.insert x Nothing accxs) extendedIfaces
-
 typeTypeDefinition _ (Interface SystemInterface ident _ _ _ ) = throwError $ annotateError Internal (ESystemInterfaceDefinition (identName ident))
 typeTypeDefinition _ (Interface TestInterface ident _ _ _ ) = throwError $ annotateError Internal (ESystemInterfaceDefinition (identName ident))
 
@@ -516,7 +503,7 @@ checkClassKind anns clsId ResourceClass (fs, prcs, acts, _methods, viewers, _cas
   -- A resource must provide at least one interface
   when (null provides) (throwError $ annotateError anns (EResourceClassNoProvides clsId))
   -- Check that the provided interfaces are not duplicated
-  checkNoDuplicateProvidedInterfaces provides
+  checkNoDuplicatedInterfaces EResourceInterfacePreviouslyExtended EResourceDuplicatedProvidedIface provides
   -- A resource must not have any actions
   case acts of
     [] -> return ()
@@ -540,7 +527,8 @@ checkClassKind anns clsId ResourceClass (fs, prcs, acts, _methods, viewers, _cas
       _ -> return ();
     }) fs
   -- Check that all the procedures are provided
-  providedProcedures <- getProvidedProcedures provides
+  providedProcedures <- concat . M.elems . M.mapWithKey (\ifaceId procs -> map (, ifaceId) (M.elems procs))
+    <$> collectWrittenInterfaceProcedures EResourceDuplicatedProvidedProcedure provides
   let sorted_provided = L.sortOn (\(InterfaceProcedure _ procId _ _ _, _) -> procId) providedProcedures
   let sorted_prcs = L.sortOn (
         \case {
@@ -572,63 +560,6 @@ checkClassKind anns clsId ResourceClass (fs, prcs, acts, _methods, viewers, _cas
         ) ps ps'
       checkSortedProcedures ds as
     checkSortedProcedures _ _ = throwError (annotateError Internal EMalformedClassTyping)
-
-    getProvidedProcedures :: 
-      [Ident ParserAnn] -- Accumulator
-      -> SemanticMonad [(SAST.InterfaceMember SemanticAnn, Identifier)]
-    getProvidedProcedures ifaces = do
-      providedProceduresPerIfaceMap <- getProvidedProcedures' M.empty ifaces
-      foldM (\acc ifaceId -> do
-        let proceduresMap = providedProceduresPerIfaceMap M.! ifaceId
-        return $ map (, ifaceId) (M.elems proceduresMap) ++ acc) [] (M.keys providedProceduresPerIfaceMap)
-
-      where 
-
-        getProvidedProcedures' :: 
-          M.Map Identifier (M.Map Identifier (SAST.InterfaceMember SemanticAnn))
-          -> [Ident ParserAnn]
-          -> SemanticMonad (M.Map Identifier (M.Map Identifier (SAST.InterfaceMember SemanticAnn)))
-        getProvidedProcedures' acc [] = return acc
-        getProvidedProcedures' acc (Ident x xAnn : xs) = do
-          -- Recursively check the rest of the interfaces
-          accxs <- getProvidedProcedures' acc xs
-          -- Collect the procedures of the current extended interface
-          providedProcsMap <- collectInterfaceProcedures anns x
-          forM_ (M.keys providedProcsMap) $ \providedProc -> do
-            forM_ (M.keys accxs) $ \prevIface -> do
-              let prevProcsMap = accxs M.! prevIface
-              case M.lookup providedProc prevProcsMap of
-                Nothing -> return ()
-                Just _ -> throwError $ annotateError (getLocation xAnn) (EResourceDuplicatedProvidedProcedure x prevIface providedProc)
-          return $ M.insert x providedProcsMap accxs
-    
-    checkNoDuplicateProvidedInterfaces :: 
-      [Ident ParserAnn] -- List of interfaces to check
-      -> SemanticMonad ()
-    checkNoDuplicateProvidedInterfaces [] = return ()
-    checkNoDuplicateProvidedInterfaces ifaces = 
-      void $ checkNoDuplicateProvidedInterfaces' M.empty ifaces 
-      
-      where 
-
-        checkNoDuplicateProvidedInterfaces' :: 
-          M.Map Identifier (Maybe Identifier)
-          -> [Ident ParserAnn] -- List of interfaces to check
-          -> SemanticMonad (M.Map Identifier (Maybe Identifier))
-        checkNoDuplicateProvidedInterfaces' acc [] = return acc
-        checkNoDuplicateProvidedInterfaces' acc (Ident x xAnn : xs) = do
-          accxs <- checkNoDuplicateProvidedInterfaces' acc xs
-          let xLoc = getLocation xAnn
-          case M.lookup x accxs of
-            Just (Just prevIface) -> throwError $ annotateError xLoc (EResourceInterfacePreviouslyExtended x prevIface)
-            Just Nothing -> throwError $ annotateError xLoc (EResourceDuplicatedProvidedIface x)
-            Nothing -> do
-              extendedIfaces <- collectExtendedInterfaces anns x
-              foldM (\acc' extendedIface -> do
-                case M.lookup extendedIface acc' of
-                  Just (Just prevIface) -> throwError $ annotateError xLoc (EResourceInterfacePreviouslyExtended extendedIface prevIface)
-                  Just Nothing -> throwError $ annotateError xLoc (EResourceInterfacePreviouslyExtended x extendedIface)
-                  Nothing -> return $ M.insert extendedIface (Just x) acc') (M.insert x Nothing accxs) extendedIfaces
 
 checkClassKind anns clsId TaskClass (_fs, prcs, acts, methods, _viewers, _cases) provides = do
   -- A task must not provide any interface
