@@ -133,6 +133,3 @@ spec = describe "Navigation: the index of a typed module" $ do
 
   it "gives nothing where no name is written" $
     referenceAt index (16, 1) `shouldBe` Nothing
-
-  it "reads the word under the cursor for what the walk does not reach" $
-    wordAt (T.pack source) (positionOf 18 "u32") `shouldBe` Just "u32"

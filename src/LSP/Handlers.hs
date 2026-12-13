@@ -51,10 +51,7 @@ requestSymbols = requestHandler SMethod_TextDocumentDocumentSymbol $ \req respon
               let symbols = getDocumentSymbols (typedAST semanticData)
               responder (Right (InR (InL symbols)))
 
--- | Where the name under the cursor is defined. The use the walk of the module
--- found wins; a position the walk does not reach, such as the name of a type
--- inside a declaration, falls back to the word written there, which is looked
--- up among the definitions of the project.
+-- | Where the name under the cursor is defined.
 requestDefinition :: Handlers HandlerM
 requestDefinition = requestHandler SMethod_TextDocumentDefinition $ \req responder -> do
   let fileURI = req ^. J.params . J.textDocument . J.uri
@@ -68,10 +65,7 @@ requestDefinition = requestHandler SMethod_TextDocumentDefinition $ \req respond
         Nothing -> responder (Right (InR (InR Null)))
         Just loadedModule -> do
           let idx = moduleIndex loadedModule
-              target = case referenceAt idx here of
-                Just found -> Just found
-                Nothing -> TopLevel <$> wordAt (sourcecode loadedModule) here
-          responder (Right (maybe (InR (InR Null)) InL (target >>= locate modules idx)))
+          responder (Right (maybe (InR (InR Null)) InL (referenceAt idx here >>= locate modules idx)))
 
   where
 
@@ -98,14 +92,16 @@ requestDefinition = requestHandler SMethod_TextDocumentDefinition $ \req respond
     definitionOf :: Ann.Location -> Maybe Definition
     definitionOf loc = Definition . InL . collapse <$> loc2Location loc
 
--- | Every use of the name under the cursor, across the project. Two uses are
--- the same name when they resolve to the same target, which is what makes a
--- local of one body different from a local of another with the same name.
+-- | Every use of the name under the cursor, across the project, and its
+-- declaration when the editor asks for it. Two uses are the same name when they
+-- resolve to the same target, which is what makes a local of one body
+-- different from a local of another with the same name.
 requestReferences :: Handlers HandlerM
 requestReferences = requestHandler SMethod_TextDocumentReferences $ \req responder -> do
   let fileURI = req ^. J.params . J.textDocument . J.uri
       pos = req ^. J.params . J.position
       here = (fromIntegral (pos ^. J.line) + 1, fromIntegral (pos ^. J.character) + 1)
+      withDeclaration = req ^. J.params . J.context . J.includeDeclaration
   modules <- gets project_modules
   case uriToFilePath fileURI >>= flip M.lookup modules of
     Nothing -> responder (Right (InR Null))
@@ -113,24 +109,18 @@ requestReferences = requestHandler SMethod_TextDocumentReferences $ \req respond
       case referenceAt (moduleIndex loadedModule) here of
         Nothing -> responder (Right (InR Null))
         Just target ->
-          responder (Right (InL (usesOf modules target)))
+          responder (Right (InL (usesOf withDeclaration modules target)))
 
--- | The uses of a target in every module of the project.
-usesOf :: M.Map QualifiedName TerminaStoredModule -> Target -> [Location]
-usesOf modules target =
-  [ narrow (sourcecode loadedModule) lspLoc
+-- | The uses of a target in every module of the project, and the names that
+-- declare it if asked.
+usesOf :: Bool -> M.Map QualifiedName TerminaStoredModule -> Target -> [Location]
+usesOf withDeclaration modules target =
+  [ lspLoc
   | loadedModule <- M.elems modules
-  , (loc, found) <- indexRefs (moduleIndex loadedModule)
+  , let idx = moduleIndex loadedModule
+  , (loc, found) <- (if withDeclaration then indexDefs idx else []) ++ indexRefs idx
   , found == target
   , Just lspLoc <- [loc2Location loc] ]
-
--- | The range of a use, cut down to the identifier written at its start. 
-narrow :: T.Text -> Location -> Location
-narrow source (Location uri range@(Range start _)) =
-  case wordAt source (fromIntegral (start ^. J.line) + 1, fromIntegral (start ^. J.character) + 1) of
-    Just word ->
-      Location uri (Range start (start { _character = start ^. J.character + fromIntegral (length word) }))
-    Nothing -> Location uri (collapseRange range)
 
 -- | A location the editor only jumps to, with nothing to highlight.
 collapse :: Location -> Location
@@ -154,11 +144,10 @@ requestHighlight = requestHandler SMethod_TextDocumentDocumentHighlight $ \req r
         Nothing -> responder (Right (InR Null))
         Just target ->
           responder (Right (InL
-            [ DocumentHighlight narrowed (Just DocumentHighlightKind_Text)
-            | (loc, found) <- indexRefs idx
+            [ DocumentHighlight range (Just DocumentHighlightKind_Text)
+            | (loc, found) <- indexDefs idx ++ indexRefs idx
             , found == target
-            , Just lspLoc <- [loc2Location loc]
-            , let Location _ narrowed = narrow (sourcecode loadedModule) lspLoc ]))
+            , Just (Location _ range) <- [loc2Location loc] ]))
 
 -- | The definitions of the project whose name matches what is typed, which is
 -- what answers the "go to symbol in workspace" of the editor.
