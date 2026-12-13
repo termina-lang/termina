@@ -38,7 +38,7 @@ typeGlobal (Task ident ts mexpr mods anns) = do
           Nothing -> Just <$> typeAssignmentExpression ty typeGlobalObject (StructInitializer [] Nothing (undocumented (getLocation anns)))
       tyMods <- typeModifiers (getLocation anns) TaskDeclaration typeGlobalObject mods
       unless (any (\(SAST.Modifier modIdent _) -> modIdent == "priority") tyMods) $
-        throwError $ annotateError (getLocation anns) (EMissingTaskPriority (identName ident))
+        throwError $ annotateError (getLocation (identAnnotation ident)) (EMissingTaskPriority (identName ident))
       return (SAST.Task (binderIdent ident) resolvedTy exprty tyMods (buildGlobalAnn anns ty))
     _ -> throwError $ annotateError (getLocation anns) (EInvalidTaskType ty)
 typeGlobal (Handler ident ts mexpr mods anns) = do
@@ -94,7 +94,7 @@ typeGlobal (Resource ident ts mexpr mods anns) = do
                     writers = [WritingProcedure (identName member) ak | ClassProcedure ak member _ _ _ <- members, ak /= Immutable]
                       ++ [WritingMethod (identName member) ak | ClassMethod ak member _ _ _ _ <- members, ak /= Immutable] in
                 case (fields, writers) of {
-                  (field : _, writer : _) -> throwError $ annotateError (getLocation anns) (EInvalidUnprotectedResource (identName ident) (clsId, getLocation clsAnn) (identName field) writer);
+                  (field : _, writer : _) -> throwError $ annotateError (getLocation (identAnnotation ident)) (EInvalidUnprotectedResource (identName ident) (clsId, getLocation clsAnn) (identName field) writer);
                   _ -> return ()
                 };
               _ -> throwError $ annotateError Internal EExpectedClassType;
@@ -104,7 +104,7 @@ typeGlobal (Resource ident ts mexpr mods anns) = do
     TPool {} -> do
       exprty <-
         case mexpr of
-          Just _ -> throwError $ annotateError (getLocation anns) EInvalidPoolInitialization
+          Just e -> throwError $ annotateError (getLocation (getAnnotation e)) EInvalidPoolInitialization
           Nothing   -> return Nothing
       tyMods <- typeModifiers (getLocation anns) PoolDeclaration typeGlobalObject mods
       return (SAST.Resource (binderIdent ident) resolvedTy exprty tyMods (buildGlobalAnn anns ty))
@@ -112,7 +112,7 @@ typeGlobal (Resource ident ts mexpr mods anns) = do
     TDeque {} -> do
       exprty <-
         case mexpr of
-          Just _ -> throwError $ annotateError (getLocation anns) EDequeInitialized
+          Just e -> throwError $ annotateError (getLocation (getAnnotation e)) EDequeInitialized
           Nothing   -> return Nothing
       tyMods <- typeModifiers (getLocation anns) DequeDeclaration typeGlobalObject mods
       return (SAST.Resource (binderIdent ident) resolvedTy exprty tyMods (buildGlobalAnn anns ty))
@@ -120,7 +120,7 @@ typeGlobal (Resource ident ts mexpr mods anns) = do
     TTestPool {} -> do
       exprty <-
         case mexpr of
-          Just _ -> throwError $ annotateError (getLocation anns) (ETestComponentInitialized ty)
+          Just e -> throwError $ annotateError (getLocation (getAnnotation e)) (ETestComponentInitialized ty)
           Nothing   -> return Nothing
       tyMods <- typeModifiers (getLocation anns) TestPoolDeclaration typeGlobalObject mods
       return (SAST.Resource (binderIdent ident) resolvedTy exprty tyMods (buildGlobalAnn anns ty))
@@ -168,7 +168,7 @@ typeGlobal (Emitter ident ts mexpr mods anns) = do
     TTestEmitter {} -> do
       exprty <-
         case mexpr of
-          Just _ -> throwError $ annotateError (getLocation anns) (ETestComponentInitialized ty)
+          Just e -> throwError $ annotateError (getLocation (getAnnotation e)) (ETestComponentInitialized ty)
           Nothing -> return Nothing
       tyMods <- typeModifiers (getLocation anns) TestEmitterDeclaration typeGlobalObject mods
       return (SAST.Emitter (binderIdent ident) resolvedTy exprty tyMods (buildGlobalAnn anns ty))
@@ -182,7 +182,7 @@ typeGlobal (Channel ident ts mexpr mods anns) = do
       exprty <-
         case mexpr of
           -- If it has an initial value great
-          Just _ -> throwError $ annotateError (getLocation anns) EInvalidMsgQueueInitialization
+          Just e -> throwError $ annotateError (getLocation (getAnnotation e)) EInvalidMsgQueueInitialization
           -- If it has not, we need to check that the type has actually NO fields
           Nothing -> return Nothing
       tyMods <- typeModifiers (getLocation anns) ChannelDeclaration typeGlobalObject mods
@@ -191,7 +191,7 @@ typeGlobal (Channel ident ts mexpr mods anns) = do
     TTestChannel {} -> do
       exprty <-
         case mexpr of
-          Just _ -> throwError $ annotateError (getLocation anns) (ETestComponentInitialized ty)
+          Just e -> throwError $ annotateError (getLocation (getAnnotation e)) (ETestComponentInitialized ty)
           Nothing -> return Nothing
       tyMods <- typeModifiers (getLocation anns) TestChannelDeclaration typeGlobalObject mods
       return (SAST.Channel (binderIdent ident) resolvedTy exprty tyMods (buildGlobalAnn anns ty))

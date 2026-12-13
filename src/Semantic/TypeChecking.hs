@@ -57,7 +57,7 @@ typeElement (Function ident ps_ts mts bret mds_ts anns) = do
 typeElement (ExternFunction ident ps_ts mts mode mds_ts anns) = do
   -- A function that never comes back to the caller has nothing to return
   when (mode == NoReturn && isJust mts) $
-    throwError $ annotateError (getLocation anns) (ENoReturnFunctionReturnType (identName ident))
+    throwError $ annotateError (getLocation (identAnnotation ident)) (ENoReturnFunctionReturnType (identName ident))
   -- Check the return type and the parameters with the rules of a function
   mty <- mapM (typeTypeSpecifier (getLocation anns) typeGlobalObject >=>
       (\ty -> checkReturnType (getLocation anns) (SAST.terminaType ty) >> return ty)) mts

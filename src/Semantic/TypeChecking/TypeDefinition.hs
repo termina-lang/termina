@@ -316,7 +316,7 @@ typeTypeDefinition ann (Class kind ident members provides mds_ts) =
         _ -> return ()
     -- Check that every provided name is an interface
     mapM_ checkInterfaceName provides
-    checkClassKind ann (identName ident) kind (ty_fls, prcs, acts, mths, vws, cases) (map identName provides)
+    checkClassKind (getLocation (identAnnotation ident)) (identName ident) kind (ty_fls, prcs, acts, mths, vws, cases) (map identName provides)
 
     -- Map from ClassNames to their definition (usefull after sorting by name and dep)
     let nameClassMap = M.fromList (map (\e -> (className e, e)) elements)
@@ -324,7 +324,7 @@ typeTypeDefinition ann (Class kind ident members provides mds_ts) =
     -- Sort and see if there is a loop
     topSortOrder <- case topSort dependencies of
             -- Tell the user a loop is in the room
-            Left (ELoop loop) -> throwError (annotateError ann (EClassLoop ((\(SelfDep member loc) -> (member, loc)) <$> loop)))
+            Left (ELoop loop) -> throwError (annotateError (getLocation (identAnnotation ident)) (EClassLoop ((\(SelfDep member loc) -> (member, loc)) <$> loop)))
             Left (ENotFound (SelfDep dep _) parentId) -> do
               let parentDepsMap = fromJust $ M.lookup parentId dependenciesMap
               case fromJust $ M.lookup dep parentDepsMap of
