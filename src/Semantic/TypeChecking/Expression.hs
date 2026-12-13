@@ -975,36 +975,37 @@ typeTypeSpecifier loc typeObj (TSArray ts s) = do
   arraySize <- catchMismatch loc EArrayIndexNotUSize
       (typeExpression (Just (TConstSubtype TUSize)) typeObj s)
   return (SAST.ResolvedType (TArray ty arraySize) idents)
-typeTypeSpecifier _ _ (TSNamedType name@(Ident ident _) [])
-  | Just ty <- primitiveType ident = return (SAST.ResolvedType ty [topLevelRefIdent name])
-typeTypeSpecifier _loc _typeObj (TSNamedType name@(Ident ident nameAnn) []) = do
-  -- The errors on the type are given at its name
-  let nameLoc = getLocation nameAnn
-  -- Check that the type was defined
-  glbTypeDecl <- getGlobalTypeDef nameLoc ident
-  let loc' = getLocation (getAnnotation glbTypeDecl)
-  -- | Check that the location of the type is in the dependencies set
-  -- of the current module. This is important because the type
-  -- can be defined in another module and we need to check that
-  -- the module is properly imported.
-  case loc' of
-    Position qualifiedName _ _ -> do
-      -- | Check that the type is defined in the current module
-      -- | or in a module that is imported.
-      visibleMods <- ST.gets visible
-      if S.member qualifiedName visibleMods then
-        return ()
-      else
-        throwError $ annotateError nameLoc (ETypeNotInScope ident qualifiedName)
-    _ -> return ()
+typeTypeSpecifier _loc _typeObj (TSNamedType name@(Ident ident nameAnn) []) =
+  case primitiveType ident of
+    Just ty -> return (SAST.ResolvedType ty [topLevelRefIdent name])
+    Nothing -> do
+      -- The errors on the type are given at its name
+      let nameLoc = getLocation nameAnn
+      -- Check that the type was defined
+      glbTypeDecl <- getGlobalTypeDef nameLoc ident
+      let loc' = getLocation (getAnnotation glbTypeDecl)
+      -- | Check that the location of the type is in the dependencies set
+      -- of the current module. This is important because the type
+      -- can be defined in another module and we need to check that
+      -- the module is properly imported.
+      case loc' of
+        Position qualifiedName _ _ -> do
+          -- | Check that the type is defined in the current module
+          -- | or in a module that is imported.
+          visibleMods <- ST.gets visible
+          if S.member qualifiedName visibleMods then
+            return ()
+          else
+            throwError $ annotateError nameLoc (ETypeNotInScope ident qualifiedName)
+        _ -> return ()
 
-  ty <- case glbTypeDecl of
-    TypeDefinition (Struct s _ _) _ -> return $ TStruct (identName s)
-    TypeDefinition (Enum e _ _) _ -> return $ TEnum (identName e)
-    TypeDefinition (Class clsKind c _ _ _) _ -> return $ TGlobal clsKind (identName c)
-    TypeDefinition (Interface kind i _ _ _) _ -> return $ TInterface kind (identName i)
-    _ -> throwError $ annotateError nameLoc (EGlobalNotType (ident, loc'))
-  return (SAST.ResolvedType ty [topLevelRefIdent name])
+      ty <- case glbTypeDecl of
+        TypeDefinition (Struct s _ _) _ -> return $ TStruct (identName s)
+        TypeDefinition (Enum e _ _) _ -> return $ TEnum (identName e)
+        TypeDefinition (Class clsKind c _ _ _) _ -> return $ TGlobal clsKind (identName c)
+        TypeDefinition (Interface kind i _ _ _) _ -> return $ TInterface kind (identName i)
+        _ -> throwError $ annotateError nameLoc (EGlobalNotType (ident, loc'))
+      return (SAST.ResolvedType ty [topLevelRefIdent name])
 typeTypeSpecifier loc typeObj (TSReference ak ts) = do
   SAST.ResolvedType ty idents <- typeTypeSpecifier loc typeObj ts
   return (SAST.ResolvedType (TReference ak ty) idents)
@@ -1925,10 +1926,14 @@ typeFieldAssignments
   -> [SAST.FieldDefinition SemanticAnn]
   -> [FieldAssignment ParserAnn]
   -> SemanticMonad [SAST.FieldAssignment SemanticAnn]
-typeFieldAssignments faLoc tyDef typeObj fds fas
-  | (firstUnknown : _) <- unknown = unknownError firstUnknown (map identName unknown)
-  | not (null missing) = tError (EFieldValueAssignmentMissingFields tyDef missing)
-  | otherwise = checkSortedFields sorted_fds sorted_fas []
+typeFieldAssignments faLoc tyDef typeObj fds fas =
+  case unknown of
+    firstUnknown : _ -> unknownError firstUnknown (map identName unknown)
+    [] ->
+      if null missing then
+        checkSortedFields sorted_fds sorted_fas []
+      else
+        tError (EFieldValueAssignmentMissingFields tyDef missing)
   where
     tError = throwError . annotateError faLoc
     -- | The unknown fields are reported at the first of their names
