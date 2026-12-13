@@ -1,0 +1,7 @@
+resource class Logger provides SysPrint {
+
+  procedure print(&mut self, str : &[char; 64]) {
+    return;
+  }
+
+};

@@ -138,6 +138,7 @@ data Error
   | EDiscardNotFixedLocationRead -- ^ Discarded expression that is not the read of a fixed-location field (SE-244)
   | ETestChannelTakeUnit -- ^ take on a TestChannel of unit messages (SE-245)
   | ETestChannelDiscardBox (TerminaType SemanticAnn) -- ^ discard on a TestChannel of boxes (SE-246)
+  | ESystemInterfaceNotProvidable Identifier -- ^ A system interface provided or extended by the program (SE-247)
   | EInvalidArrayType (TerminaType SemanticAnn) -- ^ Invalid array type
   | EInvalidBoxType (TerminaType SemanticAnn) -- ^ Invalid box type
   | ENoTypeFound Identifier -- ^ Type not found
@@ -1155,6 +1156,10 @@ instance Diagnosable Error where
         diagnostic "SE-246" "discard on a channel of boxes"
             ("The messages are of type " <> emph (showText ty) <> ". A box is taken with " <> emph "take"
                 <> " and then freed or sent on.")
+    describe (ESystemInterfaceNotProvidable ident) =
+        diagnostic "SE-247" "system interface provided by the program"
+            ("Interface " <> emph (T.pack ident) <> " is a system interface, whose procedures the "
+                <> "operating system provides. A class cannot provide it and an interface cannot extend it.")
 
     -- | The two clauses below pick their detail with a case, which the script
     -- that moved the rest of this table does not read, so they were moved by

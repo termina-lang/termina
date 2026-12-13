@@ -95,12 +95,13 @@ typeClassFieldDefinition clsId fldDependencies (ClassField (FieldDefinition fs_i
 typeClassFieldDefinition _ _ _ = error "Internal Error: not a field"
 
 -- | Check that a name written in the extends of an interface or in the provides
--- of a class is an interface, with the error at the name.
+-- of a class is an interface of the program, with the error at the name.
 checkInterfaceName :: Ident ParserAnn -> SemanticMonad ()
 checkInterfaceName (Ident iface pann) =
   catchError (getGlobalTypeDef loc iface)
     (\_ -> throwError $ annotateError loc (EInterfaceNotFound iface)) >>= \case
-      TypeDefinition (Interface {}) _ -> return ()
+      TypeDefinition (Interface RegularInterface _ _ _ _) _ -> return ()
+      TypeDefinition (Interface {}) _ -> throwError $ annotateError loc (ESystemInterfaceNotProvidable iface)
       _ -> throwError $ annotateError loc (EGlobalNotInterface iface)
 
   where
