@@ -40,7 +40,7 @@ typeGlobal (Task ident ts mexpr mods anns) = do
       unless (any (\(SAST.Modifier modIdent _) -> modIdent == "priority") tyMods) $
         throwError $ annotateError (getLocation (identAnnotation ident)) (EMissingTaskPriority (identName ident))
       return (SAST.Task (binderIdent ident) resolvedTy exprty tyMods (buildGlobalAnn anns ty))
-    _ -> throwError $ annotateError (getLocation anns) (EInvalidTaskType ty)
+    _ -> typeNameLoc resolvedTy >>= \loc -> throwError $ annotateError loc (EInvalidTaskType ty)
 typeGlobal (Handler ident ts mexpr mods anns) = do
   resolvedTy <- typeTypeSpecifier (getLocation anns) typeGlobalObject ts
   let ty = SAST.terminaType resolvedTy
@@ -55,7 +55,7 @@ typeGlobal (Handler ident ts mexpr mods anns) = do
           Nothing -> Just <$> typeAssignmentExpression ty typeGlobalObject (StructInitializer [] Nothing (undocumented (getLocation anns)))
       tyMods <- typeModifiers (getLocation anns) HandlerDeclaration typeGlobalObject mods
       return (SAST.Handler (binderIdent ident) resolvedTy exprty tyMods (buildGlobalAnn anns ty))
-    _ -> throwError $ annotateError (getLocation anns) (EInvalidHandlerType ty)
+    _ -> typeNameLoc resolvedTy >>= \loc -> throwError $ annotateError loc (EInvalidHandlerType ty)
 typeGlobal (Test ident ts mexpr mods anns) = do
   onlyInTest (getLocation anns) ("test instance " ++ (identName ident))
   resolvedTy <- typeTypeSpecifier (getLocation anns) typeGlobalObject ts
@@ -69,7 +69,7 @@ typeGlobal (Test ident ts mexpr mods anns) = do
           Nothing -> Just <$> typeAssignmentExpression ty typeGlobalObject (StructInitializer [] Nothing (undocumented (getLocation anns)))
       tyMods <- typeModifiers (getLocation anns) TestInstanceDeclaration typeGlobalObject mods
       return (SAST.Test (binderIdent ident) resolvedTy exprty tyMods (buildGlobalAnn anns ty))
-    _ -> throwError $ annotateError (getLocation anns) (EInvalidTestType ty)
+    _ -> typeNameLoc resolvedTy >>= \loc -> throwError $ annotateError loc (EInvalidTestType ty)
 typeGlobal (Resource ident ts mexpr mods anns) = do
   resolvedTy <- typeTypeSpecifier (getLocation anns) typeGlobalObject ts
   let ty = SAST.terminaType resolvedTy
@@ -140,7 +140,7 @@ typeGlobal (Resource ident ts mexpr mods anns) = do
           Nothing -> Just <$> typeAssignmentExpression ty typeGlobalObject (StructInitializer [] Nothing (undocumented (getLocation anns)))
       tyMods <- typeModifiers (getLocation anns) AtomicArrayDeclaration typeGlobalObject mods
       return (SAST.Resource (binderIdent ident) resolvedTy exprty tyMods (buildGlobalAnn anns ty))
-    _ -> throwError $ annotateError (getLocation anns) (EInvalidResourceType ty)
+    _ -> typeNameLoc resolvedTy >>= \loc -> throwError $ annotateError loc (EInvalidResourceType ty)
   
   where
 
@@ -155,7 +155,8 @@ typeGlobal (Emitter ident ts mexpr mods anns) = do
   checkTerminaType (getLocation anns) ty
   case ty of
     TGlobal EmitterClass clsId -> do
-      unless (emitterInstTy clsId) (throwError $ annotateError (getLocation anns) (EEmitterClassNotInstantiable clsId))
+      unless (emitterInstTy clsId) $
+        typeNameLoc resolvedTy >>= \loc -> throwError $ annotateError loc (EEmitterClassNotInstantiable clsId)
       exprty <-
         case mexpr of
           -- If it has an initial value great
@@ -172,7 +173,7 @@ typeGlobal (Emitter ident ts mexpr mods anns) = do
           Nothing -> return Nothing
       tyMods <- typeModifiers (getLocation anns) TestEmitterDeclaration typeGlobalObject mods
       return (SAST.Emitter (binderIdent ident) resolvedTy exprty tyMods (buildGlobalAnn anns ty))
-    _ -> throwError $ annotateError (getLocation anns) (EInvalidEmitterType ty)
+    _ -> typeNameLoc resolvedTy >>= \loc -> throwError $ annotateError loc (EInvalidEmitterType ty)
 typeGlobal (Channel ident ts mexpr mods anns) = do
   resolvedTy <- typeTypeSpecifier (getLocation anns) typeGlobalObject ts
   let ty = SAST.terminaType resolvedTy
@@ -195,7 +196,7 @@ typeGlobal (Channel ident ts mexpr mods anns) = do
           Nothing -> return Nothing
       tyMods <- typeModifiers (getLocation anns) TestChannelDeclaration typeGlobalObject mods
       return (SAST.Channel (binderIdent ident) resolvedTy exprty tyMods (buildGlobalAnn anns ty))
-    _ -> throwError $ annotateError (getLocation anns) (EInvalidChannelType ty)
+    _ -> typeNameLoc resolvedTy >>= \loc -> throwError $ annotateError loc (EInvalidChannelType ty)
 typeGlobal (Const ident ts expr mods anns) = do
   resolvedTy <- typeTypeSpecifier (getLocation anns) typeGlobalObject ts
   let ty = SAST.terminaType resolvedTy
@@ -217,3 +218,10 @@ typeGlobal (ConstExpr ident ts expr mods anns) = do
   typed_expr <- typeAssignmentExpression ty typeGlobalObject expr
   tyMods <- typeModifiers (getLocation anns) ConstantDeclaration typeGlobalObject mods
   return (SAST.ConstExpr (binderIdent ident) resolvedTy typed_expr tyMods (buildGlobalAnn anns ty))
+
+-- | The position of the first name written in a type.
+typeNameLoc :: SAST.ResolvedType SemanticAnn -> SemanticMonad Location
+typeNameLoc resolvedTy =
+  case SAST.typeIdents resolvedTy of
+    Ident _ identAnn : _ -> return (getLocation identAnn)
+    [] -> throwError $ annotateError Internal EMissingIdentifier
