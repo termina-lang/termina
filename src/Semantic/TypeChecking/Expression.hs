@@ -1769,23 +1769,15 @@ typeFieldAssignment
   -> SAST.FieldDefinition SemanticAnn
   -> FieldAssignment ParserAnn
   -> SemanticMonad (SAST.FieldAssignment SemanticAnn)
-typeFieldAssignment tyDef typeObj (FieldDefinition fid (SAST.ResolvedType fty _) _) (FieldValueAssignment faid faexp pann) =
-  if identName fid == identName faid
-  then
+typeFieldAssignment tyDef typeObj (FieldDefinition _ (SAST.ResolvedType fty _) _) (FieldValueAssignment faid faexp pann) =
     flip (SAST.FieldValueAssignment (memberRefIdent (memberOwner (fst tyDef)) faid)) (buildExpAnn pann fty) <$> typeAssignmentExpression fty typeObj faexp
-  else throwError $ annotateError (getLocation pann) (EFieldValueAssignmentUnknownFields tyDef [identName faid])
 typeFieldAssignment tyDef typeObj (FieldDefinition fid (SAST.ResolvedType fty _) _) (FieldAddressAssignment faid addr pann) =
-  if identName fid == identName faid
-  then
     case fty of
       TFixedLocation _ -> 
         flip (SAST.FieldAddressAssignment (memberRefIdent (memberOwner (fst tyDef)) faid)) (buildExpAnn pann fty) <$> typeAssignmentExpression TUSize typeObj addr
-      ty -> throwError $ annotateError (getLocation pann) (EFieldNotFixedLocation (identName fid) ty)
-  else throwError $ annotateError (getLocation pann) (EFieldValueAssignmentUnknownFields tyDef [identName faid])
+      ty -> throwError $ annotateError (getLocation (identAnnotation faid)) (EFieldNotFixedLocation (identName fid) ty)
 typeFieldAssignment tyDef _ (FieldDefinition fid (SAST.ResolvedType fty _) _) (FieldPortConnection InboundPortConnection pid sid pann) =
-  if identName fid == identName pid
-  then
-    globalObjectType <$> getGlobalEntry (getLocation pann) (identName sid) >>=
+    globalObjectType <$> getGlobalEntry (getLocation (identAnnotation sid)) (identName sid) >>=
     \gentry ->
     case fty of
       TSinkPort ty action -> do
@@ -1801,20 +1793,17 @@ typeFieldAssignment tyDef _ (FieldDefinition fid (SAST.ResolvedType fty _) _) (F
           Just ets@(TTestEmitter ty') -> do
             catchMismatch (getLocation pann) (ETestComponentConnectionTypeMismatch (identName sid) fty) (sameTyOrError (getLocation pann) ty ty')
             return $ SAST.FieldPortConnection InboundPortConnection (memberRefIdent (memberOwner (fst tyDef)) pid) (topLevelRefIdent sid) (buildSinkPortConnAnn pann ets action)
-          _ -> throwError $ annotateError (getLocation pann) $ ESinkPortConnectionInvalidGlobal (identName sid)
+          _ -> throwError $ annotateError (getLocation (identAnnotation sid)) $ ESinkPortConnectionInvalidGlobal (identName sid)
       TInPort ty action  ->
         case gentry of
           Just cts@(TMsgQueue ty' _) -> do
             catchMismatch (getLocation pann) (EInboundPortConnectionMsgQueueTypeMismatch (identName sid) ty) (sameTyOrError (getLocation pann) ty ty')
             return $ SAST.FieldPortConnection InboundPortConnection (memberRefIdent (memberOwner (fst tyDef)) pid) (topLevelRefIdent sid) (buildInPortConnAnn pann cts action)
-          _ -> throwError $ annotateError (getLocation pann) $ EInboundPortConnectionInvalidObject (identName sid)
-      ty -> throwError $ annotateError (getLocation pann) (EFieldNotSinkOrInboundPort (identName fid) ty)
-  else throwError $ annotateError (getLocation pann) (EFieldValueAssignmentUnknownFields tyDef [identName pid])
+          _ -> throwError $ annotateError (getLocation (identAnnotation sid)) $ EInboundPortConnectionInvalidObject (identName sid)
+      ty -> throwError $ annotateError (getLocation (identAnnotation pid)) (EFieldNotSinkOrInboundPort (identName fid) ty)
 
 typeFieldAssignment tyDef _ (FieldDefinition fid (SAST.ResolvedType fty _) _) (FieldPortConnection OutboundPortConnection pid sid pann) =
-  if identName fid == identName pid
-  then
-    globalObjectType <$> getGlobalEntry (getLocation pann) (identName sid) >>=
+    globalObjectType <$> getGlobalEntry (getLocation (identAnnotation sid)) (identName sid) >>=
     \gentry ->
     case fty of
       TOutPort ty ->
@@ -1826,13 +1815,10 @@ typeFieldAssignment tyDef _ (FieldDefinition fid (SAST.ResolvedType fty _) _) (F
           Just cts@(TTestChannel ty' _) -> do
             catchMismatch (getLocation pann) (ETestComponentConnectionTypeMismatch (identName sid) fty) (sameTyOrError (getLocation pann) ty ty')
             return $ SAST.FieldPortConnection OutboundPortConnection (memberRefIdent (memberOwner (fst tyDef)) pid) (topLevelRefIdent sid) (buildOutPortConnAnn pann cts)
-          _ -> throwError $ annotateError (getLocation pann) $ EOutboundPortConnectionInvalidGlobal (identName sid)
-      ty -> throwError $ annotateError (getLocation pann) (EFieldNotOutboundPort (identName fid) ty)
-  else throwError $ annotateError (getLocation pann) (EFieldValueAssignmentUnknownFields tyDef [identName pid])
+          _ -> throwError $ annotateError (getLocation (identAnnotation sid)) $ EOutboundPortConnectionInvalidGlobal (identName sid)
+      ty -> throwError $ annotateError (getLocation (identAnnotation pid)) (EFieldNotOutboundPort (identName fid) ty)
 typeFieldAssignment tyDef _ (FieldDefinition fid (SAST.ResolvedType fty _) fann) (FieldPortConnection AccessPortConnection pid sid pann) =
-  if identName fid == identName pid
-  then
-    globalObjectType <$> getGlobalEntry (getLocation pann) (identName sid) >>=
+    globalObjectType <$> getGlobalEntry (getLocation (identAnnotation sid)) (identName sid) >>=
     \gentry ->
     case fty of
       TAccessPort (TAllocator ty) ->
@@ -1844,26 +1830,26 @@ typeFieldAssignment tyDef _ (FieldDefinition fid (SAST.ResolvedType fty _) fann)
           Just (TTestPool ty' _) -> do
             catchMismatch (getLocation pann) (EAllocatorPortConnectionPoolTypeMismatch (identName sid) ty) (sameTyOrError (getLocation pann) ty ty')
             return $ SAST.FieldPortConnection AccessPortConnection (memberRefIdent (memberOwner (fst tyDef)) pid) (topLevelRefIdent sid) (buildTestPoolConnAnn pann ty)
-          _ -> throwError $ annotateError (getLocation pann) $ EAllocatorPortConnectionInvalidGlobal (identName sid)
+          _ -> throwError $ annotateError (getLocation (identAnnotation sid)) $ EAllocatorPortConnectionInvalidGlobal (identName sid)
       TAccessPort (TAtomicAccess ty) ->
         case gentry of
           Just (TAtomic ty') -> do
             catchMismatch (getLocation pann) (EAtomicConnectionTypeMismatch ty) (sameTyOrError (getLocation pann) ty ty')
             return $ SAST.FieldPortConnection AccessPortConnection (memberRefIdent (memberOwner (fst tyDef)) pid) (topLevelRefIdent sid) (buildAtomicConnAnn pann ty)
-          _ -> throwError $ annotateError (getLocation pann) $ EAtomicAccessPortConnectionInvalidGlobal (identName sid)
+          _ -> throwError $ annotateError (getLocation (identAnnotation sid)) $ EAtomicAccessPortConnectionInvalidGlobal (identName sid)
       TAccessPort (TAtomicArrayAccess ty portSize) ->
         case gentry of
           Just (TAtomicArray ty' glbSize) -> do
             catchMismatch (getLocation pann) (EAtomicArrayConnectionTypeMismatch ty) (sameTyOrError (getLocation pann) ty ty')
             -- We will check the size of the atomic array when we are performing the const propagation.
             return $ SAST.FieldPortConnection AccessPortConnection (memberRefIdent (memberOwner (fst tyDef)) pid) (topLevelRefIdent sid) (buildAtomicArrayConnAnn pann ty portSize glbSize)
-          _ -> throwError $ annotateError (getLocation pann) $ EAtomicArrayAccessPortConnectionInvalidGlobal (identName sid)
+          _ -> throwError $ annotateError (getLocation (identAnnotation sid)) $ EAtomicArrayAccessPortConnectionInvalidGlobal (identName sid)
       TAccessPort (TDequeAccess ty) ->
         case gentry of
           Just (TDeque ty' _) -> do
             catchMismatch (getLocation pann) (EDequeAccessPortConnectionDequeTypeMismatch (identName sid) ty) (sameTyOrError (getLocation pann) ty ty')
             return $ SAST.FieldPortConnection AccessPortConnection (memberRefIdent (memberOwner (fst tyDef)) pid) (topLevelRefIdent sid) (buildDequeConnAnn pann ty)
-          _ -> throwError $ annotateError (getLocation pann) $ EDequeAccessPortConnectionInvalidGlobal (identName sid)
+          _ -> throwError $ annotateError (getLocation (identAnnotation sid)) $ EDequeAccessPortConnectionInvalidGlobal (identName sid)
       -- | The access of a case to the emitters and the channels of a unit
       -- test, which provide the built-in procedures of the port
       TAccessPort accessTy@(TTestEmitterAccess ty) ->
@@ -1872,7 +1858,7 @@ typeFieldAssignment tyDef _ (FieldDefinition fid (SAST.ResolvedType fty _) fann)
             catchMismatch (getLocation pann) (ETestComponentConnectionTypeMismatch (identName sid) accessTy) (sameTyOrError (getLocation pann) ty ty')
             return $ SAST.FieldPortConnection AccessPortConnection (memberRefIdent (memberOwner (fst tyDef)) pid) (topLevelRefIdent sid)
               (buildAccessPortConnAnn pann accessTy ets [ProcedureSeman "fire" [builtinParameter "value" ty] []])
-          _ -> throwError $ annotateError (getLocation pann) $ ETestComponentConnectionInvalidGlobal (identName sid) accessTy
+          _ -> throwError $ annotateError (getLocation (identAnnotation sid)) $ ETestComponentConnectionInvalidGlobal (identName sid) accessTy
       TAccessPort accessTy@(TTestChannelAccess ty) ->
         case gentry of
           Just cts@(TTestChannel ty' _) -> do
@@ -1884,7 +1870,7 @@ typeFieldAssignment tyDef _ (FieldDefinition fid (SAST.ResolvedType fty _) fann)
                 : [ ProcedureSeman "take" [builtinParameter "msg" (TReference Mutable (TOption ty))] []
                   | case ty of { TUnit -> False; _ -> True } ]
                 ++ [ ProcedureSeman "discard" [] [] | case ty of { TBoxSubtype _ -> False; _ -> True } ]))
-          _ -> throwError $ annotateError (getLocation pann) $ ETestComponentConnectionInvalidGlobal (identName sid) accessTy
+          _ -> throwError $ annotateError (getLocation (identAnnotation sid)) $ ETestComponentConnectionInvalidGlobal (identName sid) accessTy
       TAccessPort ifaceTy@(TInterface _ iface) -> do
         -- | Get the interface definition
         getGlobalTypeDef (getLocation pann) iface >>=
@@ -1902,12 +1888,11 @@ typeFieldAssignment tyDef _ (FieldDefinition fid (SAST.ResolvedType fty _) fann)
                       let filteredProcs = filter (\(ProcedureSeman procid _ _) -> M.member procid usedProcs) procs in
                       return $ SAST.FieldPortConnection AccessPortConnection (memberRefIdent (memberOwner (fst tyDef)) pid) (topLevelRefIdent sid) (buildAccessPortConnAnn pann ifaceTy rts filteredProcs)
                     _ -> error "Invalid annotation for field"
-                _ -> throwError $ annotateError (getLocation pann) $ EAccessPortConnectionInterfaceNotProvided (identName sid) iface
+                _ -> throwError $ annotateError (getLocation (identAnnotation sid)) $ EAccessPortConnectionInterfaceNotProvided (identName sid) iface
             );
             _ -> throwError $ annotateError Internal EExpectedInterfaceType
           }
-      ty -> throwError $ annotateError (getLocation pann) (EFieldNotAccessPort (identName fid) ty)
-  else throwError $ annotateError (getLocation pann) (EFieldValueAssignmentUnknownFields tyDef [identName pid])
+      ty -> throwError $ annotateError (getLocation (identAnnotation pid)) (EFieldNotAccessPort (identName fid) ty)
 
   where
 
@@ -1925,7 +1910,7 @@ typeFieldAssignment tyDef _ (FieldDefinition fid (SAST.ResolvedType fty _) fann)
           }
         -- | A pool of a unit test provides TestPoolAccess
         Just pts@(TTestPool {}) -> return (pts, ["TestPoolAccess"])
-        _ -> throwError $ annotateError (getLocation pann) $ EAccessPortConnectionInvalidGlobal (identName sid)
+        _ -> throwError $ annotateError (getLocation (identAnnotation sid)) $ EAccessPortConnectionInvalidGlobal (identName sid)
 
 typeFieldAssignments
   :: Location -> (SAST.TerminaType SemanticAnn, Location)
@@ -1934,25 +1919,30 @@ typeFieldAssignments
   -> [FieldAssignment ParserAnn]
   -> SemanticMonad [SAST.FieldAssignment SemanticAnn]
 typeFieldAssignments faLoc tyDef typeObj fds fas
-  | not (null unknown) = tError (EFieldValueAssignmentUnknownFields tyDef unknown)
+  | (firstUnknown : _) <- unknown = unknownError firstUnknown (map identName unknown)
   | not (null missing) = tError (EFieldValueAssignmentMissingFields tyDef missing)
   | otherwise = checkSortedFields sorted_fds sorted_fas []
   where
     tError = throwError . annotateError faLoc
+    -- | The unknown fields are reported at the first of their names
+    unknownError :: Ident ParserAnn -> [Identifier] -> SemanticMonad a
+    unknownError ident names =
+      throwError $ annotateError (getLocation (identAnnotation ident)) (EFieldValueAssignmentUnknownFields tyDef names)
     fieldName = identName . fieldIdentifier
-    getFid = \case {
-      FieldValueAssignment fid _ _ -> identName fid;
-      FieldAddressAssignment fid _ _ -> identName fid;
-      FieldPortConnection _ fid _ _ -> identName fid;
+    assignedIdent = \case {
+      FieldValueAssignment fid _ _ -> fid;
+      FieldAddressAssignment fid _ _ -> fid;
+      FieldPortConnection _ fid _ _ -> fid;
     }
+    getFid = identName . assignedIdent
     -- A misspelt field is both unknown and missing, and is reported as unknown
-    unknown = filter (`notElem` map fieldName fds) (map getFid fas)
+    unknown = filter ((`notElem` map fieldName fds) . identName) (map assignedIdent fas)
     missing = filter (`notElem` map getFid fas) (map fieldName fds)
     sorted_fds = Data.List.sortOn fieldName fds
     sorted_fas = Data.List.sortOn getFid fas
     -- Same length monadic Zipwith
     checkSortedFields [] [] xs = return $ reverse xs
-    checkSortedFields [] es _ = tError (EFieldValueAssignmentUnknownFields tyDef (fmap getFid es))
+    checkSortedFields [] es@(e : _) _ = unknownError (assignedIdent e) (fmap getFid es)
     checkSortedFields ms [] _ = tError (EFieldValueAssignmentMissingFields tyDef (fmap fieldName ms))
     checkSortedFields (d:ds) (a:as) acc =
       if fieldName d == getFid a then
