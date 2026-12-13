@@ -4,6 +4,7 @@ module Parser.Positive.TypesSpec (spec) where
 
 import Parser.Common (parseWith, ctorName)
 import Parser.Parsing (typeSpecifierParser)
+import Core.AST (TypeSpecifier'(..), Ident(..))
 
 import Data.List (isInfixOf)
 import Test.Hspec
@@ -12,18 +13,22 @@ import Test.Hspec
 ty :: String -> Either String String
 ty s = either (Left . show) (Right . ctorName) (parseWith typeSpecifierParser s)
 
+-- | The name of the type a fragment parses to, when it is a type written by
+-- its name and without parameters.
+named :: String -> Either String String
+named s =
+  case parseWith typeSpecifierParser s of
+    Left err -> Left (show err)
+    Right (TSNamedType ident []) -> Right (identName ident)
+    Right other -> Left (ctorName other)
+
 spec :: Spec
 spec = describe "Parser: type specifiers" $ do
 
   describe "primitive types" $
-    mapM_ (\(src, expected) -> it ("parses " ++ src) $ ty src `shouldBe` Right expected)
-      [ ("u8", "TSUInt8"), ("u16", "TSUInt16"), ("u32", "TSUInt32")
-      , ("u64", "TSUInt64")
-      , ("i8", "TSInt8"), ("i16", "TSInt16"), ("i32", "TSInt32"), ("i64", "TSInt64")
-      , ("usize", "TSUSize"), ("bool", "TSBool"), ("char", "TSChar")
-      , ("f32", "TSFloat32"), ("f64", "TSFloat64")
-      , ("unit", "TSUnit")
-      ]
+    mapM_ (\src -> it ("parses " ++ src ++ " as the type named " ++ src) $ named src `shouldBe` Right src)
+      [ "u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64"
+      , "usize", "bool", "char", "f32", "f64", "unit" ]
 
   describe "composite types" $ do
     it "parses a fixed-size array type" $
@@ -37,9 +42,9 @@ spec = describe "Parser: type specifiers" $ do
     it "parses a location subtype" $
       ty "loc u32" `shouldBe` Right "TSLocation"
     it "parses a user-defined type" $
-      ty "MyStruct" `shouldBe` Right "TSDefinedType"
+      ty "MyStruct" `shouldBe` Right "TSNamedType"
     it "parses a generic user-defined type" $
-      ty "Option<u32>" `shouldBe` Right "TSDefinedType"
+      ty "Option<u32>" `shouldBe` Right "TSNamedType"
     it "parses a nested array type" $
       ty "[[u8; 2]; 3]" `shouldBe` Right "TSArray"
     it "parses a reference to an array" $
@@ -47,11 +52,11 @@ spec = describe "Parser: type specifiers" $ do
     it "parses a box of a user-defined type" $
       ty "box MyStruct" `shouldBe` Right "TSBoxSubtype"
     it "parses a nested generic (Option of box)" $
-      ty "Option<box u32>" `shouldBe` Right "TSDefinedType"
+      ty "Option<box u32>" `shouldBe` Right "TSNamedType"
     it "parses a two-parameter generic" $
-      ty "MsgQueue<u32, 10>" `shouldBe` Right "TSDefinedType"
+      ty "MsgQueue<u32, 10>" `shouldBe` Right "TSNamedType"
     it "parses an array inside a two-parameter generic" $
-      ty "Pool<[u8; 16], 4>" `shouldBe` Right "TSDefinedType"
+      ty "Pool<[u8; 16], 4>" `shouldBe` Right "TSNamedType"
     it "rejects a semicolon between the parameters of a type" $
       either (\e -> "separated by commas" `isInfixOf` e) (const False) (ty "MsgQueue<u32; 10>") `shouldBe` True
 

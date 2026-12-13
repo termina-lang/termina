@@ -318,19 +318,6 @@ instance ShowText (TypeParameter a) where
 type TypeSpecifier = TypeSpecifier' Expression
 
 instance ShowText (TypeSpecifier a) where
-    showText TSUInt8 = "u8"
-    showText TSUInt16 = "u16"
-    showText TSUInt32 = "u32"
-    showText TSUInt64 = "u64"
-    showText TSInt8 = "i8"
-    showText TSInt16 = "i16"
-    showText TSInt32 = "i32"
-    showText TSInt64 = "i64"
-    showText TSUSize = "usize"
-    showText TSBool = "bool"
-    showText TSChar = "char"
-    showText TSFloat32 = "f32"
-    showText TSFloat64 = "f64"
     showText (TSArray ts size) = "[" <> showText ts <> "; "  <> showText size <> "]"
     showText (TSBoxSubtype ts) = "box " <> showText ts
     showText (TSLocation ts) = "loc " <> showText ts
@@ -339,9 +326,8 @@ instance ShowText (TypeSpecifier a) where
     showText (TSInPort ts ident) = "in " <> showText ts <> " triggers " <> T.pack (identName ident)
     showText (TSOutPort ts) = "out " <> showText ts
     showText (TSReference ak ts) = "&" <> showText ak <> showText ts
-    showText (TSDefinedType ident []) = T.pack (identName ident)
-    showText (TSDefinedType ident tsps) = T.pack (identName ident) <> "<" <> T.intercalate ", " (map showText tsps) <> ">"
-    showText TSUnit = "unit"
+    showText (TSNamedType ident []) = T.pack (identName ident)
+    showText (TSNamedType ident tsps) = T.pack (identName ident) <> "<" <> T.intercalate ", " (map showText tsps) <> ">"
 
 type Parameter = Parameter' TypeSpecifier
 type Lit = Lit' TypeSpecifier

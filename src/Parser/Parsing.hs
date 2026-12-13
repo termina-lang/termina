@@ -40,11 +40,7 @@ lexer = Tok.makeTokenParser langDef
   where
     reservedNames =
       -- Basic Types
-      ["u8","u16","u32","u64"
-      ,"i8","i16","i32","i64"
-      ,"usize", "bool","char"
-      ,"f32","f64"
-      ,"unit"]
+      primitiveTypeNames
       ++ -- Struct and enum types
               -- Struct and enum types
              ["struct", "enum"]
@@ -483,7 +479,7 @@ definedTypeParser :: TerminaParser (TypeSpecifier ParserAnn)
 definedTypeParser = do
   name <- identParser
   typeParams <- option [] (angles (sepBy (wspcs *> typeParamParser <* wspcs) typeParamSeparator))
-  return $ TSDefinedType name typeParams
+  return $ TSNamedType name typeParams
 
   where
 
@@ -503,20 +499,17 @@ typeSpecifierParser =
   <|> inPortParser
   <|> outPortParser
   <|> accessPortParser
-  <|> (reserved "u8" >> return TSUInt8)
-  <|> (reserved "u16" >> return TSUInt16)
-  <|> (reserved "u32" >> return TSUInt32)
-  <|> (reserved "u64" >> return TSUInt64)
-  <|> (reserved "i8" >> return TSInt8)
-  <|> (reserved "i16" >> return TSInt16)
-  <|> (reserved "i32" >> return TSInt32)
-  <|> (reserved "i64" >> return TSInt64)
-  <|> (reserved "usize" >> return TSUSize)
-  <|> (reserved "bool" >> return TSBool)
-  <|> (reserved "char" >> return TSChar)
-  <|> (reserved "f32" >> return TSFloat32)
-  <|> (reserved "f64" >> return TSFloat64)
-  <|> (reserved "unit" >> return TSUnit)
+  <|> primitiveTypeParser
+
+-- | A primitive type, whose reserved name is read as the name of a type.
+primitiveTypeParser :: TerminaParser (TypeSpecifier ParserAnn)
+primitiveTypeParser =
+  (`TSNamedType` []) <$> locatedIdent (choice [ reserved name >> return name | name <- primitiveTypeNames ])
+
+-- | The names of the primitive types, which the language reserves.
+primitiveTypeNames :: [Identifier]
+primitiveTypeNames =
+  ["u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "usize", "bool", "char", "f32", "f64", "unit"]
 
 objectIdentifierParser :: TerminaParser Identifier
 objectIdentifierParser = do

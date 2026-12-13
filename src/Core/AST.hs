@@ -166,11 +166,10 @@ data TypeParameter' expr a =
   | TypeParamSize (expr a)
   deriving (Show, Ord, Eq, Functor, Foldable)
 
+-- | A type as the source writes it. A primitive type is written by its name,
+-- which the language reserves.
 data TypeSpecifier' expr a
-  = TSUInt8 | TSUInt16 | TSUInt32 | TSUInt64
-  | TSInt8 | TSInt16 | TSInt32 | TSInt64 | TSUSize
-  | TSBool | TSChar | TSFloat32 | TSFloat64
-  | TSDefinedType (Ident a) [TypeParameter' expr a]
+  = TSNamedType (Ident a) [TypeParameter' expr a]
   | TSArray (TypeSpecifier' expr a) (expr a)
   -- Non-primitive types
   | TSReference AccessKind (TypeSpecifier' expr a)
@@ -182,7 +181,6 @@ data TypeSpecifier' expr a
   | TSSinkPort (TypeSpecifier' expr a) (Ident a)
   | TSInPort (TypeSpecifier' expr a) (Ident a)
   | TSOutPort (TypeSpecifier' expr a)
-  | TSUnit
   deriving (Show, Ord, Eq, Functor, Foldable)
 
 -- | Termina types
