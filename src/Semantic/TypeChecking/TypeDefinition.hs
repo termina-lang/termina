@@ -94,6 +94,19 @@ typeClassFieldDefinition clsId fldDependencies (ClassField (FieldDefinition fs_i
     _ -> return $ SAST.ClassField (fieldDef (buildFieldAnn annCF))
 typeClassFieldDefinition _ _ _ = error "Internal Error: not a field"
 
+-- | Check that a name written in the extends of an interface or in the provides
+-- of a class is an interface, with the error at the name.
+checkInterfaceName :: Ident ParserAnn -> SemanticMonad ()
+checkInterfaceName (Ident iface pann) =
+  catchError (getGlobalTypeDef loc iface)
+    (\_ -> throwError $ annotateError loc (EInterfaceNotFound iface)) >>= \case
+      TypeDefinition (Interface {}) _ -> return ()
+      _ -> throwError $ annotateError loc (EGlobalNotInterface iface)
+
+  where
+
+    loc = getLocation pann
+
 -- Type definition
 -- Here I am traversing lists serveral times, I prefer to be clear than
 -- proficient for the time being.
@@ -125,6 +138,8 @@ typeTypeDefinition ann (Enum ident evs_ts mds_ts) = do
 typeTypeDefinition ann (Interface RegularInterface ident extends members mds_ts) = do
   -- Check that the interface is not empty
   when (null members) (throwError $ annotateError ann (EInterfaceEmpty (identName ident)))
+  -- Check that every extended name is an interface
+  mapM_ checkInterfaceName extends
   -- Check that there are no repeated extended interfaces
   checkNoDuplicatedExtendedInterfaces (map identName extends)
   -- Check procedure names are unique
@@ -298,6 +313,8 @@ typeTypeDefinition ann (Class kind ident members provides mds_ts) =
         ClassField (FieldDefinition fid (SAST.ResolvedType fty@(TAccessPort accessTy) _) fieldAnn)
           | testAccess accessTy -> throwError $ annotateError (getLocation fieldAnn) (ETestAccessOutsideTestClass (identName ident, ann) (identName fid) fty)
         _ -> return ()
+    -- Check that every provided name is an interface
+    mapM_ checkInterfaceName provides
     checkClassKind ann (identName ident) kind (ty_fls, prcs, acts, mths, vws, cases) (map identName provides)
 
     -- Map from ClassNames to their definition (usefull after sorting by name and dep)

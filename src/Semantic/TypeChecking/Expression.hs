@@ -360,15 +360,15 @@ checkEmitterTargetClass _ _ _ _ = throwError $ annotateError Internal EInvalidEm
 collectExtendedInterfaces :: Location -> Identifier -> SemanticMonad [Identifier]
 collectExtendedInterfaces loc ident = do
   catchError (getGlobalTypeDef loc ident)
-    -- If the interface does not exist, we throw an error.
-    (\_ -> throwError $ annotateError loc (EInterfaceNotFound ident)) >>= \case {
+    -- The names reaching here were checked to be interfaces
+    (\_ -> throwError $ annotateError Internal EExpectedInterfaceType) >>= \case {
         -- If the global type is an interface, we return the procedures.
         (TypeDefinition (Interface _ _ extends _ _) _) -> (do
           -- If the interface is well-typed, this should not fail:
           extendedTree <- concat <$> traverse (collectExtendedInterfaces loc) (map identName extends)
           return $ map identName extends ++ extendedTree);
-        -- If the global type is not an interface, we throw an error.
-        _ -> throwError $ annotateError loc (EGlobalNotInterface ident)
+        -- Every name reaching here is an interface
+        _ -> throwError $ annotateError Internal EExpectedInterfaceType
     }
 
 -- | The procedures of an interface and of the ones it extends.
@@ -392,11 +392,11 @@ collectProvidedInterfaces loc = fmap reverse . foldM visit []
       | any ((ident ==) . globalDeclName) acc = return acc
       | otherwise =
           catchError (getGlobalTypeDef loc ident)
-            -- If the interface does not exist, we throw an error.
-            (\_ -> throwError $ annotateError loc (EInterfaceNotFound ident)) >>= \case {
+            -- The names reaching here were checked to be interfaces
+            (\_ -> throwError $ annotateError Internal EExpectedInterfaceType) >>= \case {
               iface@(TypeDefinition (Interface _ _ extends _ _) _) -> foldM visit (iface : acc) (map identName extends);
-              -- If the global type is not an interface, we throw an error.
-              _ -> throwError $ annotateError loc (EGlobalNotInterface ident)
+              -- Every name reaching here is an interface
+              _ -> throwError $ annotateError Internal EExpectedInterfaceType
             }
 
 
@@ -819,7 +819,7 @@ typeSizeParam :: Location
   -> PAST.TypeSpecifier ParserAnn
   -> TypeParameter ParserAnn
   -> SemanticMonad (SAST.Expression SemanticAnn)
-typeSizeParam loc typeObj _ (TypeParamIdentifier ident) = typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Name (identName ident) (undocumented loc)))
+typeSizeParam _loc typeObj _ (TypeParamIdentifier ident) = typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Name (identName ident) (identAnnotation ident)))
 typeSizeParam _loc typeObj _ (TypeParamSize s) = typeExpression (Just (TConstSubtype TUSize)) typeObj s
 typeSizeParam loc _ ts _ = throwError $ annotateError loc (EInvalidTypeSpecifier ts)
 
@@ -853,7 +853,7 @@ typeTypeSpecifier loc typeObj ts@(TSDefinedType name@(Ident "AtomicArrayAccess" 
     TypeParamTypeSpec ts' -> typeTypeSpecifier loc typeObj ts'
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
   tySizeParam <- case sizeParam of
-    TypeParamIdentifier ident ->  typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Name (identName ident) (undocumented loc)))
+    TypeParamIdentifier ident ->  typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Name (identName ident) (identAnnotation ident)))
     TypeParamSize s -> typeExpression (Just (TConstSubtype TUSize)) typeObj s
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
   return (SAST.ResolvedType (TAtomicArrayAccess tyTypeParam tySizeParam) (topLevelRefIdent name : idents))
@@ -872,7 +872,7 @@ typeTypeSpecifier loc typeObj ts@(TSDefinedType name@(Ident "AtomicArray" _) [ty
     TypeParamTypeSpec ts' -> typeTypeSpecifier loc typeObj ts'
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
   tySizeParam <- case sizeParam of
-    TypeParamIdentifier ident ->  typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Name (identName ident) (undocumented loc)))
+    TypeParamIdentifier ident ->  typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Name (identName ident) (identAnnotation ident)))
     TypeParamSize s -> typeExpression (Just (TConstSubtype TUSize)) typeObj s
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
   return (SAST.ResolvedType (TAtomicArray tyTypeParam tySizeParam) (topLevelRefIdent name : idents))
@@ -912,7 +912,7 @@ typeTypeSpecifier loc typeObj ts@(TSDefinedType name@(Ident "MsgQueue" _) [typeP
     TypeParamTypeSpec ts' -> typeTypeSpecifier loc typeObj ts'
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
   tySizeParam <- case sizeParam of
-    TypeParamIdentifier ident ->  typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Name (identName ident) (undocumented loc)))
+    TypeParamIdentifier ident ->  typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Name (identName ident) (identAnnotation ident)))
     TypeParamSize s -> typeExpression (Just (TConstSubtype TUSize)) typeObj s
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
   return (SAST.ResolvedType (TMsgQueue tyTypeParam tySizeParam) (topLevelRefIdent name : idents))
@@ -922,7 +922,7 @@ typeTypeSpecifier loc typeObj ts@(TSDefinedType name@(Ident "Pool" _) [typeParam
     TypeParamTypeSpec ts' -> typeTypeSpecifier loc typeObj ts'
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
   tySizeParam <- case sizeParam of
-    TypeParamIdentifier ident ->  typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Name (identName ident) (undocumented loc)))
+    TypeParamIdentifier ident ->  typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Name (identName ident) (identAnnotation ident)))
     TypeParamSize s -> typeExpression (Just (TConstSubtype TUSize)) typeObj s
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
   return (SAST.ResolvedType (TPool tyTypeParam tySizeParam) (topLevelRefIdent name : idents))
@@ -932,7 +932,7 @@ typeTypeSpecifier loc typeObj ts@(TSDefinedType name@(Ident "Deque" _) [typePara
     TypeParamTypeSpec ts' -> typeTypeSpecifier loc typeObj ts'
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
   tySizeParam <- case sizeParam of
-    TypeParamIdentifier ident ->  typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Name (identName ident) (undocumented loc)))
+    TypeParamIdentifier ident ->  typeExpression (Just (TConstSubtype TUSize)) typeObj (AccessObject (Name (identName ident) (identAnnotation ident)))
     TypeParamSize s -> typeExpression (Just (TConstSubtype TUSize)) typeObj s
     _ -> throwError $ annotateError loc (EInvalidTypeSpecifier ts)
   return (SAST.ResolvedType (TDeque tyTypeParam tySizeParam) (topLevelRefIdent name : idents))
@@ -972,9 +972,11 @@ typeTypeSpecifier loc typeObj (TSArray ts s) = do
   arraySize <- catchMismatch loc EArrayIndexNotUSize
       (typeExpression (Just (TConstSubtype TUSize)) typeObj s)
   return (SAST.ResolvedType (TArray ty arraySize) idents)
-typeTypeSpecifier loc _typeObj (TSDefinedType name@(Ident ident _) []) = do
+typeTypeSpecifier _loc _typeObj (TSDefinedType name@(Ident ident nameAnn) []) = do
+  -- The errors on the type are given at its name
+  let nameLoc = getLocation nameAnn
   -- Check that the type was defined
-  glbTypeDecl <- getGlobalTypeDef loc ident
+  glbTypeDecl <- getGlobalTypeDef nameLoc ident
   let loc' = getLocation (getAnnotation glbTypeDecl)
   -- | Check that the location of the type is in the dependencies set
   -- of the current module. This is important because the type
@@ -988,7 +990,7 @@ typeTypeSpecifier loc _typeObj (TSDefinedType name@(Ident ident _) []) = do
       if S.member qualifiedName visibleMods then
         return ()
       else
-        throwError $ annotateError loc (ETypeNotInScope ident qualifiedName)
+        throwError $ annotateError nameLoc (ETypeNotInScope ident qualifiedName)
     _ -> return ()
 
   ty <- case glbTypeDecl of
@@ -996,7 +998,7 @@ typeTypeSpecifier loc _typeObj (TSDefinedType name@(Ident ident _) []) = do
     TypeDefinition (Enum e _ _) _ -> return $ TEnum (identName e)
     TypeDefinition (Class clsKind c _ _ _) _ -> return $ TGlobal clsKind (identName c)
     TypeDefinition (Interface kind i _ _ _) _ -> return $ TInterface kind (identName i)
-    _ -> throwError $ annotateError loc (EGlobalNotType (ident, loc'))
+    _ -> throwError $ annotateError nameLoc (EGlobalNotType (ident, loc'))
   return (SAST.ResolvedType ty [topLevelRefIdent name])
 typeTypeSpecifier loc typeObj (TSReference ak ts) = do
   SAST.ResolvedType ty idents <- typeTypeSpecifier loc typeObj ts
