@@ -45,9 +45,6 @@ data Error
   | EContinueActionNotFound -- ^ Action not found in continue statement (Internal)
   | EMissingIdentifier -- ^ Missing identifier (Internal)
   | EMatchCaseInternalError -- ^ Internal error in match case (Internal)
-  | EStructDefEmpty Identifier -- ^ Empty struct definition (Internal)
-  | EEnumDefEmpty Identifier -- ^ Empty enum definition (Internal)
-  | EInterfaceEmpty Identifier -- ^ Empty interface definition (Internal)
   | ESystemInterfaceDefinition Identifier -- ^ System interface definition (Internal)
   | EInvalidConstExprType (TerminaType SemanticAnn) -- ^ Invalid constant expression type (Internal)
   | EInvalidArrayIndexing (TerminaType SemanticAnn) -- ^ Invalid array indexing

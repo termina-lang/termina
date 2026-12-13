@@ -115,8 +115,6 @@ typeTypeDefinition :: Location -> TypeDef ParserAnn -> SemanticMonad (SAST.TypeD
 -- Check Type definitions
 typeTypeDefinition ann (Struct ident fs_ts mds_ts) = do
   -- Check every type is well-defined:
-  -- Check that the struct is not empty
-  when (Prelude.null fs_ts) (throwError $ annotateError ann (EStructDefEmpty (identName ident)))
   -- Check that every field is well-defined
   fs_ty <- mapM typeFieldDefinition fs_ts
   -- Check field names are unique
@@ -126,8 +124,6 @@ typeTypeDefinition ann (Struct ident fs_ts mds_ts) = do
   -- If everything is fine, return same struct
   return (SAST.Struct (binderIdent ident) fs_ty mds_ty)
 typeTypeDefinition ann (Enum ident evs_ts mds_ts) = do
-  -- Check that the enum is not empty
-  when (Prelude.null evs_ts) (throwError $ annotateError ann (EEnumDefEmpty (identName ident)))
   -- Check the enum variants are well-defined
   evs_ty <- mapM (typeEnumVariant ann) evs_ts
   -- Check names are unique
@@ -137,8 +133,6 @@ typeTypeDefinition ann (Enum ident evs_ts mds_ts) = do
   -- If everything is fine, return the same definition.
   return (Enum (binderIdent ident) evs_ty mds_ty)
 typeTypeDefinition ann (Interface RegularInterface ident extends members mds_ts) = do
-  -- Check that the interface is not empty
-  when (null members) (throwError $ annotateError ann (EInterfaceEmpty (identName ident)))
   -- Check that every extended name is an interface
   mapM_ checkInterfaceName extends
   -- Check that there are no repeated extended interfaces
