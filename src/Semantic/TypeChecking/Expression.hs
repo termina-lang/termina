@@ -512,7 +512,7 @@ typeObject getVarTy (MemberAccess obj ident ann) = do
   let (typed_obj, obj_ak, obj_ty) =
         maybe (typed_obj', obj_ak', obj_ty') (unBox typed_obj', Mutable, ) (isBox obj_ty')
   -- | A field of a constant is itself a constant.
-  ft <- (\(fty, fann) -> (partTy obj_ty fty, fann)) <$> getMemberField (getLocation ann) (withoutConst obj_ty) (identName ident)
+  ft <- (\(fty, fann) -> (partTy obj_ty fty, fann)) <$> getMemberField (getLocation (identAnnotation ident)) (withoutConst obj_ty) (identName ident)
   case ft of
     (fty@(TAccessPort (TInterface _ _)), SemanticAnn (FSem (AccessPortField _)) _) ->
       checkObjectNotMoved (getLocation ann) $ SAST.MemberAccess typed_obj (memberRefIdent (memberOwner (withoutConst obj_ty)) ident) $ buildExpAnnAccessPortObj ann obj_ak fty
@@ -532,7 +532,7 @@ typeObject getVarTy (DereferenceMemberAccess obj ident ann) = do
   (_, obj_ty) <- getObjType typed_obj
   case obj_ty of
     TReference ak rTy -> do
-      ft <- getMemberField (getLocation ann) rTy (identName ident)
+      ft <- getMemberField (getLocation (identAnnotation ident)) rTy (identName ident)
       case ft of
         (fty@(TAccessPort (TInterface _ _)), SemanticAnn (FSem (AccessPortField _)) _) ->
           checkObjectNotMoved (getLocation ann) $ SAST.DereferenceMemberAccess typed_obj (memberRefIdent (memberOwner rTy) ident) $ buildExpAnnAccessPortObj ann ak fty
@@ -543,10 +543,10 @@ typeMemberFunctionCall ::
   ParserAnn
   -> AccessKind
   -> SAST.TerminaType SemanticAnn -- ^ type of the object
-  -> Identifier -- ^ type of the member function to be called
+  -> Ident ParserAnn -- ^ name of the member function to be called
   -> [Expression ParserAnn] -- ^ arguments
   -> SemanticMonad (([SAST.Parameter SemanticAnn], [SAST.Expression SemanticAnn]), SAST.TerminaType SemanticAnn)
-typeMemberFunctionCall ann ak obj_ty ident args =
+typeMemberFunctionCall ann ak obj_ty (Ident ident identAnn) args =
   -- Calling a self method or viewer. We must not allow calling a procedure.
   case obj_ty of
     TGlobal _clsKind dident -> getGlobalTypeDef (getLocation ann) dident >>=
@@ -567,7 +567,7 @@ typeMemberFunctionCall ann ak obj_ty ident args =
                       (typeArgument (SAST.terminaType (paramType p)) e)) (zip ps [0 :: Integer ..]) args
                   fty <- maybe (throwError $ annotateError Internal EInvalidMemberFunctionTypeAnnotation) return (getTypeSemAnn anns)
                   return ((ps, typed_args), fty)
-                Nothing -> throwError $ annotateError (getLocation ann) (EMemberAccessNotFunction ident)
+                Nothing -> throwError $ annotateError memberLoc (EMemberAccessNotFunction ident)
           ;
         _ -> throwError $ annotateError Internal EExpectedClassType
       }
@@ -577,12 +577,12 @@ typeMemberFunctionCall ann ak obj_ty ident args =
             TypeDefinition (Interface _ _identTy extends members _mods) _ -> (do
               extendedProcedures <- concat <$> traverse (fmap M.elems . collectInterfaceProcedures (getLocation ann)) (map identName extends)
               case findInterfaceProcedure ident (members ++ extendedProcedures) of
-                Nothing -> throwError $ annotateError (getLocation ann) (EUnknownProcedure ident)
+                Nothing -> throwError $ annotateError memberLoc (EUnknownProcedure ident)
                 Just (ak', ps, procAnn) -> do
                   let loc = getLocation procAnn
                   -- | Check that the access kind is correct.
                   -- If the self reference is immutable, we cannot call a mutable procedure.
-                  when (ak == Immutable && ak' /= Immutable) (throwError $ annotateError (getLocation ann) EInvalidAccessToProcedureFromImmutableSelfReference)
+                  when (ak == Immutable && ak' /= Immutable) (throwError $ annotateError memberLoc EInvalidAccessToProcedureFromImmutableSelfReference)
                   let (psLen , asLen) = (length ps, length args)
                   when (psLen < asLen) (throwError $ annotateError (getLocation ann) (EProcedureCallExtraArgs (ident, ps, loc) (fromIntegral asLen)))
                   when (psLen > asLen) (throwError $ annotateError (getLocation ann) (EProcedureCallMissingArgs (ident, ps, loc) (fromIntegral asLen)))
@@ -594,7 +594,7 @@ typeMemberFunctionCall ann ak obj_ty ident args =
             _ -> throwError $ annotateError Internal EExpectedInterfaceType
       }
     TAccessPort (TAllocator ty_pool) -> do
-      when (ak == Immutable) (throwError $ annotateError (getLocation ann) EInvalidAccessToProcedureFromImmutableSelfReference)
+      when (ak == Immutable) (throwError $ annotateError memberLoc EInvalidAccessToProcedureFromImmutableSelfReference)
       case ident of
         "alloc" ->
           case args of
@@ -612,7 +612,7 @@ typeMemberFunctionCall ann ak obj_ty ident args =
               return (([builtinParameter "element" (TBoxSubtype ty_pool)], [typed_arg]), TUnit)
             [] -> throwError $ annotateError (getLocation ann) (EProcedureCallMissingArgs ("free", [builtinParameter "element" (TBoxSubtype ty_pool)], Builtin) 0)
             _ -> throwError $ annotateError (getLocation ann) (EProcedureCallExtraArgs ("free", [builtinParameter "element" (TBoxSubtype ty_pool)], Builtin) (fromIntegral (length args)))
-        _ -> throwError $ annotateError (getLocation ann) (EUnknownProcedure ident)
+        _ -> throwError $ annotateError memberLoc (EUnknownProcedure ident)
     TAccessPort (TAtomicAccess ty_atomic) -> do
       case ident of
         "load" ->
@@ -624,7 +624,7 @@ typeMemberFunctionCall ann ak obj_ty ident args =
             [] -> throwError $ annotateError (getLocation ann) (EProcedureCallMissingArgs ("load", [builtinParameter "p" (TReference Mutable ty_atomic)], Builtin) 0)
             _ -> throwError $ annotateError (getLocation ann) (EProcedureCallExtraArgs ("load", [builtinParameter "p" (TReference Mutable ty_atomic)], Builtin) (fromIntegral (length args)))
         "store" -> do
-          when (ak == Immutable) (throwError $ annotateError (getLocation ann) EInvalidAccessToProcedureFromImmutableSelfReference)
+          when (ak == Immutable) (throwError $ annotateError memberLoc EInvalidAccessToProcedureFromImmutableSelfReference)
           case args of
             [value] -> do
               typed_value <- catchMismatch (getLocation ann) (EProcedureCallArgTypeMismatch ("store", builtinParameter "v" ty_atomic, Builtin) 0)
@@ -636,7 +636,7 @@ typeMemberFunctionCall ann ak obj_ty ident args =
           mutableCall
           checkFetchAddType "fetch_add" ty_atomic
           typeBuiltinArgs "fetch_add" [builtinParameter "v" ty_atomic, builtinParameter "p" (TReference Mutable ty_atomic)]
-        _ -> throwError $ annotateError (getLocation ann) (EUnknownProcedure ident)
+        _ -> throwError $ annotateError memberLoc (EUnknownProcedure ident)
     TAccessPort (TAtomicArrayAccess ty_atomic _size) ->
       case ident of
         "load_index" ->
@@ -651,7 +651,7 @@ typeMemberFunctionCall ann ak obj_ty ident args =
               throwError $ annotateError (getLocation ann) (EProcedureCallMissingArgs ("load_index", [builtinParameter "idx" TUSize, builtinParameter "p" (TReference Mutable ty_atomic)], Builtin) (fromIntegral (length args)))
               else throwError $ annotateError (getLocation ann) (EProcedureCallExtraArgs ("load_index", [builtinParameter "idx" TUSize, builtinParameter "p" (TReference Mutable ty_atomic)], Builtin) (fromIntegral (length args)))
         "store_index" -> do
-          when (ak == Immutable) (throwError $ annotateError (getLocation ann) EInvalidAccessToProcedureFromImmutableSelfReference)
+          when (ak == Immutable) (throwError $ annotateError memberLoc EInvalidAccessToProcedureFromImmutableSelfReference)
           case args of
             [index, retval] -> do
               typed_idx <- catchMismatch (getLocation ann) (EProcedureCallArgTypeMismatch ("store_index", builtinParameter "idx" TUSize, Builtin) 0)
@@ -666,9 +666,9 @@ typeMemberFunctionCall ann ak obj_ty ident args =
           mutableCall
           checkFetchAddType "fetch_add_index" ty_atomic
           typeBuiltinArgs "fetch_add_index" [builtinParameter "idx" TUSize, builtinParameter "v" ty_atomic, builtinParameter "p" (TReference Mutable ty_atomic)]
-        _ -> throwError $ annotateError (getLocation ann) (EUnknownProcedure ident)
+        _ -> throwError $ annotateError memberLoc (EUnknownProcedure ident)
     TOutPort ty -> do
-      when (ak == Immutable) (throwError $ annotateError (getLocation ann) EInvalidAccessToOutPortFromImmutableSelfReference)
+      when (ak == Immutable) (throwError $ annotateError memberLoc EInvalidAccessToOutPortFromImmutableSelfReference)
       case ident of
         -- send(T)
         "send" ->
@@ -680,7 +680,7 @@ typeMemberFunctionCall ann ak obj_ty ident args =
             _ -> throwError $ annotateError (getLocation ann) (EOutboundPortSendInvalidNumArgs (fromIntegral $ length args))
         _ -> throwError $ annotateError (getLocation ann) $ EOutboundPortInvalidProcedure ident
     TAccessPort (TDequeAccess ty_deque) -> do
-      when (ak == Immutable) (throwError $ annotateError (getLocation ann) EInvalidAccessToProcedureFromImmutableSelfReference)
+      when (ak == Immutable) (throwError $ annotateError memberLoc EInvalidAccessToProcedureFromImmutableSelfReference)
       let opt = builtinParameter "opt" (TReference Mutable (TOption (TBoxSubtype ty_deque)))
           box = builtinParameter "element" (TBoxSubtype ty_deque)
       case ident of
@@ -690,12 +690,12 @@ typeMemberFunctionCall ann ak obj_ty ident args =
         "put_front" -> typeBuiltinArgs "put_front" [box]
         "try_put" -> typeBuiltinArgs "try_put" [box, builtinParameter "rejected" (SAST.terminaType (paramType opt))]
         "replace" -> typeBuiltinArgs "replace" [box, builtinParameter "evicted" (SAST.terminaType (paramType opt))]
-        _ -> throwError $ annotateError (getLocation ann) (EUnknownProcedure ident)
+        _ -> throwError $ annotateError memberLoc (EUnknownProcedure ident)
     -- | A case fires the emitter that takes the place of a real one
     TAccessPort (TTestEmitterAccess ty_event) ->
       case ident of
         "fire" -> mutableCall >> typeBuiltinArgs "fire" [builtinParameter "value" ty_event]
-        _ -> throwError $ annotateError (getLocation ann) (EUnknownProcedure ident)
+        _ -> throwError $ annotateError memberLoc (EUnknownProcedure ident)
     -- | A case reads, without blocking, what the unit has sent
     TAccessPort (TTestChannelAccess ty_msg) ->
       case ident of
@@ -706,14 +706,17 @@ typeMemberFunctionCall ann ak obj_ty ident args =
         "discard" -> case ty_msg of
           TBoxSubtype _ -> throwError $ annotateError (getLocation ann) (ETestChannelDiscardBox ty_msg)
           _ -> mutableCall >> typeBuiltinArgs "discard" []
-        _ -> throwError $ annotateError (getLocation ann) (EUnknownProcedure ident)
+        _ -> throwError $ annotateError memberLoc (EUnknownProcedure ident)
     ty -> throwError $ annotateError (getLocation ann) (EMemberFunctionCallInvalidType ty)
 
   where
 
+    -- | The errors on the member are given at its name
+    memberLoc = getLocation identAnn
+
     -- | A procedure that changes the component cannot be called through an
     -- immutable self reference
-    mutableCall = when (ak == Immutable) (throwError $ annotateError (getLocation ann) EInvalidAccessToProcedureFromImmutableSelfReference)
+    mutableCall = when (ak == Immutable) (throwError $ annotateError memberLoc EInvalidAccessToProcedureFromImmutableSelfReference)
 
     -- | An atomic addition is defined on the unsigned integer types only
     checkFetchAddType :: Identifier -> SAST.TerminaType SemanticAnn -> SemanticMonad ()
@@ -1673,7 +1676,7 @@ typeExpression expectedType typeObj (ReferenceExpression refKind rhs_e pann) =
 ---------------------------------------
 -- | Function Expression.  A tradicional function call
 typeExpression expectedType _ (FunctionCall ident args ann) = do
-  (ps, retty, mode, funcLocation) <- getFunctionTy (getLocation ann) (identName ident)
+  (ps, retty, mode, funcLocation) <- getFunctionTy (getLocation (identAnnotation ident)) (identName ident)
   -- | A call that never comes back has no value, and the statement that
   -- makes it is the only place it may appear (see typeNoReturnCall)
   when (mode == NoReturn) $
@@ -1684,7 +1687,7 @@ typeExpression expectedType _ (FunctionCall ident args ann) = do
 typeExpression expectedType typeObj (MemberFunctionCall obj ident args ann) = do
   obj_typed <- typeObj obj
   (ak, obj_ty) <- getObjType obj_typed
-  ((ps, typed_args), fty) <- typeMemberFunctionCall ann ak obj_ty (identName ident) args
+  ((ps, typed_args), fty) <- typeMemberFunctionCall ann ak obj_ty ident args
   checkExpectedTy (getLocation ann) expectedType fty
   return $ SAST.MemberFunctionCall obj_typed (memberRefIdent (memberOwner obj_ty) ident) typed_args (buildExpAnnApp ann ps fty)
 typeExpression expectedType typeObj (DerefMemberFunctionCall obj ident args ann) = do
@@ -1696,7 +1699,7 @@ typeExpression expectedType typeObj (DerefMemberFunctionCall obj ident args ann)
       -- account that, for the time being, when we are accessing a member function through
       -- a reference, the object (self) can only be of a user-defined class type. There
       -- cannot be references to ports.
-      ((ps, typed_args), fty) <- typeMemberFunctionCall ann ak rTy (identName ident) args
+      ((ps, typed_args), fty) <- typeMemberFunctionCall ann ak rTy ident args
       checkExpectedTy (getLocation ann) expectedType fty
       return $ SAST.DerefMemberFunctionCall obj_typed (memberRefIdent (memberOwner rTy) ident) typed_args (buildExpAnnApp ann ps fty)
     ty -> throwError $ annotateError (getLocation ann) $ EDereferenceInvalidType ty

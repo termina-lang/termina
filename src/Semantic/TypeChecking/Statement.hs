@@ -132,7 +132,7 @@ typeStatement retTy (ForLoopStmt it_id it_ts from_expr to_expr mWhile body_stmt 
 typeStatement _retTy (SingleExpStmt expr anns) = do
   let typeUnitExpression = case expr of
         FunctionCall ident args cann -> do
-          (ps, retty, mode, funcLocation) <- getFunctionTy (getLocation cann) (identName ident)
+          (ps, retty, mode, funcLocation) <- getFunctionTy (getLocation (identAnnotation ident)) (identName ident)
           typed_call <- typeFunctionCall (Just TUnit) ident ps retty funcLocation args cann
           return (typed_call, if mode == NoReturn then buildNoReturnCallStmtAnn else buildStmtAnn)
         _ -> do
@@ -343,14 +343,14 @@ typeStatement _ (ContinueStmt contE anns) =
     MemberFunctionCall obj ident args ann -> do
       obj_typed <- typeRHSObject obj
       (_, obj_ty) <- getObjType obj_typed
-      ((ps, typed_args), fty) <- typeActionCall ann obj_ty (identName ident) args
+      ((ps, typed_args), fty) <- typeActionCall ann obj_ty ident args
       return $ SAST.ContinueStmt (SAST.MemberFunctionCall obj_typed (memberRefIdent (memberOwner obj_ty) ident) typed_args (buildExpAnnApp ann ps fty)) (buildStmtAnn anns)
     DerefMemberFunctionCall obj ident args ann -> do
       obj_typed <- typeRHSObject obj
       (_, obj_ty) <- getObjType obj_typed
       case obj_ty of
         TReference _ rTy -> do
-          ((ps, typed_args), fty) <- typeActionCall ann rTy (identName ident) args
+          ((ps, typed_args), fty) <- typeActionCall ann rTy ident args
           return $ SAST.ContinueStmt (SAST.DerefMemberFunctionCall obj_typed (memberRefIdent (memberOwner rTy) ident) typed_args (buildExpAnnApp ann ps fty)) (buildStmtAnn anns)
         ty -> throwError $ annotateError (getLocation anns) $ EDereferenceInvalidType ty
     _ -> throwError $ annotateError (getLocation anns) EContinueInvalidExpression
@@ -360,17 +360,17 @@ typeStatement _ (ContinueStmt contE anns) =
     typeActionCall ::
       ParserAnn
       -> SAST.TerminaType SemanticAnn -- ^ type of the object
-      -> Identifier -- ^ type of the member function to be called
+      -> Ident ParserAnn -- ^ name of the action to be continued
       -> [Expression ParserAnn] -- ^ arguments
       -> SemanticMonad (([SAST.Parameter SemanticAnn], [SAST.Expression SemanticAnn]), SAST.TerminaType SemanticAnn)
-    typeActionCall ann obj_ty ident args =
+    typeActionCall ann obj_ty (Ident ident identAnn) args =
       case obj_ty of
         TGlobal _ dident -> getGlobalTypeDef (getLocation ann) dident >>=
           \case{
             -- This case corresponds to a call to an inner method or viewer from the self object.
             TypeDefinition (Class _ _identTy cls _provides _mods) _ ->
               case findClassViewerOrMethod ident cls of
-                Just _ -> throwError $ annotateError (getLocation ann) (EContinueInvalidMethodOrViewerCall ident)
+                Just _ -> throwError $ annotateError (getLocation identAnn) (EContinueInvalidMethodOrViewerCall ident)
                 Nothing ->
                   case findClassAction ident cls of
                     Just (Just param@(Parameter _ ty _), SemanticAnn _ loc) ->
