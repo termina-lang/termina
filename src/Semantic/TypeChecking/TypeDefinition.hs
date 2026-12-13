@@ -428,7 +428,7 @@ typeTypeDefinition ann (Class kind ident members provides mds_ts) =
     checkTriggeredAction :: M.Map Identifier (Maybe (SAST.Parameter SemanticAnn), Location)
       -> SAST.ClassMember SemanticAnn
       -> SemanticMonad ()
-    checkTriggeredAction actions (SAST.ClassField (SAST.FieldDefinition _ (SAST.ResolvedType (TSinkPort port_ty act) _) fann)) =
+    checkTriggeredAction actions (SAST.ClassField (SAST.FieldDefinition _ (SAST.ResolvedType (TSinkPort port_ty act) idents) fann)) =
       case M.lookup act actions of
         Just (Just p, actloc) -> do
           let pty = SAST.terminaType (paramType p)
@@ -440,10 +440,10 @@ typeTypeDefinition ann (Class kind ident members provides mds_ts) =
           -- If the action is defined, check that the parameter type matches
             sameTyOrError (getLocation fann) port_ty TUnit
         Nothing ->
-          -- If the action is not defined, throw an error
-          throwError $ annotateError (getLocation fann) (EUnknownAction act)
+          -- If the action is not defined, throw an error at its name
+          actionLoc idents >>= \loc -> throwError $ annotateError loc (EUnknownAction act)
 
-    checkTriggeredAction actions (SAST.ClassField (SAST.FieldDefinition _ (SAST.ResolvedType (TInPort port_ty act) _) fann)) =
+    checkTriggeredAction actions (SAST.ClassField (SAST.FieldDefinition _ (SAST.ResolvedType (TInPort port_ty act) idents) fann)) =
       case M.lookup act actions of
         Just (Just p, actloc) -> do
           let pty = SAST.terminaType (paramType p)
@@ -455,9 +455,17 @@ typeTypeDefinition ann (Class kind ident members provides mds_ts) =
           -- If the action is defined, check that the parameter type matches
             sameTyOrError (getLocation fann) port_ty TUnit
         Nothing ->
-          -- If the action is not defined, throw an error
-          throwError $ annotateError (getLocation fann) (EUnknownAction act)
+          -- If the action is not defined, throw an error at its name
+          actionLoc idents >>= \loc -> throwError $ annotateError loc (EUnknownAction act)
     checkTriggeredAction _ _ = return ()
+
+    -- | The position of the action that a port triggers, which is the name of
+    -- a member among the names written in the type of the port
+    actionLoc :: [Ident SemanticAnn] -> SemanticMonad Location
+    actionLoc idents =
+      case [ getLocation identAnn | Ident _ identAnn@(SemanticAnn (ISem (MemberRef _)) _) <- idents ] of
+        (loc : _) -> return loc
+        [] -> throwError $ annotateError Internal EMalformedClassTyping
 
 ----------------------------------------
 -- Field definition helpers.

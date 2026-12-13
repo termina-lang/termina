@@ -306,7 +306,7 @@ typeStatement retTy (MatchStmt matchE cases mDefaultCase ann) = do
         -> Identifier -> SemanticMonad (SAST.MatchCase SemanticAnn)
       typeMatchCase enumId loc caseMap variantMap caseId =
         case M.lookup caseId variantMap of
-          Nothing -> throwError $ annotateError (getLocation ann) (EMatchCaseUnknownVariant caseId)
+          Nothing -> throwError $ annotateError (getLocation (identAnnotation (matchIdentifier c))) (EMatchCaseUnknownVariant caseId)
           Just (EnumVariant _ vData _) ->  typeMatchCase' c (map SAST.terminaType vData)
 
         where

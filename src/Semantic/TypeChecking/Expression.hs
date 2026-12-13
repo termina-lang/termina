@@ -1134,12 +1134,12 @@ typeAssignmentExpression expected_type typeObj (EnumVariantInitializer id_ty var
     TEnum id_expected -> do
       unless (id_expected == (identName id_ty)) (throwError $ annotateError (getLocation pann) (EEnumInitializerExpectedTypeMismatch (TEnum id_expected) (TEnum (identName id_ty))))
       -- | Enum Variant
-      getEnumTy (getLocation pann) (identName id_ty)
+      getEnumTy (getLocation (identAnnotation id_ty)) (identName id_ty)
       >>= \case {
         TypeDefinition (Enum enumId ty_vs _mods) enumAnn ->
           let loc = getLocation enumAnn in
           case Data.List.find ((identName variant ==) . identName . variantIdentifier) ty_vs of
-            Nothing -> throwError $ annotateError (getLocation pann) (EEnumVariantNotFound (identName enumId) (identName variant))
+            Nothing -> throwError $ annotateError (getLocation (identAnnotation variant)) (EEnumVariantNotFound (identName enumId) (identName variant))
             Just (EnumVariant _ resolvedTys _) ->
               let ps = map SAST.terminaType resolvedTys
                   (psLen , asLen ) = (length ps, length args) in
@@ -1708,7 +1708,7 @@ typeExpression expectedType typeObj (IsEnumVariantExpression value id_ty variant
   lhs_decl <- case obj_ty of
     TEnum lhs_id -> do
       unless (lhs_id == (identName id_ty)) (throwError $ annotateError (getLocation pann) (EIsVariantEnumTypeMismatch lhs_id (identName id_ty)))
-      getEnumTy (getLocation pann) (identName id_ty)
+      getEnumTy (getLocation (identAnnotation id_ty)) (identName id_ty)
     _ -> throwError $ annotateError (getLocation pann) (EIsVariantInvalidType obj_ty)
   case lhs_decl of
     TypeDefinition (Enum lhs_enum ty_vs _mods) _ ->
@@ -1716,7 +1716,7 @@ typeExpression expectedType typeObj (IsEnumVariantExpression value id_ty variant
         Just (EnumVariant {}) -> do
           checkExpectedTy (getLocation pann) expectedType test_ty
           return $ SAST.IsEnumVariantExpression value_typed (topLevelRefIdent id_ty) (memberRefIdent (identName id_ty) variant_id) (buildExpAnn pann test_ty)
-        Nothing -> throwError $ annotateError (getLocation pann) (EEnumVariantNotFound (identName lhs_enum) (identName variant_id))
+        Nothing -> throwError $ annotateError (getLocation (identAnnotation variant_id)) (EEnumVariantNotFound (identName lhs_enum) (identName variant_id))
     _ -> throwError $ annotateError Internal EExpectedEnumType
 typeExpression expectedType typeObj (IsMonadicVariantExpression value variant_id pann) = do
   case variant_id of
