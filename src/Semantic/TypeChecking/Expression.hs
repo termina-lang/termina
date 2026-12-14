@@ -1662,9 +1662,9 @@ typeExpression expectedType typeObj (ReferenceExpression refKind rhs_e pann) =
 
     checkReferenceAccessKind :: AccessKind -> SemanticMonad ()
     checkReferenceAccessKind obj_ak =
-      case (obj_ak, refKind) of
-        (Immutable, Mutable) -> throwError $ annotateError (getLocation pann) EMutableReferenceToImmutable
-        (Private, Mutable) -> throwError $ annotateError (getLocation pann) EMutableReferenceToPrivate
+      case (obj_ak, writable refKind) of
+        (Immutable, True) -> throwError $ annotateError (getLocation pann) EMutableReferenceToImmutable
+        (Private, True) -> throwError $ annotateError (getLocation pann) EMutableReferenceToPrivate
         _ -> return ()
 
     -- | A reference to the part of an array object with elements of the type.

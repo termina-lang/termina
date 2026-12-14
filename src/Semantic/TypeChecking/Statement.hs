@@ -48,7 +48,8 @@ typeStatement _retTy (DeclarationStmt lhs_id lhs_ak lhs_ts expr anns) = do
   case lhs_ak of
     Mutable -> insertLocalMutObj (getLocation anns) (identName lhs_id) lhs_type
     Immutable -> insertLocalImmutObj (getLocation anns) (identName lhs_id) lhs_type
-    Private -> throwError $ annotateError Internal (EInvalidObjectDeclaration (identName lhs_id))
+    -- | Only var and let declare an object
+    _ -> throwError $ annotateError Internal (EInvalidObjectDeclaration (identName lhs_id))
   -- Return annotated declaration
   return (SAST.DeclarationStmt (binderIdent lhs_id) lhs_ak lhs_resolved_type ety (buildStmtAnn anns))
 typeStatement _retTy (AssignmentStmt lhs_o rhs_expr anns) = do

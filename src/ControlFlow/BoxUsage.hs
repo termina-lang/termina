@@ -44,7 +44,7 @@ useArguments e@(AccessObject (Name ident ann))
       let loc = getLocation ann in
       safeMoveBox ident loc
     -- | An option-box parameter handed on to another procedure, which fills it
-    Just (TReference Mutable (TOption (TBoxSubtype _))) ->
+    Just (TWritableRef (TOption (TBoxSubtype _))) ->
       allocOptionBox ident (getLocation ann)
     _ -> useExpression e
 -- | An option-box built in the argument moves the box it holds
@@ -70,7 +70,7 @@ useObject = walkObject ObjectVisitor
         (\case {
             TOption (TBoxSubtype _) -> moveOptionBox ident loc >> safeUseVariable ident;
             -- | An option-box parameter is only written
-            TReference Mutable (TOption (TBoxSubtype _)) -> throwError $ annotateError loc (EOptionBoxParamNotFilled ident);
+            TWritableRef (TOption (TBoxSubtype _)) -> throwError $ annotateError loc (EOptionBoxParamNotFilled ident);
             _ -> safeUseVariable ident
         }) (getTypeSemAnn ann)
     -- A field is not recorded. The set this pass keeps holds the names of the

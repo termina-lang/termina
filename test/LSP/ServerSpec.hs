@@ -115,6 +115,7 @@ deviceModule = T.unlines
   , "    procedure fill(&mut self, buf : &mut [u8; 4]);"
   , "    procedure peek(&self, level : &mut u16, key : u8);"
   , "    procedure reset(&mut self);"
+  , "    procedure measure(&mut self, value : &out u32);"
   , "};" ]
 
 -- | An application in app/ and a library in lib/ with a test, which the application

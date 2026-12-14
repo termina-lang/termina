@@ -4,6 +4,8 @@
 {-# LANGUAGE KindSignatures    #-}
 {-# LANGUAGE InstanceSigs #-}
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE PatternSynonyms #-}
+{-# LANGUAGE ViewPatterns #-}
 
 -- | Module defining core AST
 
@@ -352,11 +354,23 @@ instance (ShowText (expr a)) => ShowText (TerminaType' expr a) where
     showText (TOutPort ts) = "out " <> showText ts
     showText TUnit = "unit"
 
-data AccessKind = Immutable | Mutable | Private
+-- | The mode of a reference: read, read and write, write only (out, which
+-- the receiver assigns before it returns), and the private access of an action
+-- to its own class.
+data AccessKind = Immutable | Mutable | Out | Private
   deriving (Show, Ord, Eq)
+
+-- | Whether the receiver of a reference of the mode writes through it.
+writable :: AccessKind -> Bool
+writable ak = ak == Mutable || ak == Out
+
+-- | A reference that the receiver writes through: &mut or &out.
+pattern TWritableRef :: TerminaType' expr a -> TerminaType' expr a
+pattern TWritableRef ty <- TReference (writable -> True) ty
 
 instance ShowText AccessKind where
     showText Mutable = "mut "
+    showText Out = "out "
     showText Private = "priv "
     showText Immutable = ""
 

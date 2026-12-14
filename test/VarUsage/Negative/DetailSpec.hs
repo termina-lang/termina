@@ -9,7 +9,7 @@ module VarUsage.Negative.DetailSpec
   , testBE009, testBE010, testBE011, testBE012, testBE013, testVUE004, testVUE004_1
   , testVUE003, testVUE005, testVUE005_1, testVUE005_2, testVUE006, testVUE006_1
   , testVUE006_2, testVUE006_3, testVUE006_4, testVUE006_5, testVUE002_1, testVUE002_2
-  , testVUE002_3, testVUE007, testVUE008
+  , testVUE002_3, testVUE007, testVUE008, testVUE010
   ) where
 
 import Test.Hspec
@@ -675,6 +675,15 @@ testVUE007 = "function fun0(c : bool) -> u32 {\n" ++
        "    return x;\n" ++
        "}\n"
 
+-- | A return reached on a path that does not assign the &out parameter.
+testVUE010 :: String
+testVUE010 = "function fun0(c : bool, r : &out u32) {\n" ++
+       "    if (c) {\n" ++
+       "        *r = 1 : u32;\n" ++
+       "    }\n" ++
+       "    return;\n" ++
+       "}\n"
+
 -- | An element is written before the array is assigned as a whole.
 testVUE008 :: String
 testVUE008 = "function fun0() -> u32 {\n" ++
@@ -846,8 +855,15 @@ spec = do
       runNegativeTestVarUsage testVUE008
         `shouldSatisfy`
           isEPartialWriteBeforeAssignment "buf"
+    it "VUE-010: return reached without assigning the &out parameter" $ do
+      runNegativeTestVarUsage testVUE010
+        `shouldSatisfy`
+          isEOutParamNotAssigned "r"
 
   where
+
+    isEOutParamNotAssigned :: Identifier -> Maybe VE.Error -> Bool
+    isEOutParamNotAssigned inIdent = \case Just (EOutParamNotAssigned ident) -> (inIdent == ident); _ -> False
 
     isEUsedIgnoredParameter :: Identifier -> Maybe VE.Error -> Bool
     isEUsedIgnoredParameter inIdent = \case Just (EUsedIgnoredParameter ident) -> (inIdent == ident); _ -> False

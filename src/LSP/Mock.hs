@@ -163,7 +163,8 @@ initialValue types ty =
 data Param = Param
   { paramName :: T.Text
   , paramTy :: Ty -- ^ the type of its value
-  , paramWritten :: Bool -- ^ passed by &mut: the procedure reads and writes it
+  , paramRead :: Bool -- ^ its value enters the procedure: all but &out
+  , paramWritten :: Bool -- ^ passed by &mut or &out: the procedure writes it
   , paramActual :: Obj -- ^ its value in the body
   }
 
@@ -190,9 +191,10 @@ procedureOf (SAST.InterfaceProcedure ak ident params _ _) =
             let name = T.pack (SAST.identName pident)
                 held value param = if isData value then Just param else Nothing
             in case SAST.terminaType ty of
-                SAST.TReference SAST.Mutable value -> held value (Param name value True (Deref name))
-                SAST.TReference SAST.Immutable value -> held value (Param name value False (Deref name))
-                value -> held value (Param name value False (Value name))
+                SAST.TReference SAST.Mutable value -> held value (Param name value True True (Deref name))
+                SAST.TReference SAST.Out value -> held value (Param name value False True (Deref name))
+                SAST.TReference SAST.Immutable value -> held value (Param name value True False (Deref name))
+                value -> held value (Param name value True False (Value name))
 
 -- | A type whose values the mock can hold in a queue.
 isData :: Ty -> Bool
@@ -239,7 +241,7 @@ checksOf types x expected = compareValues types 0 Nothing (paramActual x) expect
 
 -- | Whether the value of an input is checked.
 checked :: Types -> Param -> Bool
-checked types x = not (null (checksOf types x (Value "")))
+checked types x = paramRead x && not (null (checksOf types x (Value "")))
 
 -- | The values of a call that a case programs: each input that is checked,
 -- and each output, with _out after its name.
@@ -352,9 +354,14 @@ procedureLines types names p =
         field' name = "self->" <> fieldName p name
         writes source = concat [ assign 0 (paramActual x) (source (outSlot x)) (paramTy x) | x <- held, paramWritten x ]
         ignoredWrites = writes (\s -> Value (field' ("ignored_" <> slotName s)))
+        -- A failed call still assigns each &out parameter, with the value of
+        -- the ignore.
+        failedWrites =
+            concat [ assign 0 (paramActual x) (Value (field' ("ignored_" <> slotName (outSlot x)))) (paramTy x)
+                   | x <- held, paramWritten x, not (paramRead x) ]
         atHead s = Value (field' (slotName s) <> "[" <> field' "head" <> "]")
         taken =
-            concat [ checksOf types x (atHead (Slot (paramName x) (paramTy x))) | x <- held ]
+            concat [ checksOf types x (atHead (Slot (paramName x) (paramTy x))) | x <- held, paramRead x ]
             ++ writes atHead
             ++ [ Line (field' "head" <> " = (" <> field' "head" <> " + 1) % " <> mockDepth names <> ";")
                | not (null (expectSlots types p)) ]
@@ -362,7 +369,7 @@ procedureLines types names p =
         body =
             if queued p
                 then [Chain [ ("if " <> field' "ignored" <> " {", ignoredWrites)
-                            , ("else if " <> field' "count" <> " == 0 {", [Line "self->t.fail();"])
+                            , ("else if " <> field' "count" <> " == 0 {", Line "self->t.fail();" : failedWrites)
                             , ("else {", taken) ]]
                 else ignoredWrites
 

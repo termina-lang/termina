@@ -407,8 +407,7 @@ noteEscapes :: Expression SemanticAnn -> ValueAnalysisMonad ()
 noteEscapes = mapM_ escapesIn . expressionChildren
 
 escapesIn :: Child SemanticAnn -> ValueAnalysisMonad ()
-escapesIn (ChildReference Mutable obj) = forget (rootIdent obj)
-escapesIn (ChildReference _ _) = return ()
+escapesIn (ChildReference ak obj) = when (writable ak) (forget (rootIdent obj))
 escapesIn (ChildObject _) = return ()
 escapesIn (ChildExpr expr) = noteEscapes expr
 escapesIn (ChildArg expr) = noteEscapes expr

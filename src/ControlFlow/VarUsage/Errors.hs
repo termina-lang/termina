@@ -23,6 +23,7 @@ data Error
   | EReadBeforeAssignment Identifier -- ^ Object read on a path where it has not been assigned (VUE-007)
   | EPartialWriteBeforeAssignment Identifier -- ^ Field or element written before the object is assigned as a whole (VUE-008)
   | EInitializerNotUsed Identifier -- ^ Value an initializer gives an object is never read (VUE-009)
+  | EOutParamNotAssigned Identifier -- ^ Return reached without assigning an &out parameter (VUE-010)
   deriving Show
 
 type VarUsageError = AnnotatedError Error Location
@@ -58,18 +59,23 @@ instance Diagnosable Error where
     describe (EReadBeforeAssignment ident) =
         diagnostic "VUE-007" "object read before it is assigned"
             ("Variable " <> emph (T.pack ident) <>
-                " is declared without an initializer and there is a path that reaches this point without assigning it.\n" <>
+                " is declared without an initializer, or is an " <> emph "&out" <> " parameter, and there is a path that reaches this point without assigning it.\n" <>
                 "Assign the whole object on every path before reading it.")
     describe (EPartialWriteBeforeAssignment ident) =
         diagnostic "VUE-008" "partial write to an object that is not assigned yet"
             ("Variable " <> emph (T.pack ident) <>
-                " is declared without an initializer and this writes only a part of it.\n" <>
+                " is declared without an initializer, or is an " <> emph "&out" <> " parameter, and this writes only a part of it.\n" <>
                 "The whole object must be assigned before a field or an element of it is written.")
     describe (EInitializerNotUsed ident) =
         unnecessary $ diagnostic "VUE-009" "initializer never read"
             ("The value this initializer gives " <> emph (T.pack ident) <>
                 " is overwritten before anybody reads it.\n" <>
                 "Move the declaration to where the value is computed, or declare the object without an initializer.")
+    describe (EOutParamNotAssigned ident) =
+        diagnostic "VUE-010" "out parameter not assigned before return"
+            ("Parameter " <> emph (T.pack ident) <>
+                " is passed by " <> emph "&out" <> " and there is a path that reaches this return without assigning it.\n" <>
+                "Assign the whole object through " <> emph ("*" <> T.pack ident) <> " on every path before returning.")
 
 instance ErrorMessage VarUsageError where
 

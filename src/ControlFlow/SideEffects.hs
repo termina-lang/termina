@@ -44,14 +44,16 @@ callMutations e = case e of
     mutated _ _ = []
 
     isMutableRef :: TerminaType SemanticAnn -> Bool
-    isMutableRef (TReference Mutable _) = True
-    isMutableRef _                      = False
+    isMutableRef (TWritableRef _) = True
+    isMutableRef _                = False
 
     referencedObject :: Expression SemanticAnn -> Maybe (Object SemanticAnn)
-    referencedObject (ReferenceExpression Mutable obj _)     = Just obj
-    referencedObject (CheckedArraySlice Mutable obj _ _ _)   = Just obj
-    referencedObject (UncheckedArraySlice Mutable obj _ _ _) = Just obj
-    referencedObject _                                       = Nothing
+    referencedObject (ReferenceExpression ak obj _)     = writtenThrough ak obj
+    referencedObject (CheckedArraySlice ak obj _ _ _)   = writtenThrough ak obj
+    referencedObject (UncheckedArraySlice ak obj _ _ _) = writtenThrough ak obj
+    referencedObject _                                  = Nothing
+
+    writtenThrough ak obj = if writable ak then Just obj else Nothing
 
 -- | Whether an expression subtree mutates state anywhere inside it, which is
 -- what decides whether the order in which two subexpressions are evaluated can
@@ -216,10 +218,9 @@ registerMutableSelfReceiver method obj = do
 
 checkExpression :: Expression SemanticAnn -> SideEffectsMonad ()
 checkExpression expr = case expr of
-  ReferenceExpression Mutable obj ann -> do
-    insertMutableReference (objectPath obj) (getLocation ann)
+  ReferenceExpression ak obj ann -> do
+    when (writable ak) (insertMutableReference (objectPath obj) (getLocation ann))
     mapM_ checkExpression (indexExpressions obj)
-  ReferenceExpression _ obj _ -> mapM_ checkExpression (indexExpressions obj)
   CheckedArraySlice ak obj lower upper ann -> checkSlice ak obj lower upper ann
   UncheckedArraySlice ak obj lower upper ann -> checkSlice ak obj lower upper ann
   CheckedIndex size index _ -> do
@@ -256,7 +257,7 @@ checkExpression expr = case expr of
 
     checkSlice :: AccessKind -> Object SemanticAnn -> Expression SemanticAnn -> Expression SemanticAnn -> SemanticAnn -> SideEffectsMonad ()
     checkSlice ak obj lower upper ann = do
-      when (ak == Mutable) $ insertMutableReference (objectPath obj) (getLocation ann)
+      when (writable ak) $ insertMutableReference (objectPath obj) (getLocation ann)
       mapM_ checkExpression (lower : upper : indexExpressions obj)
 
     checkFieldAssignment :: FieldAssignment' Expression SemanticAnn -> SideEffectsMonad ()

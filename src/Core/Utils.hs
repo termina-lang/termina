@@ -522,6 +522,7 @@ sameTy  (TResult tyll tylr) (TResult tyrl tyrr) = sameTy tyll tyrl && sameTy tyl
 sameTy  (TStatus tyspecl) (TStatus tyspecr) = sameTy tyspecl tyspecr
 sameTy  (TReference Mutable tyspecl) (TReference Mutable tyspecr) = sameTy tyspecl tyspecr
 sameTy  (TReference Immutable tyspecl) (TReference Immutable tyspecr) = sameTy tyspecl tyspecr
+sameTy  (TReference Out tyspecl) (TReference Out tyspecr) = sameTy tyspecl tyspecr
 sameTy  (TBoxSubtype tyspecl) (TBoxSubtype tyspecr) = sameTy tyspecl tyspecr
 sameTy  (TArray typespecl _sizel) (TArray typespecr _sizer) = sameTy typespecl typespecr
 sameTy  (TStruct idl) (TStruct idr) = idl == idr

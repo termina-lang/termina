@@ -1012,10 +1012,7 @@ instance Diagnosable Error where
         let (memberKind, memberId, ak) = case member of
               WritingProcedure ident accessKind -> ("procedure", ident, accessKind)
               WritingMethod ident accessKind -> ("method", ident, accessKind)
-            selfRef = case ak of
-              Mutable -> "&mut self"
-              Private -> "&priv self"
-              Immutable -> "&self"
+            selfRef = pretty ("&" <> showText ak <> "self")
         in
         relatedTo prevPos "the resource class is defined here" $
         diagnostic "SE-205" "invalid unprotected resource"

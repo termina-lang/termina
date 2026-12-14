@@ -22,6 +22,7 @@ import Control.Monad (when, unless)
 import Control.Monad.Except
 import qualified Data.Map.Strict as M
 import qualified Data.Set as S
+import Data.List (partition)
 import Data.Maybe (listToMaybe, mapMaybe)
 
 import Lowering.AST
@@ -76,13 +77,16 @@ data VarUsageGlobal = VarUsageGlobal
     -- | Of the assignments above, the ones that are the initializer of a
     -- declaration. They are reported apart because the remedy is not the same:
     -- an assignment is removed, an initializer is moved or dropped.
-    initializers :: S.Set Location
+    initializers :: S.Set Location,
+    -- | The parameters passed by &out to the body being checked, which every
+    -- path assigns before it returns.
+    outParams :: S.Set Identifier
   }
 
 type VarUsageMonad = DataflowM VarUsagePath VarUsageGlobal VarUsageError
 
 emptySt :: DFState VarUsagePath VarUsageGlobal
-emptySt = DFState (VarUsagePath S.empty M.empty) (VarUsageGlobal S.empty S.empty [] S.empty [] S.empty)
+emptySt = DFState (VarUsagePath S.empty M.empty) (VarUsageGlobal S.empty S.empty [] S.empty [] S.empty S.empty)
 
 -- | Key under which a call to a member function through self is recorded. It
 -- is not a valid identifier, so it cannot clash with the name of a variable.
@@ -265,8 +269,8 @@ readSelfMemberFunction (Name "self" _) ident = markRead (memberFunctionKey ident
 readSelfMemberFunction (Dereference (Name "self" _) _) ident = markRead (memberFunctionKey ident)
 readSelfMemberFunction _ _ = return ()
 
--- | Taking a reference, either @&@ or @&mut@, counts as a read: the receiver
--- may read what it is given. A constant expression that belongs to a type does
+-- | Taking a reference with @&@ or @&mut@ counts as a read: the receiver may
+-- read what it is given. A constant expression that belongs to a type does
 -- not, since the program does not compute it.
 readExpression :: Expression SemanticAnn -> VarUsageMonad ()
 readExpression expr = do
@@ -278,10 +282,50 @@ readExpression expr = do
 
 readChild :: Child SemanticAnn -> VarUsageMonad ()
 readChild (ChildObject obj) = readObject obj
+readChild (ChildReference Out obj) = writeObject obj (getLocation (getAnnotation obj))
 readChild (ChildReference _ obj) = readObject obj
 readChild (ChildExpr e) = readExpression e
+-- | An &out parameter handed on to another one is assigned by the callee.
+readChild (ChildArg e@(AccessObject obj@(Name ident ann))) =
+  case getObjectSAnns ann of
+    Just (_, TReference Out _) -> assignWhole ident (getLocation (getAnnotation obj))
+    _ -> readExpression e
 readChild (ChildArg e) = readExpression e
 readChild (ChildConstExpr _) = return ()
+
+-- | The object that a write assigns as a whole: a variable, or what an &out
+-- parameter points to.
+wholeTarget :: Object SemanticAnn -> VarUsageMonad (Maybe Identifier)
+wholeTarget (Name ident _) = return (Just ident)
+wholeTarget (Dereference (Name ident _) _) = do
+  outs <- outParams <$> getGlobal
+  return (if S.member ident outs then Just ident else Nothing)
+wholeTarget _ = return Nothing
+
+-- | The assignment of a whole object.
+assignWhole :: Identifier -> Location -> VarUsageMonad ()
+assignWhole ident loc = markAssigned ident >> markAssignment ident loc
+
+-- | A write of an object, by an assignment or an &out: of the whole object, or
+-- of a part of one that is assigned already.
+writeObject :: Object SemanticAnn -> Location -> VarUsageMonad ()
+writeObject obj loc = do
+  whole <- wholeTarget obj
+  case whole of
+    Just ident -> assignWhole ident loc
+    Nothing -> checkPartialWrite obj loc >> markWrittenObject obj >> readIndices obj
+
+-- | At a return, every &out parameter is assigned, and its value is read by
+-- the caller.
+checkOutParamsAssigned :: Location -> VarUsageMonad ()
+checkOutParamsAssigned loc = do
+  outs <- outParams <$> getGlobal
+  notAssigned <- pending <$> getPath
+  mapM_ (\ident -> do
+          when (S.member ident notAssigned)
+            (throwError $ annotateError loc (EOutParamNotAssigned ident))
+          markRead ident)
+        (S.toList outs)
 
 checkStatement :: Statement SemanticAnn -> VarUsageMonad ()
 checkStatement (DeclarationStmt ident _ _ Nothing ann) = markDeclared (identName ident) (getLocation ann)
@@ -297,11 +341,7 @@ checkStatement (DeclarationStmt ident _ _ (Just initExpr) ann) = do
     })
 checkStatement (AssignmentStmt obj e ann) = do
   readExpression e
-  case obj of
-    -- | The whole object is assigned
-    Name ident _ -> markAssigned ident >> markAssignment ident (getLocation ann)
-    -- | Only a part of it is
-    _ -> checkPartialWrite obj (getLocation ann) >> markWrittenObject obj >> readIndices obj
+  writeObject obj (getLocation ann)
 checkStatement (SingleExpStmt e _) = readExpression e
 checkStatement (DiscardStmt e _) = readExpression e
 
@@ -311,8 +351,13 @@ transfer :: Transfer VarUsagePath VarUsageGlobal VarUsageError
 transfer = Transfer
   {
     onStatement = checkStatement
-    -- | Every other block only evaluates the expressions it holds, in order.
-  , onSimpleBlock = mapM_ (mapM_ readChild) . simpleBlockChildren
+    -- | Every other block only evaluates the expressions it holds, in order,
+    -- and a return checks the &out parameters.
+  , onSimpleBlock = \block -> do
+      mapM_ (mapM_ readChild) (simpleBlockChildren block)
+      case block of
+        ReturnBlock _ ann -> checkOutParamsAssigned (getLocation ann)
+        _ -> return ()
   , onExpression = readExpression
   , onCondition = readExpression
   , onLoopGuard = readExpression
@@ -378,14 +423,23 @@ checkBody ps loc body = do
   putPath (VarUsagePath S.empty M.empty)
   modifyGlobal (\g -> g {
       bodyReads = S.empty, declared = [], readDefs = S.empty, deadStores = [],
-      initializers = S.empty
+      initializers = S.empty, outParams = S.fromList (map (identName . paramIdentifier) outs)
     })
-  mapM_ (\p -> markInitialized ((identName . paramIdentifier) p) loc) (filter (not . isBoxParam) ps)
+  mapM_ (\p -> markInitialized ((identName . paramIdentifier) p) loc) (filter (not . isBoxParam) ins)
+  -- | An &out parameter starts unassigned.
+  mapM_ (\p -> markDeclared ((identName . paramIdentifier) p) loc) outs
   checkBlock body
   checkDeclaredAreRead
   checkDeadStores
 
   where
+
+    (outs, ins) = partition isOutParam ps
+
+    isOutParam :: Parameter SemanticAnn -> Bool
+    isOutParam p = case terminaType (paramType p) of
+      TReference Out _ -> True
+      _ -> False
 
     -- | A box parameter is consumed, not read, so the linearity check owns it.
     isBoxParam :: Parameter SemanticAnn -> Bool

@@ -507,7 +507,7 @@ getObjOptionBoxName obj@(Name name _) = do
   ty <- getObjType obj
   case ty of
     TOption (TBoxSubtype _) -> return name
-    TReference Mutable (TOption (TBoxSubtype _)) -> return name
+    TWritableRef (TOption (TBoxSubtype _)) -> return name
     _ -> throwError $ annotateError Internal EExpectedOptionBoxType
 getObjOptionBoxName (Dereference expr _) = getObjOptionBoxName expr
 getObjOptionBoxName _ = throwError $ annotateError Internal EExpectedOptionBoxType

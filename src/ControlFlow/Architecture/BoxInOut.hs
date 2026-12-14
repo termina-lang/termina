@@ -182,7 +182,7 @@ inOutBasicBlock (ProcedureInvoke obj procId args ann) = do
                     optionBoxSource <- ST.gets (fromJust . M.lookup optionBox . inOptionBoxMap)
                     addIOMapProcedureCall outPt procId (toInteger argNum) ann (getInBox optionBoxSource)
             -- | The procedure writes a box into the option-box
-            TReference Mutable (TOption (TBoxSubtype _)) -> do
+            TWritableRef (TOption (TBoxSubtype _)) -> do
                 outPt <- getPortName obj
                 optionBox <- getExprOptionBoxName (args !! argNum)
                 fillOptionBox optionBox ann (InOptionBoxProcedureOut outPt procId (toInteger argNum) ann)
@@ -233,7 +233,7 @@ inOutClassMember _ (ClassProcedure _ name params body _ann) = do
                 addBox ((identName . paramIdentifier) param) (InBoxProcedureCall (identName name) argNum)
             TOption (TBoxSubtype _) ->
                 addOptionBox ((identName . paramIdentifier) param) (InOptionBoxProcedureCall (identName name) argNum)
-            TReference Mutable (TOption (TBoxSubtype _)) ->
+            TWritableRef (TOption (TBoxSubtype _)) ->
                 ST.modify (\s -> s { outParamMap = M.insert ((identName . paramIdentifier) param) ((identName name), argNum) (outParamMap s) })
             _ -> return ()
 

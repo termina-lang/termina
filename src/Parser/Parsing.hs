@@ -498,6 +498,7 @@ typeSpecifierParser =
   <|> arrayParser
   <|> boxSubtypeParser
   <|> mutableReferenceParser
+  <|> outReferenceParser
   <|> referenceParser
   <|> locationSubtypeParser
   <|> sinkPortParser
@@ -596,6 +597,9 @@ referenceParser = reservedOp "&" >> TSReference Immutable <$> typeSpecifierParse
 
 mutableReferenceParser :: TerminaParser (TypeSpecifier ParserAnn)
 mutableReferenceParser = referenceMode "&mut" >> TSReference Mutable <$> typeSpecifierParser
+
+outReferenceParser :: TerminaParser (TypeSpecifier ParserAnn)
+outReferenceParser = referenceMode "&out" >> TSReference Out <$> typeSpecifierParser
 
 boxSubtypeParser :: TerminaParser (TypeSpecifier ParserAnn)
 boxSubtypeParser = reserved "box" >> TSBoxSubtype <$> typeSpecifierParser
@@ -739,6 +743,7 @@ expressionParser :: TerminaParser (Expression ParserAnn)
 expressionParser = try builtinVariantExprParser
   <|> try enumVariantExprParser
   <|> try mutableReferenceExprParser
+  <|> try outReferenceExprParser
   <|> try arrayExprListInitializerParser
   <|> arrayInitializerParser
   <|> referenceExprParser
@@ -753,6 +758,14 @@ mutableReferenceExprParser = do
   _ <- referenceMode "&mut"
   object <- objectParser
   ReferenceExpression Mutable object . located current startPos <$> getPosition
+
+outReferenceExprParser :: TerminaParser (Expression ParserAnn)
+outReferenceExprParser = do
+  current <- getState
+  startPos <- getPosition
+  _ <- referenceMode "&out"
+  object <- objectParser
+  ReferenceExpression Out object . located current startPos <$> getPosition
 
 referenceExprParser :: TerminaParser (Expression ParserAnn)
 referenceExprParser = do
