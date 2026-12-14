@@ -23,7 +23,9 @@ import Utils.Errors (loc2Location)
 import Utils.Annotations (QualifiedName)
 import qualified Utils.Annotations as Ann
 import Command.Types (typedAST)
-import Data.Maybe (mapMaybe)
+import Data.Maybe (mapMaybe, maybeToList)
+import Control.Applicative ((<|>))
+import Doc.Markdown (docMarkdown)
 
 initializeHandler :: TMessage Method_Initialize -> HandlerM ()
 initializeHandler _req = openProject
@@ -65,32 +67,33 @@ requestDefinition = requestHandler SMethod_TextDocumentDefinition $ \req respond
         Nothing -> responder (Right (InR (InR Null)))
         Just loadedModule -> do
           let idx = moduleIndex loadedModule
-          responder (Right (maybe (InR (InR Null)) InL (referenceAt idx here >>= locate modules idx)))
+          responder (Right (maybe (InR (InR Null)) InL (referenceAt idx here >>= locate modules idx >>= definitionOf)))
 
   where
 
-    -- | A local is already resolved; a name is looked up in the module that
-    -- holds the cursor and, failing that, in the rest of the project, which is
-    -- where an imported name lives.
-    locate :: M.Map QualifiedName TerminaStoredModule -> ModuleIndex -> Target -> Maybe Definition
-    locate _ _ (Local loc) = definitionOf loc
+    -- | A local is already resolved; a name is looked up in the project.
+    locate :: M.Map QualifiedName TerminaStoredModule -> ModuleIndex -> Target -> Maybe Ann.Location
+    locate _ _ (Local loc) = Just loc
     locate modules idx (TopLevel ident) =
       lookupAcross modules (M.lookup ident . indexTopLevel) idx
     locate modules idx (Member owner ident) =
       lookupAcross modules (M.lookup (owner, ident) . indexMembers) idx
 
-    lookupAcross :: M.Map QualifiedName TerminaStoredModule
-      -> (ModuleIndex -> Maybe Ann.Location) -> ModuleIndex -> Maybe Definition
-    lookupAcross modules search idx =
-      case search idx of
-        Just loc -> definitionOf loc
-        Nothing ->
-          case mapMaybe (search . moduleIndex) (M.elems modules) of
-            (loc:_) -> definitionOf loc
-            [] -> Nothing
-
     definitionOf :: Ann.Location -> Maybe Definition
     definitionOf loc = Definition . InL . collapse <$> loc2Location loc
+
+-- | Something found about a name in the module that holds the cursor or,
+-- failing that, in the rest of the project, which is where an imported name
+-- lives.
+lookupAcross :: M.Map QualifiedName TerminaStoredModule
+  -> (ModuleIndex -> Maybe a) -> ModuleIndex -> Maybe a
+lookupAcross modules search idx =
+  case search idx of
+    Just found -> Just found
+    Nothing ->
+      case mapMaybe (search . moduleIndex) (M.elems modules) of
+        (found:_) -> Just found
+        [] -> Nothing
 
 -- | Every use of the name under the cursor, across the project, and its
 -- declaration when the editor asks for it. Two uses are the same name when they
@@ -162,7 +165,8 @@ requestWorkspaceSymbols = requestHandler SMethod_WorkspaceSymbol $ \req responde
     , T.null query || query `T.isInfixOf` T.toLower (T.pack ident)
     , Just lspLoc <- [loc2Location loc] ]))
 
--- | The type of what the cursor rests on.
+-- | Where the name under the cursor is declared, its type or, for a function or
+-- a member that is called, its signature, and the comment of its declaration.
 requestHover :: Handlers HandlerM
 requestHover = requestHandler SMethod_TextDocumentHover $ \req responder -> do
   let fileURI = req ^. J.params . J.textDocument . J.uri
@@ -171,12 +175,19 @@ requestHover = requestHandler SMethod_TextDocumentHover $ \req responder -> do
   modules <- gets project_modules
   case uriToFilePath fileURI >>= flip M.lookup modules of
     Nothing -> responder (Right (InR Null))
-    Just loadedModule ->
-      case typeAt (moduleIndex loadedModule) here of
-        Nothing -> responder (Right (InR Null))
-        Just rendered ->
+    Just loadedModule -> do
+      let idx = moduleIndex loadedModule
+          about = referenceAt idx here >>= \target -> lookupAcross modules (lookup target . indexAbout) idx
+          code = (about >>= aboutSignature) <|> typeAt idx here
+          doc = docMarkdown <$> (about >>= aboutDoc)
+          -- Where the name is declared, above its signature or its type.
+          blocks = [ "```termina\n" <> c <> "\n```" | c <- maybeToList (aboutPlace <$> about) ++ maybeToList code ]
+          sections = [ T.intercalate "\n" blocks | not (null blocks) ] ++ maybeToList doc
+      case sections of
+        [] -> responder (Right (InR Null))
+        _ ->
           responder (Right (InL (Hover
-            (InL (MarkupContent MarkupKind_Markdown ("```termina\n" <> rendered <> "\n```")))
+            (InL (MarkupContent MarkupKind_Markdown (T.intercalate "\n\n---\n\n" sections)))
             Nothing)))
 
 initialized :: Handlers HandlerM

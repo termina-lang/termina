@@ -18,6 +18,7 @@ import Data.Text (Text)
 import qualified Data.Text as T
 import Prettyprinter (align, column, concatWith, hardline, pretty)
 
+import Doc.Markdown (codeSpan)
 import Doc.Model (DocBlock'(..), DocInline'(..), DocListKind(..), DocAlignment(..))
 import Generator.LanguageC.AST
 import Utils.Printer (DocStyle)
@@ -157,12 +158,6 @@ inlineText = T.concat . map one
         one (DDisplayMath t) = whole ("\\f[" <> t <> "\\f]")
 
         whole = T.map (\c -> if c == ' ' then unbreakable else c)
-
-        -- A code span with more backticks around it than in any run inside.
-        codeSpan t =
-            let fence = T.replicate (1 + maximum (0 : map T.length (filter ("`" `T.isPrefixOf`) (T.group t)))) "`"
-                pad = if "`" `T.isPrefixOf` t || "`" `T.isSuffixOf` t then " " else ""
-            in fence <> pad <> t <> pad <> fence
 
 -- | The space between two words that a line is not broken at.
 unbreakable :: Char

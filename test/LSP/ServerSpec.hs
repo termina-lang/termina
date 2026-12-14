@@ -63,7 +63,7 @@ project =
       [ "project:", "  name: lib", "  version: 0.1.0", "  manifest-version: 1"
       , "exports: [lib]"
       , "tests:", "  half:", "    platforms: [posix-gcc]", "    timeout: 30" ])
-  , ("lib/src/lib/half.fin", "function half(x : u32) -> u32 {\n    return x / 2;\n}\n")
+  , ("lib/src/lib/half.fin", "/**\n * Half of a number, rounded down.\n *\n * @param[in] x The number.\n */\nfunction half(x : u32) -> u32 {\n    return x / 2;\n}\n")
   , ("lib/tests/half/test.fin", testModule)
   , ("lib/tests/half/src/half_test/cases.fin", T.unlines
       [ "import lib.half;"
@@ -209,8 +209,8 @@ spec = describe "language server" $ do
       passed <- getHover app (positionOf "count))" appModule)
       onSelf <- getHover app (positionOf "self->count = twice" appModule)
       liftIO $ do
-        fmap (^. L.contents) assigned `shouldBe` Just (InL (MarkupContent MarkupKind_Markdown "```termina\nu32\n```"))
-        fmap (^. L.contents) passed `shouldBe` Just (InL (MarkupContent MarkupKind_Markdown "```termina\nu32\n```"))
+        fmap (^. L.contents) assigned `shouldBe` Just (InL (MarkupContent MarkupKind_Markdown "```termina\napp::CInit\n```\n```termina\nu32\n```"))
+        fmap (^. L.contents) passed `shouldBe` Just (InL (MarkupContent MarkupKind_Markdown "```termina\napp::CInit\n```\n```termina\nu32\n```"))
         fmap (^. L.contents) onSelf `shouldNotBe` fmap (^. L.contents) assigned
 
   it "keeps the hover of a module while it has a type error" $
@@ -222,7 +222,7 @@ spec = describe "language server" $ do
       kept <- getHover app (positionOf "count = thrice" broken)
       liftIO $ do
         codes `shouldBe` ["SE-092"]
-        fmap (^. L.contents) kept `shouldBe` Just (InL (MarkupContent MarkupKind_Markdown "```termina\nu32\n```"))
+        fmap (^. L.contents) kept `shouldBe` Just (InL (MarkupContent MarkupKind_Markdown "```termina\napp::CInit\n```\n```termina\nu32\n```"))
 
   it "goes to the definition of a function of a local folder" $
     withServer $ \base -> do
@@ -232,6 +232,18 @@ spec = describe "language server" $ do
         InL (Definition (InL location)) ->
           uriToFilePath (location ^. L.uri) `shouldBe` Just (base </> "lib" </> "src" </> "lib" </> "half.fin")
         other -> expectationFailure ("no single definition: " ++ show other)
+
+  it "gives the module, the signature and the comment of a function of a local folder on a hover" $
+    withServer $ \_ -> do
+      app <- openDoc "app/app.fin" "termina"
+      called <- getHover app (positionOf "half(" appModule)
+      liftIO $ fmap (^. L.contents) called `shouldBe` Just (InL (MarkupContent MarkupKind_Markdown (T.intercalate "\n"
+        [ "```termina", "lib.half", "```"
+        , "```termina", "function half(x : u32) -> u32", "```"
+        , "", "---", ""
+        , "Half of a number, rounded down."
+        , "", "**Parameters**", ""
+        , "- `x` [in]: The number." ])))
 
   it "goes to the definition of the test class of an open test of a library" $
     withServerIn "lib" $ \base -> do

@@ -11,6 +11,7 @@
 -- names of types written in a type come with the resolved type.
 module LSP.Index (
     Target(..),
+    About(..),
     ModuleIndex(..),
     emptyIndex,
     indexModule,
@@ -23,9 +24,12 @@ import Data.List (minimumBy)
 import Data.Maybe (mapMaybe, maybeToList)
 import Data.Ord (comparing)
 import qualified Data.Text as T
+import System.FilePath (splitDirectories)
 import Text.Parsec.Pos (sourceLine, sourceColumn)
 
 import Core.AST (Identifier)
+import Doc.Model (DocModel, docModel, inheritDoc)
+import Parser.Types (ParserAnn(..))
 import qualified Semantic.AST as SAST
 import Semantic.Types
 import Utils.Annotations
@@ -41,13 +45,24 @@ data Target
   | Local Location
   deriving (Eq, Show)
 
+-- | What a hover shows of a declaration besides the type: where it is
+-- declared, the signature of a function or of a member that is called, and the
+-- documentation comment.
+data About = About
+  { aboutPlace :: T.Text
+  , aboutSignature :: Maybe T.Text
+  , aboutDoc :: Maybe DocModel
+  } deriving Show
+
 -- | What one step of the walk produces: the name a declaration introduces, a
--- use of a name, or the type of a piece of source, which is what a hover shows.
+-- use of a name, the type of a piece of source, which is what a hover shows,
+-- or what a hover shows of the declaration of a name.
 data Entry
   = Def Location Target
   | Ref Location Target
   | Ty Location T.Text
-  deriving (Eq, Show)
+  | Described Target (Maybe T.Text) (Maybe DocModel)
+  deriving Show
 
 -- | The names a module defines, the names its declarations introduce and the
 -- uses it makes of a name, and the type of each name it declares or reads.
@@ -58,28 +73,35 @@ data ModuleIndex = ModuleIndex
   , indexDefs :: [(Location, Target)]
   , indexRefs :: [(Location, Target)]
   , indexTypes :: [(Location, T.Text)]
+  , indexAbout :: [(Target, About)]
   } deriving Show
 
 emptyIndex :: ModuleIndex
-emptyIndex = ModuleIndex M.empty M.empty [] [] []
+emptyIndex = ModuleIndex M.empty M.empty [] [] [] []
 
 -- | The environment of a body: the locals in scope with the position of the
 -- name that declares each one.
 type Locals = M.Map Identifier Location
 
--- | The index of a typed module.
-indexModule :: SAST.AnnotatedProgram SemanticAnn -> ModuleIndex
-indexModule program =
+-- | The index of a typed module, given its name.
+indexModule :: QualifiedName -> SAST.AnnotatedProgram SemanticAnn -> ModuleIndex
+indexModule qname program =
     ModuleIndex
       (M.fromList [ (ident, loc) | (loc, TopLevel ident) <- defs ])
       (M.fromList [ ((owner, ident), loc) | (loc, Member owner ident) <- defs ])
       defs
       [ (loc, target) | Ref loc target <- entries ]
       [ (loc, rendered) | Ty loc rendered <- entries ]
+      [ (target, About (place target) sig doc) | Described target sig doc <- entries ]
 
     where
 
         entries = concatMap elemRefs program
+
+        -- The module as an import writes it, and the type for a member.
+        moduleName = T.intercalate "." (map T.pack (splitDirectories qname))
+        place (Member owner _) = moduleName <> "::" <> T.pack owner
+        place _ = moduleName
         defs = [ (loc, target) | Def loc target <- entries ]
 
 ----------------------------------------
@@ -116,87 +138,158 @@ localDef ident ty =
 typed :: SAST.Ident SemanticAnn -> SAST.TerminaType SemanticAnn -> Entry
 typed ident ty = Ty (identLoc ident) (showText ty)
 
+-- | The documentation comment of a declaration. A comment whose tags are
+-- wrong was rejected when the module was parsed.
+docOf :: SemanticAnn -> Maybe DocModel
+docOf ann = parsedDoc (sourceOf ann) >>= either (const Nothing) Just . docModel
+
+-- | The signature of a function or of a member, as the source writes it: the
+-- keyword, the name, the receiver, if it has one, the parameters and the type
+-- of the result.
+signature :: T.Text -> SAST.Ident SemanticAnn -> Maybe T.Text
+    -> [SAST.Parameter SemanticAnn] -> Maybe (SAST.ResolvedType SemanticAnn) -> T.Text
+signature keyword ident receiver params rty =
+    keyword <> " " <> T.pack (SAST.identName ident)
+        <> "(" <> T.intercalate ", " (maybeToList receiver ++ map param params) <> ")"
+        <> maybe "" ((" -> " <>) . showText . SAST.terminaType) rty
+
+    where
+
+        param (SAST.Parameter pident ty _) =
+            T.pack (SAST.identName pident) <> " : " <> showText (SAST.terminaType ty)
+
+-- | What a hover shows of a member that is called: its signature and its
+-- comment.
+described :: Identifier -> SAST.Ident SemanticAnn -> T.Text -> Maybe DocModel -> Entry
+described owner ident sig doc = Described (Member owner (SAST.identName ident)) (Just sig) doc
+
+-- | The receiver of a member with an access kind.
+self :: SAST.AccessKind -> Maybe T.Text
+self ak = Just ("&" <> showText ak <> "self")
+
 ----------------------------------------
 -- Declarations
 
 elemRefs :: SAST.AnnASTElement SemanticAnn -> [Entry]
-elemRefs (SAST.Function ident params rty body mods _) =
-    topLevelDef ident : paramsRefs params ++ maybe [] resolvedRefs rty
+elemRefs (SAST.Function ident params rty body mods ann) =
+    topLevelDef ident
+        : Described (TopLevel (SAST.identName ident)) (Just (signature "function" ident Nothing params rty)) (docOf ann)
+        : paramsRefs params ++ maybe [] resolvedRefs rty
         ++ modifiersRefs mods ++ blockRefs (paramsEnv params) body
-elemRefs (SAST.ExternFunction ident params rty _ mods _) =
-    topLevelDef ident : paramsRefs params ++ maybe [] resolvedRefs rty
+elemRefs (SAST.ExternFunction ident params rty _ mods ann) =
+    topLevelDef ident
+        : Described (TopLevel (SAST.identName ident)) (Just (signature "extern function" ident Nothing params rty)) (docOf ann)
+        : paramsRefs params ++ maybe [] resolvedRefs rty
         ++ modifiersRefs mods
 elemRefs (SAST.GlobalDeclaration glb) = globalRefs glb
-elemRefs (SAST.TypeDefinition tydef _) = typeDefRefs tydef
+elemRefs (SAST.TypeDefinition tydef ann) =
+    Described (TopLevel (SAST.identName (typeDefIdent tydef))) (Just (showText tydef)) (docOf ann)
+        : typeDefRefs ann tydef
+
+    where
+
+        typeDefIdent (SAST.Struct ident _ _) = ident
+        typeDefIdent (SAST.Enum ident _ _) = ident
+        typeDefIdent (SAST.Class _ ident _ _ _) = ident
+        typeDefIdent (SAST.Interface _ ident _ _ _) = ident
 
 globalRefs :: SAST.Global SemanticAnn -> [Entry]
-globalRefs (SAST.Task ident ty me mods _) = globalParts ident ty me mods
-globalRefs (SAST.Resource ident ty me mods _) = globalParts ident ty me mods
-globalRefs (SAST.Channel ident ty me mods _) = globalParts ident ty me mods
-globalRefs (SAST.Emitter ident ty me mods _) = globalParts ident ty me mods
-globalRefs (SAST.Handler ident ty me mods _) = globalParts ident ty me mods
-globalRefs (SAST.Test ident ty me mods _) = globalParts ident ty me mods
-globalRefs (SAST.Const ident ty e mods _) = globalParts ident ty (Just e) mods
-globalRefs (SAST.ConstExpr ident ty e mods _) = globalParts ident ty (Just e) mods
+globalRefs (SAST.Task ident ty me mods ann) = globalParts ident ty me mods ann
+globalRefs (SAST.Resource ident ty me mods ann) = globalParts ident ty me mods ann
+globalRefs (SAST.Channel ident ty me mods ann) = globalParts ident ty me mods ann
+globalRefs (SAST.Emitter ident ty me mods ann) = globalParts ident ty me mods ann
+globalRefs (SAST.Handler ident ty me mods ann) = globalParts ident ty me mods ann
+globalRefs (SAST.Test ident ty me mods ann) = globalParts ident ty me mods ann
+globalRefs (SAST.Const ident ty e mods ann) = globalParts ident ty (Just e) mods ann
+globalRefs (SAST.ConstExpr ident ty e mods ann) = globalParts ident ty (Just e) mods ann
 
--- | The name, the type, the initializer and the modifiers of a global.
+-- | The name, the type, the initializer, the modifiers and the comment of a
+-- global.
 globalParts :: SAST.Ident SemanticAnn -> SAST.ResolvedType SemanticAnn
-    -> Maybe (SAST.Expression SemanticAnn) -> [SAST.Modifier SemanticAnn] -> [Entry]
-globalParts ident ty me mods =
-    topLevelDef ident : typed ident (SAST.terminaType ty) : resolvedRefs ty
+    -> Maybe (SAST.Expression SemanticAnn) -> [SAST.Modifier SemanticAnn] -> SemanticAnn -> [Entry]
+globalParts ident ty me mods ann =
+    topLevelDef ident : typed ident (SAST.terminaType ty)
+        : Described (TopLevel (SAST.identName ident)) Nothing (docOf ann)
+        : resolvedRefs ty
         ++ maybe [] (exprRefs M.empty) me ++ modifiersRefs mods
 
-typeDefRefs :: SAST.TypeDef SemanticAnn -> [Entry]
-typeDefRefs (SAST.Struct ident fields mods) =
+typeDefRefs :: SemanticAnn -> SAST.TypeDef SemanticAnn -> [Entry]
+typeDefRefs _ (SAST.Struct ident fields mods) =
     topLevelDef ident : concatMap (fieldDefRefs (SAST.identName ident)) fields
         ++ modifiersRefs mods
-typeDefRefs (SAST.Enum ident variants mods) =
+typeDefRefs _ (SAST.Enum ident variants mods) =
     topLevelDef ident : concatMap variantDefRefs variants ++ modifiersRefs mods
 
     where
 
-        variantDefRefs (SAST.EnumVariant vident tys _) =
-            memberDef (SAST.identName ident) vident : concatMap resolvedRefs tys
-typeDefRefs (SAST.Class _ ident members provides mods) =
+        variantDefRefs (SAST.EnumVariant vident tys vann) =
+            memberDef (SAST.identName ident) vident
+                : Described (Member (SAST.identName ident) (SAST.identName vident)) Nothing (docOf vann)
+                : concatMap resolvedRefs tys
+typeDefRefs ann (SAST.Class _ ident members provides mods) =
     topLevelDef ident : concatMap identRef provides
-        ++ concatMap (classMemberRefs (SAST.identName ident)) members
+        ++ concatMap (classMemberRefs (SAST.identName ident) ann) members
         ++ modifiersRefs mods
-typeDefRefs (SAST.Interface _ ident extends members mods) =
+typeDefRefs _ (SAST.Interface _ ident extends members mods) =
     topLevelDef ident : concatMap identRef extends
         ++ concatMap interfaceMemberRefs members ++ modifiersRefs mods
 
     where
 
-        interfaceMemberRefs (SAST.InterfaceProcedure _ pident params pmods _) =
-            memberDef (SAST.identName ident) pident : paramsRefs params
+        interfaceMemberRefs (SAST.InterfaceProcedure ak pident params pmods pann) =
+            memberDef (SAST.identName ident) pident
+                : described (SAST.identName ident) pident (signature "procedure" pident (self ak) params Nothing) (docOf pann)
+                : paramsRefs params
                 ++ modifiersRefs pmods
 
--- | A field, with its type for the hover. The type of a port also names the
--- action that it triggers.
+-- | A field, with its type and its comment for the hover. The type of a port
+-- also names the action that it triggers.
 fieldDefRefs :: Identifier -> SAST.FieldDefinition SemanticAnn -> [Entry]
-fieldDefRefs owner (SAST.FieldDefinition ident ty _) =
-    memberDef owner ident : typed ident (SAST.terminaType ty) : resolvedRefs ty
+fieldDefRefs owner (SAST.FieldDefinition ident ty ann) =
+    memberDef owner ident : typed ident (SAST.terminaType ty)
+        : Described (Member owner (SAST.identName ident)) Nothing (docOf ann)
+        : resolvedRefs ty
 
-classMemberRefs :: Identifier -> SAST.ClassMember SemanticAnn -> [Entry]
-classMemberRefs owner (SAST.ClassField field) = fieldDefRefs owner field
-classMemberRefs owner (SAST.ClassMethod _ ident params rty body ann) =
-    memberDef owner ident : paramsRefs params ++ maybe [] resolvedRefs rty
+-- | A member of a class, with what a hover shows of it. A procedure of a
+-- resource class takes from the procedure of its interface what its own
+-- comment does not write, given the annotation of the class.
+classMemberRefs :: Identifier -> SemanticAnn -> SAST.ClassMember SemanticAnn -> [Entry]
+classMemberRefs owner _ (SAST.ClassField field) = fieldDefRefs owner field
+classMemberRefs owner _ (SAST.ClassMethod ak ident params rty body ann) =
+    memberDef owner ident
+        : described owner ident (signature "method" ident (self ak) params rty) (docOf ann)
+        : paramsRefs params ++ maybe [] resolvedRefs rty
         ++ blockRefs (memberEnv ann params) body
-classMemberRefs owner (SAST.ClassProcedure _ ident params body ann) =
-    memberDef owner ident : paramsRefs params
+classMemberRefs owner clsAnn (SAST.ClassProcedure ak ident params body ann) =
+    memberDef owner ident
+        : described owner ident (signature "procedure" ident (self ak) params Nothing) doc
+        : paramsRefs params
         ++ blockRefs (memberEnv ann params) body
-classMemberRefs owner (SAST.ClassViewer ident params rty body ann) =
-    memberDef owner ident : paramsRefs params ++ maybe [] resolvedRefs rty
+
+    where
+
+        doc = case providedProcedure clsAnn (SAST.identName ident) of
+            Just (ifaceAnn, ifaceParams) -> inheritDoc (names params) (names ifaceParams) (docOf ann) (docOf ifaceAnn)
+            Nothing -> docOf ann
+        names ps = [ SAST.identName pident | SAST.Parameter pident _ _ <- ps ]
+classMemberRefs owner _ (SAST.ClassViewer ident params rty body ann) =
+    memberDef owner ident
+        : described owner ident (signature "viewer" ident (Just "&self") params rty) (docOf ann)
+        : paramsRefs params ++ maybe [] resolvedRefs rty
         ++ blockRefs (memberEnv ann params) body
-classMemberRefs owner (SAST.ClassAction _ ident mparam body ann) =
-    memberDef owner ident : paramsRefs params
+classMemberRefs owner _ (SAST.ClassAction ak ident mparam body ann) =
+    memberDef owner ident
+        : described owner ident (signature "action" ident (self ak) params Nothing) (docOf ann)
+        : paramsRefs params
         ++ blockRefs (memberEnv ann params) body
 
     where
 
         params = maybeToList mparam
-classMemberRefs owner (SAST.ClassCase _ ident params body ann) =
-    memberDef owner ident : paramsRefs params
+classMemberRefs owner _ (SAST.ClassCase ak ident params body ann) =
+    memberDef owner ident
+        : described owner ident (signature "case" ident (self ak) params Nothing) (docOf ann)
+        : paramsRefs params
         ++ blockRefs (memberEnv ann params) body
 
 -- | The name of each parameter, with its type for the hover, and the uses in

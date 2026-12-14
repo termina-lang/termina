@@ -490,14 +490,9 @@ genClassFunctionDeclaration clsdef@(TypeDefinition (Class _ (Ident identifier _)
 
     -- The procedure of the interface that a procedure implements, which the
     -- annotation of a resource class holds.
-    interfaceProcedure procedure = case ann of
-        SemanticAnn (TSem (ResourceClassTypeDef ifaces)) _ ->
-            case [ (ifaceAnn, ifaceParams)
-                 | TypeDefinition (Interface _ _ _ procs _) _ <- ifaces
-                 , InterfaceProcedure _ (Ident name _) ifaceParams _ ifaceAnn <- procs, name == procedure ] of
-                inherited : _ -> return inherited
-                [] -> throwError $ InternalError $ "procedure of no provided interface: " ++ procedure
-        _ -> throwError $ InternalError $ "resource class without its provided interfaces: " ++ identifier
+    interfaceProcedure procedure = case providedProcedure ann procedure of
+        Just inherited -> return inherited
+        Nothing -> throwError $ InternalError $ "procedure of no provided interface: " ++ identifier ++ "::" ++ procedure
 
     -- The ports that trigger an action.
     facts = case member of

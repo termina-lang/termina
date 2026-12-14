@@ -437,3 +437,13 @@ unboxTypeAnn _                    = error "impossible 888"
 getConnectionAnn :: SemanticAnn -> ConnectionSeman SemanticAnn
 getConnectionAnn (SemanticAnn (SSem (PortConnection connAnn)) _) = connAnn
 getConnectionAnn _ = error "Invalid annotation"
+
+-- | The procedure of an interface that a resource class provides, with its
+-- parameters, given the annotation of the class.
+providedProcedure :: SemanticAnn -> Identifier -> Maybe (SemanticAnn, [Parameter SemanticAnn])
+providedProcedure (SemanticAnn (TSem (ResourceClassTypeDef ifaces)) _) procedure =
+  listToMaybe
+    [ (ifaceAnn, ifaceParams)
+    | TypeDefinition (Interface _ _ _ procs _) _ <- ifaces
+    , InterfaceProcedure _ (Ident name _) ifaceParams _ ifaceAnn <- procs, name == procedure ]
+providedProcedure _ _ = Nothing

@@ -73,7 +73,7 @@ index :: ModuleIndex
 index =
     case runTypedModule "test" [("test", source)] of
         Left err -> error ("pipeline failed: " ++ show (failMessage err))
-        Right typedProgram -> indexModule typedProgram
+        Right typedProgram -> indexModule "test" typedProgram
 
 -- | The line a target resolves to, so the expectations read as line numbers.
 lineOf :: Location -> Int

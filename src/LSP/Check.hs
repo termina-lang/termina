@@ -270,6 +270,6 @@ keepIndexes previous = M.mapWithKey keep
 storedModules :: ParsedProject -> TypedProject -> M.Map FilePath TerminaStoredModule
 storedModules parsedProject typedProject = M.fromList
     [ (Mod.fullPath m, TerminaStoredModule (Mod.sourcecode m)
-        (Mod.metadata <$> typed) (maybe emptyIndex (indexModule . typedAST . Mod.metadata) typed))
+        (Mod.metadata <$> typed) (maybe emptyIndex (indexModule (Mod.qualifiedName m) . typedAST . Mod.metadata) typed))
     | m <- M.elems parsedProject
     , let typed = M.lookup (Mod.qualifiedName m) typedProject ]
