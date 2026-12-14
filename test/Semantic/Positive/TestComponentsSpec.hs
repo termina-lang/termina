@@ -220,6 +220,30 @@ spec = describe "Semantic: components and resources of a test" $ do
        "    }\n" ++
        "};\n") `shouldBe` Just (pack "SE-237")
 
+  it "checks the elements of an array with a check_eq_*_at, the index first" $
+    typeCheckTestErrorOn TestPlatform
+      ("test class CTable {\n" ++
+       "    t : access TestChecks;\n" ++
+       "    case compare(&mut self) {\n" ++
+       "        let got : [u16; 4] = {1, 2, 3, 4};\n" ++
+       "        let expected : [u16; 4] = {1, 2, 3, 5};\n" ++
+       "        for i : usize in 0 .. 4 {\n" ++
+       "            self->t.check_eq_u16_at(i, got[i], expected[i]);\n" ++
+       "        }\n" ++
+       "        return;\n" ++
+       "    }\n" ++
+       "};\n") `shouldBe` Nothing
+
+  it "rejects a check_eq_*_at without its index (SE-010)" $
+    typeCheckTestErrorOn TestPlatform
+      ("test class CTable {\n" ++
+       "    t : access TestChecks;\n" ++
+       "    case compare(&mut self) {\n" ++
+       "        self->t.check_eq_u8_at(0 : u8, 1 : u8);\n" ++
+       "        return;\n" ++
+       "    }\n" ++
+       "};\n") `shouldBe` Just (pack "SE-010")
+
   it "accepts an access to test_checks in a task class" $
     typeCheckTestErrorOn TestPlatform
       ("task class CScenario {\n" ++

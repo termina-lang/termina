@@ -30,7 +30,7 @@ descriptor = Descriptor {
   }
 
 failure :: Check
-failure = Check 0 0x1000 (Just (Scalars 0 95))
+failure = Check 0 0x1000 Nothing (Just (Scalars 0 95))
 
 -- | A run of every case of the descriptor, whose last step is 7
 runOf :: [Record] -> RunEnd -> Run
@@ -73,7 +73,7 @@ spec = describe "Runner: verdicts and report" $ do
     map resultLastStep results `shouldBe` [Nothing, Just 7, Nothing, Nothing]
 
   it "keeps the records after finish() in the scenario, with its measurements of check_elapsed" $ do
-    let measure = Check 0 0x1200 (Just (TimeVals (0, 300000) (1, 0)))
+    let measure = Check 0 0x1200 Nothing (Just (TimeVals (0, 300000) (1, 0)))
         results = analyse (runOf [CaseBegin 1, Finish, Elapsed measure, CaseEnd 2, End] Finished)
     map resultVerdict results `shouldBe` [Passed, NotRun, NotRun, NotRun]
     resultElapsed (head results) `shouldBe` [("check_elapsed", measure)]
@@ -105,7 +105,7 @@ spec = describe "Runner: verdicts and report" $ do
       `shouldBe` [Passed]
 
   it "subtracts the load offset from the addresses of a record" $ do
-    relocate 0x100 (Failure "check" (Check 0 0x1100 Nothing)) `shouldBe` Failure "check" (Check 0 0x1000 Nothing)
+    relocate 0x100 (Failure "check" (Check 0 0x1100 Nothing Nothing)) `shouldBe` Failure "check" (Check 0 0x1000 Nothing Nothing)
     relocate 0x100 (Exception (ExceptionInfo 0 "ERuntimeFailure" [("address", 0), ("operation", 10), ("error", -2)]))
       `shouldBe` Exception (ExceptionInfo 0 "ERuntimeFailure" [("address", 0), ("operation", 10), ("error", -2)])
 
@@ -122,6 +122,15 @@ spec = describe "Runner: verdicts and report" $ do
         "  --       t.d    not run",
         "  1 passed, 1 failed, 2 not run"
       ]
+
+  it "writes the index of a check_eq_*_at before its values" $ do
+    let indexed = Check 0 0x1100 (Just 517) (Just (Scalars 0 1))
+        results = analyse (runOf [CaseBegin 1, Failure "check_eq_bool_at" indexed, CaseEnd 1, End] Finished)
+    take 2 (renderReport descriptor M.empty (TestResult "hk (posix-gcc)" Nothing results Nothing)) `shouldBe` [
+        "hk (posix-gcc)",
+        "  FAIL     t.a    1 check"
+      ]
+    caseDetailLines descriptor M.empty (head results) `shouldBe` ["0x1100  check_eq_bool_at  at 517: expected true, got false"]
 
   it "writes an exception with its task and its fields" $ do
     let info = ExceptionInfo 0 "ERuntimeFailure" [("address", 0), ("operation", 10), ("error", -2)]
@@ -149,6 +158,7 @@ spec = describe "Runner: verdicts and report" $ do
     at json (failed ++ [Right "line"]) `shouldBe` Just (toJSON (25 :: Int))
     at json (failed ++ [Right "expected"]) `shouldBe` Just (toJSON ("95" :: String))
     at json (failed ++ [Right "obtained"]) `shouldBe` Just (toJSON ("0" :: String))
+    at json (failed ++ [Right "index"]) `shouldBe` Just Null
 
   it "writes a failure, an error and a skipped case into report.xml" $ do
     let info = ExceptionInfo 0 "EDivisionByZero" [("address", 0)]

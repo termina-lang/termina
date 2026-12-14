@@ -143,6 +143,7 @@ resultsJson evidence mDescriptor locations result =
             "line" .= fmap locationLine (detailPlace detail),
             "text" .= detailText detail,
             "step" .= detailStep detail,
+            "index" .= detailIndex detail,
             "expected" .= expected,
             "obtained" .= obtained,
             "address" .= hex (detailAddress detail)

@@ -12,7 +12,7 @@ import Runner.Record
 import Runner.Symbols (Location(..))
 
 import Data.Char (chr)
-import Data.List (dropWhileEnd, intercalate)
+import Data.List (dropWhileEnd, intercalate, isPrefixOf)
 import qualified Data.Map.Strict as M
 import Numeric (showHex)
 import System.FilePath (takeFileName)
@@ -126,6 +126,7 @@ data FailureDetail = FailureDetail {
     detailAddress :: Integer,
     detailText :: String, -- ^ the text of the check, or its procedure when the descriptor does not have it
     detailStep :: Integer,
+    detailIndex :: Maybe Integer, -- ^ the index of a check_eq_*_at
     detailValues :: Maybe Shown
   } deriving (Eq, Show)
 
@@ -153,7 +154,7 @@ failureDetail descriptor locations (procedure, check) =
         shown = case known of
             Just c -> Just (Location (checkFile c) (checkLine c))
             Nothing -> place
-    in FailureDetail procedure shown (checkWhere check) (maybe procedure checkText known) (checkStep check) (valuesOf <$> checkValues check)
+    in FailureDetail procedure shown (checkWhere check) (maybe procedure checkText known) (checkStep check) (checkIndex check) (valuesOf <$> checkValues check)
 
   where
 
@@ -170,10 +171,9 @@ failureDetail descriptor locations (procedure, check) =
             TimeVals (gotSec, gotUsec) (maxSec, maxUsec) -> ShownElapsed (timeText gotSec gotUsec) (timeText maxSec maxUsec)
 
     valueText value =
-        case procedure of
-            "check_eq_bool" -> if value == 0 then "false" else "true"
-            "check_eq_char" -> show (chr (fromIntegral value))
-            _ -> show value
+        if "check_eq_bool" `isPrefixOf` procedure then (if value == 0 then "false" else "true")
+        else if "check_eq_char" `isPrefixOf` procedure then show (chr (fromIntegral value))
+        else show value
 
     timeText sec usec = show sec ++ " s " ++ show usec ++ " us"
 
@@ -226,13 +226,16 @@ caseDetailLines descriptor locations r =
 
     failureLine detail =
         let step = if detailStep detail /= 0 then "  step " ++ show (detailStep detail) else "" in
-        placeText (detailPlace detail) (detailAddress detail) ++ "  " ++ detailText detail ++ valuesText (detailValues detail) ++ step
+        placeText (detailPlace detail) (detailAddress detail) ++ "  " ++ detailText detail
+        ++ valuesText (detailIndex detail) (detailValues detail) ++ step
 
-    valuesText values =
+    -- The values, after the index of a check_eq_*_at.
+    valuesText index values =
+        let lead = maybe "  " (\i -> "  at " ++ show i ++ ": ") index in
         case values of
             Nothing -> ""
-            Just (ShownValues expected got) -> "  expected " ++ expected ++ ", got " ++ got
-            Just (ShownElapsed took limit) -> "  took " ++ took ++ ", more than " ++ limit
+            Just (ShownValues expected got) -> lead ++ "expected " ++ expected ++ ", got " ++ got
+            Just (ShownElapsed took limit) -> lead ++ "took " ++ took ++ ", more than " ++ limit
 
     exceptionLine exception =
         case exception of

@@ -42,10 +42,12 @@ data Header = Header {
     headerAnchor :: Integer
   } deriving (Eq, Show)
 
--- | A failed check: the last step, the return address and the values obtained and expected
+-- | A failed check: the last step, the return address, the index of a
+-- check_eq_*_at and the values obtained and expected
 data Check = Check {
     checkStep :: Integer,
     checkWhere :: Integer,
+    checkIndex :: Maybe Integer,
     checkValues :: Maybe Values
   } deriving (Eq, Show)
 
@@ -135,25 +137,31 @@ decodeHeader layout bytes =
             headerAnchor = readUnsigned layout bytes (stepOffset + layoutUsize layout) (layoutPointer layout)
         }
 
--- | The procedure of each tag of a failure, the size of its values and whether they are signed
-failureOf :: Layout -> Word8 -> Maybe (String, Int, Bool)
+-- | The procedure of each tag of a failure, the size of its values, whether
+-- they are signed and whether an index precedes them. The check_eq take tags
+-- 7 to 17 and their _at variants 21 to 31, in the same order.
+failureOf :: Layout -> Word8 -> Maybe (String, Int, Bool, Bool)
 failureOf layout tag =
     case tag of
-        6 -> Just ("check", 0, False)
-        7 -> Just ("check_eq_u8", 1, False)
-        8 -> Just ("check_eq_u16", 2, False)
-        9 -> Just ("check_eq_u32", 4, False)
-        10 -> Just ("check_eq_u64", 8, False)
-        11 -> Just ("check_eq_i8", 1, True)
-        12 -> Just ("check_eq_i16", 2, True)
-        13 -> Just ("check_eq_i32", 4, True)
-        14 -> Just ("check_eq_i64", 8, True)
-        15 -> Just ("check_eq_usize", layoutUsize layout, False)
-        16 -> Just ("check_eq_bool", 1, False)
-        17 -> Just ("check_eq_char", 1, False)
-        18 -> Just ("check_elapsed", 8, False)
-        19 -> Just ("fail", 0, False)
-        _ -> Nothing
+        6 -> Just ("check", 0, False, False)
+        18 -> Just ("check_elapsed", 8, False, False)
+        19 -> Just ("fail", 0, False, False)
+        _ ->
+            if tag >= 7 && tag < 7 + checkEqCount then checkEq "" (tag - 7) False
+            else if tag >= 21 && tag < 21 + checkEqCount then checkEq "_at" (tag - 21) True
+            else Nothing
+
+  where
+
+    checkEqTypes =
+        [ ("u8", 1, False), ("u16", 2, False), ("u32", 4, False), ("u64", 8, False)
+        , ("i8", 1, True), ("i16", 2, True), ("i32", 4, True), ("i64", 8, True)
+        , ("usize", layoutUsize layout, False), ("bool", 1, False), ("char", 1, False) ]
+    checkEqCount = fromIntegral (length checkEqTypes)
+    checkEq suffix n indexed =
+        case drop (fromIntegral n) checkEqTypes of
+            (name, size, signed) : _ -> Just ("check_eq_" ++ name ++ suffix, size, signed, indexed)
+            [] -> Nothing
 
 -- | The variants of Exception in the order of prelude.h, with the name, the size and the sign of each field
 exceptionVariants :: Layout -> [(String, [(String, Int, Bool)])]
@@ -199,9 +207,9 @@ decodeRecords layout area = go 0
                 3 -> (Finish :) <$> go next
                 4 -> (End :) <$> go next
                 5 -> exception next
-                20 -> check next 8 False Elapsed
+                20 -> check next 8 False False Elapsed
                 _ -> case failureOf layout tag of
-                    Just (procedure, size, signed) -> check next size signed (Failure procedure)
+                    Just (procedure, size, signed, indexed) -> check next size signed indexed (Failure procedure)
                     Nothing -> Left ("unknown tag " ++ show tag ++ " at byte " ++ show offset)
 
     readValue signed at size =
@@ -215,12 +223,14 @@ decodeRecords layout area = go 0
         else if tag == 18 || tag == 20 then Just (TimeVals (timeVal at) (timeVal (at + size)))
         else Just (Scalars (readValue signed at size) (readValue signed (at + size) size))
 
-    check offset size signed build =
-        let valuesAt = offset + usize + pointer
+    check offset size signed indexed build =
+        let indexAt = offset + usize + pointer
+            valuesAt = if indexed then indexAt + usize else indexAt
             tag = BS.index area (offset - 1)
+            index = if indexed then Just (readUnsigned layout area indexAt usize) else Nothing
             values = valuesOf tag valuesAt size signed
-            record = build (Check (readUnsigned layout area offset usize) (readUnsigned layout area (offset + usize) pointer) values)
-        in need offset (usize + pointer + 2 * size) ((record :) <$> go (valuesAt + 2 * size))
+            record = build (Check (readUnsigned layout area offset usize) (readUnsigned layout area (offset + usize) pointer) index values)
+        in need offset (valuesAt - offset + 2 * size) ((record :) <$> go (valuesAt + 2 * size))
 
     exception offset =
         need offset (usize + 1) $

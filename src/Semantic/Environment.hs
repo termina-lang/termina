@@ -261,8 +261,8 @@ systemEntryGlobalEnv =
   ]
 
 -- | The resources of a test. A check records its failure and returns, and the
--- first argument of a check_eq is the value obtained and the second the one
--- expected. test_clock only exists in a unit test and test_scenario in a
+-- arguments of a check_eq are the value obtained and the one expected, after
+-- the index in a check_eq_*_at. test_clock only exists in a unit test and test_scenario in a
 -- concurrent one, which the architecture checks, since the level depends on
 -- the whole deployment.
 testGlobalEnv :: [GlobalDecl SemanticAnn]
@@ -270,6 +270,8 @@ testGlobalEnv =
   [builtinType (Interface SystemInterface (internalBinderIdent "TestChecks") [] (
       [ procedure "check" [builtinParameter "cond" TBool] ]
       ++ [ procedure ("check_eq_" ++ suffix) [builtinParameter "actual" ty, builtinParameter "expected" ty]
+         | (suffix, ty) <- checkedTypes ]
+      ++ [ procedure ("check_eq_" ++ suffix ++ "_at") [builtinParameter "index" TUSize, builtinParameter "actual" ty, builtinParameter "expected" ty]
          | (suffix, ty) <- checkedTypes ]
       ++ [ procedure "check_elapsed" [builtinParameter "t0" (TStruct "TimeVal"), builtinParameter "max" (TStruct "TimeVal")],
            procedure "fail" [],

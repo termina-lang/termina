@@ -457,6 +457,9 @@ decodeRun layout descriptor stamp casesOf noRecord bytes end frames = do
     header <- decodeHeader layout bytes
     when (headerMagic header /= BS.pack (map (fromIntegral . fromEnum) "TRMTEST\0")) $
         Left noRecord
+    when (headerVersion header /= 1) $
+        Left ("the record is of version " ++ show (headerVersion header)
+              ++ " of the format, and this termina reads version 1: the OSAL is not the one of this termina")
     when (headerStamp header /= descriptorStamp descriptor) $
         Left ("the stamp of the record, 0x" ++ showHex (headerStamp header) ""
               ++ ", is not the one of test.json, 0x" ++ showHex (descriptorStamp descriptor) "" ++ ": the binary is not the one of this descriptor")

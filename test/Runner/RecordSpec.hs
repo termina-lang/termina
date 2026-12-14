@@ -61,24 +61,24 @@ spec = describe "Runner: decoding of the record" $ do
             ++ [2] ++ field posix 8 2 ++ [4]
     decodeRecords posix (BS.pack area) `shouldBe` Right [
         CaseBegin 1, CaseEnd 4, CaseBegin 5,
-        Failure "check_eq_usize" (Check 0 0x55555555c6e2 (Just (Scalars 0 1))),
+        Failure "check_eq_usize" (Check 0 0x55555555c6e2 Nothing (Just (Scalars 0 1))),
         CaseEnd 2, End
       ]
 
   it "reads the values of a signed check with their sign" $ do
     let area = [11] ++ field posix 8 7 ++ field posix 8 0x1000 ++ signedField posix 1 (-3) ++ signedField posix 1 4
-    decodeRecords posix (BS.pack area) `shouldBe` Right [Failure "check_eq_i8" (Check 7 0x1000 (Just (Scalars (-3) 4)))]
+    decodeRecords posix (BS.pack area) `shouldBe` Right [Failure "check_eq_i8" (Check 7 0x1000 Nothing (Just (Scalars (-3) 4)))]
 
   it "decodes a check and a fail without values" $ do
     let area = [6] ++ field posix 8 0 ++ field posix 8 0x10 ++ [19] ++ field posix 8 2 ++ field posix 8 0x20
     decodeRecords posix (BS.pack area) `shouldBe` Right [
-        Failure "check" (Check 0 0x10 Nothing), Failure "fail" (Check 2 0x20 Nothing)
+        Failure "check" (Check 0 0x10 Nothing Nothing), Failure "fail" (Check 2 0x20 Nothing Nothing)
       ]
 
   it "decodes the two TimeVal of check_elapsed" $ do
     let area = [18] ++ field posix 8 0 ++ field posix 8 0x30 ++ concatMap (field posix 4) [1, 500000, 0, 900000]
     decodeRecords posix (BS.pack area) `shouldBe` Right [
-        Failure "check_elapsed" (Check 0 0x30 (Just (TimeVals (1, 500000) (0, 900000))))
+        Failure "check_elapsed" (Check 0 0x30 Nothing (Just (TimeVals (1, 500000) (0, 900000))))
       ]
 
   it "decodes an exception with the fields of its variant" $ do
@@ -89,11 +89,24 @@ spec = describe "Runner: decoding of the record" $ do
 
   it "decodes a failure in the byte order and the sizes of the LEON3" $ do
     let area = [9] ++ field leon 4 2 ++ field leon 4 0x40001234 ++ field leon 4 95 ++ field leon 4 0
-    decodeRecords leon (BS.pack area) `shouldBe` Right [Failure "check_eq_u32" (Check 2 0x40001234 (Just (Scalars 95 0)))]
+    decodeRecords leon (BS.pack area) `shouldBe` Right [Failure "check_eq_u32" (Check 2 0x40001234 Nothing (Just (Scalars 95 0)))]
+
+  it "decodes the index of a check_eq_*_at between the address and the values" $ do
+    let area = [21] ++ field posix 8 0 ++ field posix 8 0x2000 ++ field posix 8 517 ++ [0, 63]
+            ++ [31] ++ field posix 8 1 ++ field posix 8 0x2010 ++ field posix 8 2 ++ [0x61, 0x62]
+    decodeRecords posix (BS.pack area) `shouldBe` Right [
+        Failure "check_eq_u8_at" (Check 0 0x2000 (Just 517) (Just (Scalars 0 63))),
+        Failure "check_eq_char_at" (Check 1 0x2010 (Just 2) (Just (Scalars 0x61 0x62)))
+      ]
+
+  it "decodes a check_eq_usize_at in the byte order and the sizes of the LEON3" $ do
+    let area = [29] ++ field leon 4 0 ++ field leon 4 0x40001000 ++ field leon 4 3 ++ field leon 4 7 ++ field leon 4 8
+    decodeRecords leon (BS.pack area) `shouldBe` Right [Failure "check_eq_usize_at" (Check 0 0x40001000 (Just 3) (Just (Scalars 7 8)))]
 
   it "rejects a record that is cut" $
     decodeRecords posix (BS.pack ([1] ++ field posix 2 1 ++ [15] ++ field posix 8 0)) `shouldBe` Left "the record at byte 3 is cut"
 
   it "rejects an unknown tag and an unknown variant of Exception" $ do
     decodeRecords posix (BS.pack [99]) `shouldBe` Left "unknown tag 99 at byte 0"
+    decodeRecords posix (BS.pack [32]) `shouldBe` Left "unknown tag 32 at byte 0"
     decodeRecords posix (BS.pack ([5] ++ field posix 8 0 ++ [40])) `shouldBe` Left "unknown variant 40 of Exception at byte 0"
