@@ -16,9 +16,10 @@ import Control.Monad (forM_)
 import Control.Monad.IO.Class (liftIO)
 import Data.Row ((.==))
 import Data.List (sort)
+import Data.Aeson (object, toJSON, (.=))
 import qualified Data.Text as T
 import qualified Language.LSP.Protocol.Lens as L
-import Language.LSP.Protocol.Message (SMethod(SMethod_TextDocumentPublishDiagnostics, SMethod_WindowShowMessage, SMethod_WorkspaceDidChangeWatchedFiles))
+import Language.LSP.Protocol.Message (SMethod(SMethod_TextDocumentPublishDiagnostics, SMethod_WorkspaceExecuteCommand, SMethod_WindowShowMessage, SMethod_WorkspaceDidChangeWatchedFiles))
 import Language.LSP.Protocol.Types
 import Language.LSP.Test
 import System.Directory
@@ -49,6 +50,73 @@ appModule = T.unlines
 testModule :: T.Text
 testModule = "import half_test.cases;\n\ntest half_tests : CHalfTests = {\n    chk <-> test_checks\n};\n"
 
+-- | A module of the library with an interface that extends another one, and a
+-- class that provides it.
+charDevModule :: T.Text
+charDevModule = T.unlines
+  [ "interface IReader {"
+  , "    procedure read_byte(&mut self, byte : &mut Option<u8>);"
+  , "};"
+  , ""
+  , "interface ICharDev extends IReader {"
+  , "    procedure write_byte(&mut self, byte : u8);"
+  , "    procedure write_words(&mut self, first_value : u32, second_value : u32, third_value : u32, status : &mut Status<u32>);"
+  , "};"
+  , ""
+  , "resource class CCharDev provides ICharDev {"
+  , ""
+  , "    procedure read_byte(&mut self, byte : &mut Option<u8>) {"
+  , "        *byte = None;"
+  , "        return;"
+  , "    }"
+  , ""
+  , "    procedure write_byte(&mut self, _byte : u8) {"
+  , "        return;"
+  , "    }"
+  , ""
+  , "    procedure write_words(&mut self, _first_value : u32, _second_value : u32, _third_value : u32, _status : &mut Status<u32>) {"
+  , "        return;"
+  , "    }"
+  , ""
+  , "};" ]
+
+-- | The cases of the test of the library.
+casesModule :: T.Text
+casesModule = T.unlines
+  [ "import lib.half;"
+  , ""
+  , "test class CHalfTests {"
+  , "    chk : access TestChecks;"
+  , ""
+  , "    case half_of_four(&mut self) {"
+  , "        self->chk.check(half(4) == 2);"
+  , "        return;"
+  , "    }"
+  , "};" ]
+
+-- | A module of the library with an interface whose procedures take every
+-- kind of data that a mock holds.
+deviceModule :: T.Text
+deviceModule = T.unlines
+  [ "struct Pair {"
+  , "    a : u8;"
+  , "    b : [u16; 3];"
+  , "    c : f32;"
+  , "};"
+  , ""
+  , "enum Mode {"
+  , "    Idle,"
+  , "    Busy(u16, Pair)"
+  , "};"
+  , ""
+  , "interface IDevice {"
+  , "    procedure send(&mut self, value : u32, pair : Pair, mode : Mode);"
+  , "    procedure receive(&mut self, data : &mut Option<u8>, status : &mut Status<i32>);"
+  , "    procedure fill(&mut self, buf : &mut [u8; 4]);"
+  , "    procedure peek(&self, level : &mut u16, key : u8);"
+  , "    procedure reset(&mut self);"
+  , "};" ]
+
 -- | An application in app/ and a library in lib/ with a test, which the application
 -- declares as a local folder.
 project :: [(FilePath, T.Text)]
@@ -65,18 +133,10 @@ project =
       , "exports: [lib]"
       , "tests:", "  half:", "    platforms: [posix-gcc]", "    timeout: 30" ])
   , ("lib/src/lib/half.fin", "/**\n * Half of a number, rounded down.\n *\n * @param[in] x The number.\n */\nfunction half(x : u32) -> u32 {\n    return x / 2;\n}\n")
+  , ("lib/src/lib/chardev.fin", charDevModule)
+  , ("lib/src/lib/device.fin", deviceModule)
   , ("lib/tests/half/test.fin", testModule)
-  , ("lib/tests/half/src/half_test/cases.fin", T.unlines
-      [ "import lib.half;"
-      , ""
-      , "test class CHalfTests {"
-      , "    chk : access TestChecks;"
-      , ""
-      , "    case half_of_four(&mut self) {"
-      , "        self->chk.check(half(4) == 2);"
-      , "        return;"
-      , "    }"
-      , "};" ])
+  , ("lib/tests/half/src/half_test/cases.fin", casesModule)
   , ("loose/main.fin", "import util.twice;\n\nfunction four() -> u32 {\n    return twice(2);\n}\n") ]
 
 -- | Run a session against a server on the application of the project.
@@ -134,6 +194,42 @@ positionOf needle text =
 -- | A position some columns to the right.
 shiftedBy :: Int -> Position -> Position
 shiftedBy n (Position line column) = Position line (column + fromIntegral n)
+
+-- | A text with another one inserted at a position at the start of a line.
+insertedAt :: Position -> T.Text -> T.Text -> T.Text
+insertedAt (Position line _) inserted text =
+    let (above, below) = splitAt (fromIntegral line) (T.lines text)
+    in T.unlines above <> inserted <> T.unlines below
+
+-- | The result of a command that writes source for an interface into a
+-- document at a position; the session applies the edit.
+runCommand :: T.Text -> TextDocumentIdentifier -> Position -> T.Text -> Session (Either String ())
+runCommand command doc at name = do
+    answer <- request SMethod_WorkspaceExecuteCommand
+        (ExecuteCommandParams Nothing command (Just [toJSON (doc ^. L.uri), toJSON name, toJSON at]))
+    return (either (Left . show) (const (Right ())) (answer ^. L.result))
+
+-- | The source that the implementation of ICharDev writes, with a name for
+-- its class.
+charDevClass :: T.Text -> T.Text
+charDevClass cls = T.unlines
+  [ ""
+  , "resource class " <> cls <> " provides ICharDev {"
+  , ""
+  , "    procedure read_byte(&mut self, _byte : &mut Option<u8>) {"
+  , "        return;"
+  , "    }"
+  , ""
+  , "    procedure write_byte(&mut self, _byte : u8) {"
+  , "        return;"
+  , "    }"
+  , ""
+  , "    procedure write_words(&mut self, _first_value : u32, _second_value : u32,"
+  , "                          _third_value : u32, _status : &mut Status<u32>) {"
+  , "        return;"
+  , "    }"
+  , ""
+  , "};" ]
 
 spec :: Spec
 spec = describe "language server" $ do
@@ -272,6 +368,83 @@ spec = describe "language server" $ do
             `shouldBe` [ Range (positionOf needle appModule) (shiftedBy (T.length name) (positionOf needle appModule))
                        | (name, needle) <- [("count", "count :"), ("init_ev", "init_ev :"), ("go", "go(")] ]
         other -> expectationFailure ("not the class and the handler: " ++ show other)
+
+  it "lists the interfaces of the project with their modules" $
+    withServerIn "lib" $ \_ -> do
+      _ <- openDoc "src/lib/chardev.fin" "termina"
+      listed <- request SMethod_WorkspaceExecuteCommand (ExecuteCommandParams Nothing "termina-lsp.interfaces" Nothing)
+      liftIO $ listed ^. L.result `shouldBe` Right (InL (toJSON
+        [ object ["name" .= ("ICharDev" :: T.Text), "module" .= ("lib.chardev" :: T.Text)]
+        , object ["name" .= ("IDevice" :: T.Text), "module" .= ("lib.device" :: T.Text)]
+        , object ["name" .= ("IReader" :: T.Text), "module" .= ("lib.chardev" :: T.Text)] ]))
+
+  it "implements an interface, with the procedures of the one it extends, at the cursor or after the element that holds it" $
+    withServerIn "lib" $ \_ -> do
+      chardev <- openDoc "src/lib/chardev.fin" "termina"
+      atBlankLine <- runCommand "termina-lsp.implement" chardev (Position 8 0) "ICharDev"
+      implemented <- documentContents chardev
+      -- The class written is typed: the hover of its name is in the new index.
+      typed <- getHover chardev (positionOf "CCharDev2" implemented)
+      insideElement <- runCommand "termina-lsp.implement" chardev (positionOf "write_byte(" implemented) "ICharDev"
+      twice <- documentContents chardev
+      liftIO $ do
+        atBlankLine `shouldBe` Right ()
+        implemented `shouldBe` insertedAt (Position 8 0) (charDevClass "CCharDev2") charDevModule
+        fmap (^. L.contents) typed `shouldBe` Just (InL (MarkupContent MarkupKind_Markdown "```termina\nlib.chardev\n```\n```termina\nresource class CCharDev2\n```"))
+        insideElement `shouldBe` Right ()
+        twice `shouldBe` insertedAt (Position 8 0) (charDevClass "CCharDev3") implemented
+
+  it "leaves a blank line around what it writes, after a last line without a line break and before an element right below" $
+    withServerIn "lib" $ \_ -> do
+      chardev <- openDoc "src/lib/chardev.fin" "termina"
+      let unterminated = T.dropWhileEnd (== '\n') charDevModule
+          adjacent = T.replace "};\n\nresource class" "};\nresource class" charDevModule
+      changeDoc chardev [replaceAll unterminated]
+      _ <- runCommand "termina-lsp.implement" chardev (positionOf "*byte = None" unterminated) "ICharDev"
+      atEnd <- documentContents chardev
+      changeDoc chardev [replaceAll adjacent]
+      _ <- runCommand "termina-lsp.implement" chardev (positionOf "write_byte(" adjacent) "ICharDev"
+      between <- documentContents chardev
+      liftIO $ do
+        atEnd `shouldBe` unterminated <> "\n" <> charDevClass "CCharDev2"
+        between `shouldBe` insertedAt (Position 8 0) (charDevClass "CCharDev2" <> "\n") adjacent
+
+  it "lists the interfaces of a dependency that the application does not import, and imports the module of the one implemented" $
+    withServer $ \_ -> do
+      app <- openDoc "app/app.fin" "termina"
+      listed <- request SMethod_WorkspaceExecuteCommand (ExecuteCommandParams Nothing "termina-lsp.interfaces" Nothing)
+      result <- runCommand "termina-lsp.implement" app (Position 13 0) "IDevice"
+      implemented <- documentContents app
+      liftIO $ do
+        listed ^. L.result `shouldBe` Right (InL (toJSON
+          [ object ["name" .= ("ICharDev" :: T.Text), "module" .= ("lib.chardev" :: T.Text)]
+          , object ["name" .= ("IDevice" :: T.Text), "module" .= ("lib.device" :: T.Text)]
+          , object ["name" .= ("IReader" :: T.Text), "module" .= ("lib.chardev" :: T.Text)] ]))
+        result `shouldBe` Right ()
+        implemented `shouldSatisfy` T.isPrefixOf "import util.twice;\nimport lib.half;\nimport lib.device;\n\nhandler class CInit {"
+        implemented `shouldSatisfy` T.isInfixOf "};\n\nresource class CDevice provides IDevice {\n"
+
+  it "writes the mock of an interface in a module of a test, with the import of its module" $
+    withServerIn "lib" $ \_ -> do
+      cases <- openDoc "tests/half/src/half_test/cases.fin" "termina"
+      result <- runCommand "termina-lsp.mock" cases (Position 10 0) "IDevice"
+      mocked <- documentContents cases
+      typed <- getHover cases (positionOf "CDeviceMock provides" mocked)
+      liftIO $ do
+        result `shouldBe` Right ()
+        mocked `shouldSatisfy` T.isPrefixOf "import lib.half;\nimport lib.device;\n\ntest class CHalfTests {"
+        case fmap (^. L.contents) typed of
+          Just (InL (MarkupContent _ text)) -> text `shouldSatisfy` T.isPrefixOf "```termina\nhalf_test.cases\n```\n```termina\nresource class CDeviceMock\n```"
+          other -> expectationFailure ("no hover: " ++ show other)
+
+  it "writes no mock outside a test" $
+    withServerIn "lib" $ \_ -> do
+      chardev <- openDoc "src/lib/chardev.fin" "termina"
+      result <- runCommand "termina-lsp.mock" chardev (Position 8 0) "ICharDev"
+      unchanged <- documentContents chardev
+      liftIO $ do
+        result `shouldSatisfy` either (const True) (const False)
+        unchanged `shouldBe` charDevModule
 
   it "goes to the definition of the test class of an open test of a library" $
     withServerIn "lib" $ \base -> do

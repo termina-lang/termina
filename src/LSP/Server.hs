@@ -37,6 +37,8 @@ lspRunServerWith input output = do
       , interpretHandler = \environment -> Iso (\handler -> runLSM handler st environment) liftIO
       , options = defaultOptions
         { optTextDocumentSync = Just syncOptions
+        -- None announced: the client registers each announced command once per folder.
+        , optExecuteCommandCommands = Just []
         }
       }
   

@@ -16,7 +16,8 @@ module LSP.Index (
     emptyIndex,
     indexModule,
     referenceAt,
-    typeAt
+    typeAt,
+    self
   ) where
 
 import qualified Data.Map.Strict as M

@@ -26,6 +26,9 @@ import Command.Types (typedAST)
 import Data.Maybe (mapMaybe, maybeToList)
 import Control.Applicative ((<|>))
 import Doc.Markdown (docMarkdown)
+import LSP.Commands (interfaces, implementEdits, mockEdits)
+import Data.Aeson (Result(..), fromJSON, object, toJSON, (.=))
+import Language.LSP.VFS (virtualFileText)
 
 initializeHandler :: TMessage Method_Initialize -> HandlerM ()
 initializeHandler _req = openProject
@@ -190,6 +193,40 @@ requestHover = requestHandler SMethod_TextDocumentHover $ \req responder -> do
             (InL (MarkupContent MarkupKind_Markdown (T.intercalate "\n\n---\n\n" sections)))
             Nothing)))
 
+-- | The commands of the editor: the interfaces of the project, and the
+-- implementation or the mock of one, applied to a file as a workspace edit.
+requestCommand :: Handlers HandlerM
+requestCommand = requestHandler SMethod_WorkspaceExecuteCommand $ \req responder -> do
+  let ExecuteCommandParams _ command arguments = req ^. J.params
+  modules <- gets project_modules
+  case (command, maybe [] id arguments) of
+    ("termina-lsp.interfaces", []) ->
+      responder (Right (InL (toJSON [ object ["name" .= name, "module" .= place] | (name, place) <- interfaces modules ])))
+    ("termina-lsp.implement", [uriArg, nameArg, positionArg]) ->
+      write (implementEdits modules) uriArg nameArg positionArg responder
+    ("termina-lsp.mock", [uriArg, nameArg, positionArg]) ->
+      write (mockEdits modules) uriArg nameArg positionArg responder
+    _ -> responder (Left (ResponseError (InR ErrorCodes_InvalidParams) ("Unknown command: " <> command) Nothing))
+
+  where
+
+    write edits uriArg nameArg positionArg responder =
+      case (fromJSON uriArg, fromJSON nameArg, fromJSON positionArg) of
+        (Success fileURI, Success name, Success position) -> do
+          file <- getVirtualFile (toNormalizedUri fileURI)
+          let text = maybe "" virtualFileText file
+          case uriToFilePath fileURI of
+            Nothing -> responder (Left (ResponseError (InR ErrorCodes_InvalidParams) "Not a file." Nothing))
+            Just filePath ->
+              case edits filePath text position (T.unpack name) of
+                Left problem -> responder (Left (ResponseError (InR ErrorCodes_InvalidParams) problem Nothing))
+                Right changes -> do
+                  void (sendRequest SMethod_WorkspaceApplyEdit
+                    (ApplyWorkspaceEditParams Nothing (WorkspaceEdit (Just (M.singleton fileURI changes)) Nothing Nothing))
+                    (const (return ())))
+                  responder (Right (InR Null))
+        _ -> responder (Left (ResponseError (InR ErrorCodes_InvalidParams) "Expected a file, a name and a position." Nothing))
+
 initialized :: Handlers HandlerM
 initialized = notificationHandler SMethod_Initialized $ \_msg -> watchFiles >> checkProject
 
@@ -230,6 +267,7 @@ handlers =
       , requestHighlight
       , requestWorkspaceSymbols
       , requestHover
+      , requestCommand
       , documentChange
       , requestSymbols
     ]

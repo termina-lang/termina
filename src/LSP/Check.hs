@@ -4,7 +4,7 @@ module LSP.Check (
     openProject, checkProject, reloadFile, filesChanged
 ) where
 
-import Command.Common (libraryPlatforms, loadExportedModules, loadMainModule, loadModulesFrom, orderedModules, sourceTexts, typeLibrary)
+import Command.Common (dependencyRoots, libraryPlatforms, loadExportedModules, loadMainModule, loadModulesFrom, orderedModules, sourceTexts, typeLibrary)
 import Command.Pipeline (checkModules, typeProject)
 import Command.Sources (LoadedProject(..), buildSources, dependencyModulesOf, readProject, withTexts)
 import Command.Types (ParsedProject, TypedProject, SemanticData(typedAST))
@@ -100,7 +100,8 @@ checkProject = do
             Nothing -> return []
             Just deployment -> mapM (checkUnreached project deployment)
                                     (unreachedFiles project reached (M.keys texts)))
-        let results = base : tests ++ unreached
+        exported <- liftIO (maybe (return []) (fmap pure . checkDependencies project) (appDeployment manifest))
+        let results = base : tests ++ unreached ++ exported
             checked = M.unions [ modules | Checked modules _ <- results ]
             failed = or [ True | Unloaded _ <- results ]
         unless (null [ () | Checked _ _ <- results ]) $
@@ -186,6 +187,25 @@ checkUnreached project deployment file = do
     qname = dropExtension (makeRelative src file)
     sources = buildSources project Nothing (normalise (root </> deploymentMainFolder deployment))
     files = sourceTexts sources
+    config = deploymentConfig deployment
+    plt = deploymentPlatform deployment
+    initialEnv = makeInitialGlobalEnv (Just config) plt (getPlatformInitialGlobalEnv config plt)
+
+-- | Type check the exported modules of the dependencies of the application,
+-- also those that no import reaches, so that their declarations are known.
+-- Their errors are not published: the application may not use the modules.
+checkDependencies :: LoadedProject -> Deployment -> IO CheckResult
+checkDependencies project deployment = do
+    loadedModules <- loadModulesFrom sources (dependencyRoots sources)
+    return $ case loadedModules >>= \parsedProject -> (,) parsedProject <$> orderedModules parsedProject of
+        Left _ -> Unloaded M.empty
+        Right (parsedProject, order) ->
+            let (typedProject, _) = typeProject (dependencyModulesOf sources) initialEnv parsedProject order
+            in Checked (storedModules parsedProject typedProject) M.empty
+
+  where
+
+    sources = buildSources project Nothing (normalise (loadedRoot project </> deploymentMainFolder deployment))
     config = deploymentConfig deployment
     plt = deploymentPlatform deployment
     initialEnv = makeInitialGlobalEnv (Just config) plt (getPlatformInitialGlobalEnv config plt)

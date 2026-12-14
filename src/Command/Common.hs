@@ -184,20 +184,19 @@ loadExportedModules project = do
     ([(ModuleDependency qname Internal, src) | qname <- projectRoots] ++ dependencyRoots sources)
   return (loaded >>= \parsedModules -> (,) parsedModules <$> orderedModules parsedModules)
 
-  where
-
-    -- | The exported modules of each package of the build, each one with the
-    -- folder of its package. A build without a test has only the packages that
-    -- the dependencies of the project reach.
-    dependencyRoots sources =
-      [ (ModuleDependency qname Internal, folderPath folder)
-      | folder <- sources
-      , Just package <- [folderPackage folder]
-      , file <- ML.keys (folderModules folder)
-      , addTrailingPathSeparator (folderPath folder) `isPrefixOf` file
-      , takeExtension file == ".fin"
-      , let qname = dropExtension (makeRelative (folderPath folder) file)
-      , any (`ownsModule` splitDirectories qname) (manifestPrefixes (packageManifest package)) ]
+-- | The exported modules of each package of the build, each one with the
+-- folder of its package. A build without a test has only the packages that
+-- the dependencies of the project reach.
+dependencyRoots :: Sources -> [(ModuleDependency, FilePath)]
+dependencyRoots sources =
+  [ (ModuleDependency qname Internal, folderPath folder)
+  | folder <- sources
+  , Just package <- [folderPackage folder]
+  , file <- ML.keys (folderModules folder)
+  , addTrailingPathSeparator (folderPath folder) `isPrefixOf` file
+  , takeExtension file == ".fin"
+  , let qname = dropExtension (makeRelative (folderPath folder) file)
+  , any (`ownsModule` splitDirectories qname) (manifestPrefixes (packageManifest package)) ]
 
 -- | Type check the modules of a library on a platform, as those of a test
 -- build. It gives the modules type checked up to the first error, and the
