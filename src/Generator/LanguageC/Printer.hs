@@ -106,7 +106,7 @@ parenPrec prec prec2 t = if prec <= prec2 then t else parens t
 -- @(void)@, so that the declarator is always a prototype.
 pprintParamList :: [DocStyle] -> DocStyle
 pprintParamList [] = parens (pretty "void")
-pprintParamList pparams = parens (align (fillSep (punctuate comma pparams)))
+pprintParamList pparams = filledParams pparams
 
 pprintCTInt :: CIntSize -> CSignedness -> CPrinter
 pprintCTInt size signedness = do
