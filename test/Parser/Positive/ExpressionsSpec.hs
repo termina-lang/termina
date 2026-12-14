@@ -65,6 +65,8 @@ spec = describe "Parser: expressions" $ do
       expr "&x" `shouldSatisfy` \case Right (ReferenceExpression Immutable _ _) -> True; _ -> False
     it "parses a mutable reference" $
       expr "&mut x" `shouldSatisfy` \case Right (ReferenceExpression Mutable _ _) -> True; _ -> False
+    it "parses an immutable reference to a name that starts with mut" $
+      expr "&mutex" `shouldSatisfy` \case Right (ReferenceExpression Immutable (Name "mutex" _) _) -> True; _ -> False
     it "parses a dereference" $
       expr "*p" `shouldSatisfy` \case Right (AccessObject (Dereference _ _)) -> True; _ -> False
     it "parses a reference to an array slice" $

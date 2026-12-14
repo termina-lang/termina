@@ -384,6 +384,11 @@ reserved = lexeme . Tok.reserved lexer
 reservedOp :: String -> TerminaParser ()
 reservedOp = lexeme . Tok.reservedOp lexer
 
+-- | A reference mode such as &mut, not followed by a letter of an identifier:
+-- &mutex is a reference to mutex.
+referenceMode :: String -> TerminaParser ()
+referenceMode name = lexeme (try (string name >> notFollowedBy (alphaNum <|> char '_')))
+
 identifierParser :: TerminaParser String
 identifierParser = do
   startPos <- getPosition
@@ -590,7 +595,7 @@ referenceParser :: TerminaParser (TypeSpecifier ParserAnn)
 referenceParser = reservedOp "&" >> TSReference Immutable <$> typeSpecifierParser
 
 mutableReferenceParser :: TerminaParser (TypeSpecifier ParserAnn)
-mutableReferenceParser = reservedOp "&mut" >> TSReference Mutable <$> typeSpecifierParser
+mutableReferenceParser = referenceMode "&mut" >> TSReference Mutable <$> typeSpecifierParser
 
 boxSubtypeParser :: TerminaParser (TypeSpecifier ParserAnn)
 boxSubtypeParser = reserved "box" >> TSBoxSubtype <$> typeSpecifierParser
@@ -745,7 +750,7 @@ mutableReferenceExprParser :: TerminaParser (Expression ParserAnn)
 mutableReferenceExprParser = do
   current <- getState
   startPos <- getPosition
-  _ <- reservedOp "&mut"
+  _ <- referenceMode "&mut"
   object <- objectParser
   ReferenceExpression Mutable object . located current startPos <$> getPosition
 
