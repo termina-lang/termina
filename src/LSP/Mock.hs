@@ -67,12 +67,18 @@ element (Value o) i = Value (o <> "[" <> i <> "]")
 element (Deref o) i = Value ("(*" <> o <> ")[" <> i <> "]")
 
 -- | The checks that two values are equal: check_eq on basic types, field by
--- field on structs, variant and data on enums. Reals and arrays unchecked.
-compareValues :: Types -> Int -> Obj -> Obj -> Ty -> [Stmt]
-compareValues types depth actual expected ty =
+-- field on structs, variant and data on enums, and element by element on
+-- arrays, with the check_eq_*_at of the index of the innermost array. Reals
+-- unchecked.
+compareValues :: Types -> Int -> Maybe T.Text -> Obj -> Obj -> Ty -> [Stmt]
+compareValues types depth index actual expected ty =
     case ty of
         SAST.TStruct s ->
-            concat [ compareValues types depth (field actual f) (field expected f) fty | (f, fty) <- structFields types s ]
+            concat [ compareValues types depth index (field actual f) (field expected f) fty | (f, fty) <- structFields types s ]
+        SAST.TArray t size ->
+            let i = "i_" <> T.pack (show depth)
+                checks = compareValues types (depth + 1) (Just i) (element actual i) (element expected i) t
+            in [ Block ("for " <> i <> " : usize in 0 .. " <> showText size <> " {") checks "}" | not (null checks) ]
         SAST.TEnum e ->
             variants [ (T.pack v, T.pack e <> "::" <> T.pack v, ts) | (v, ts) <- enumVariants types e ]
         SAST.TOption t -> variants [ ("Some", "Some", [t]), ("None", "None", []) ]
@@ -80,14 +86,16 @@ compareValues types depth actual expected ty =
         SAST.TResult t e -> variants [ ("Ok", "Ok", [t]), ("Error", "Error", [e]) ]
         _ ->
             case checkSuffix ty of
-                Just suffix -> [Line ("self->t.check_eq_" <> suffix <> "(" <> whole actual <> ", " <> whole expected <> ");")]
+                Just suffix -> [Line (checkEq suffix <> whole actual <> ", " <> whole expected <> ");")]
                 Nothing -> []
 
     where
 
+        -- The call of a check_eq up to its values, with the index if any.
+        checkEq suffix = "self->t.check_eq_" <> suffix <> maybe "(" (\i -> "_at(" <> i <> ", ") index
         bound side k = side <> "_" <> T.pack (show depth) <> "_" <> T.pack (show k)
         dataChecks ts =
-            [ compareValues types (depth + 1) (Value (bound "actual" k)) (Value (bound "expected" k)) t
+            [ compareValues types (depth + 1) index (Value (bound "actual" k)) (Value (bound "expected" k)) t
             | (k, t) <- zip [0 :: Int ..] ts ]
         -- A pattern of a variant; a _ before each name its arm does not read.
         pattern v side readsData =
@@ -96,7 +104,7 @@ compareValues types depth actual expected ty =
                 _ -> "case " <> v <> "(" <> T.intercalate ", "
                         [ (if r then "" else "_") <> bound side k | (k, r) <- zip [0 :: Int ..] readsData ] <> ")"
         variants vs =
-            [ Line ("self->t.check_eq_bool(" <> whole actual <> " is " <> name <> ", " <> whole expected <> " is " <> name <> ");")
+            [ Line (checkEq "bool" <> whole actual <> " is " <> name <> ", " <> whole expected <> " is " <> name <> ");")
             | (_, name, _) <- vs ]
             ++ (if all (\(_, _, ts) -> all null (dataChecks ts)) vs
                     then []
@@ -227,7 +235,7 @@ heldParams = concat . procParams
 
 -- | The checks of the value of an input against an expected one.
 checksOf :: Types -> Param -> Obj -> [Stmt]
-checksOf types x expected = compareValues types 0 (paramActual x) expected (paramTy x)
+checksOf types x expected = compareValues types 0 Nothing (paramActual x) expected (paramTy x)
 
 -- | Whether the value of an input is checked.
 checked :: Types -> Param -> Bool
