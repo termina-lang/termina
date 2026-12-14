@@ -7,16 +7,17 @@ module Pipeline.Positive.NavigationSpec (spec) where
 import Pipeline.Common
 
 import qualified Data.Map.Strict as M
-import Data.List (isPrefixOf)
+import Data.List (isPrefixOf, tails)
 import qualified Data.Text as T
 import Test.Hspec
 
 import LSP.Index
 import Utils.Annotations (Location(..))
-import Text.Parsec.Pos (sourceLine)
+import Text.Parsec.Pos (sourceLine, sourceColumn)
 
--- | A module with a function called from another one, a local, a parameter and
--- a resource with a method called on it.
+-- | A module with a function called from another one, a local, a parameter, a
+-- resource with a method called on it, a struct and an enum used as types, and
+-- a handler class whose port triggers an action.
 source :: String
 source = unlines
   [ "interface ICounter {"                            -- 1
@@ -50,6 +51,32 @@ source = unlines
   , "    }"                                           -- 29
   , "    return acc;"                                 -- 30
   , "}"                                               -- 31
+  , ""                                                -- 32
+  , "struct Pair {"                                   -- 33
+  , "    first : u32;"                                -- 34
+  , "};"                                              -- 35
+  , ""                                                -- 36
+  , "enum Mode {"                                     -- 37
+  , "    Idle,"                                       -- 38
+  , "    Busy"                                        -- 39
+  , "};"                                              -- 40
+  , ""                                                -- 41
+  , "function mode_of(count : u32) -> Mode {"         -- 42
+  , "    var pair : Pair = { first = count } : Pair;" -- 43
+  , "    var mode : Mode = Mode::Idle;"               -- 44
+  , "    if (pair.first > 0) {"                       -- 45
+  , "        mode = Mode::Busy;"                      -- 46
+  , "    }"                                           -- 47
+  , "    return mode;"                                -- 48
+  , "}"                                               -- 49
+  , ""                                                -- 50
+  , "handler class CTick {"                           -- 51
+  , "    tick : sink TimeVal triggers on_tick;"       -- 52
+  , ""                                                -- 53
+  , "    action on_tick(&priv self, _now : TimeVal) {" -- 54
+  , "        return;"                                 -- 55
+  , "    }"                                           -- 56
+  , "};"                                              -- 57
   ]
 
 -- | The position of the first occurrence of a piece of text in a line, in the
@@ -79,6 +106,17 @@ index =
 lineOf :: Location -> Int
 lineOf (Position _ start _) = sourceLine start
 lineOf _ = error "the definition has no position"
+
+-- | The columns a use covers, from its first character to the one after it.
+columnsOf :: Location -> (Int, Int)
+columnsOf (Position _ start end) = (sourceColumn start, sourceColumn end)
+columnsOf _ = error "the use has no position"
+
+-- | The uses that resolve to what the name at a position refers to.
+usesAt :: (Int, Int) -> [Location]
+usesAt here =
+    let target = referenceAt index here
+    in [ loc | (loc, found) <- indexRefs index, Just found == target ]
 
 definitionLine :: Target -> Int
 definitionLine (Local loc) = lineOf loc
@@ -133,3 +171,31 @@ spec = describe "Navigation: the index of a typed module" $ do
 
   it "gives nothing where no name is written" $
     referenceAt index (16, 1) `shouldBe` Nothing
+
+  it "jumps from the name of a type to the type" $
+    positionOf 44 "Mode =" `jumpsTo` 37
+
+  it "jumps from the type of a struct initializer to the struct" $
+    positionOf 43 "Pair;" `jumpsTo` 33
+
+  it "jumps from a variant to its declaration in the enum" $
+    positionOf 46 "Busy" `jumpsTo` 39
+
+  it "jumps from the action that a port triggers to the action" $
+    positionOf 52 "on_tick" `jumpsTo` 54
+
+  it "takes the name of a declaration as its own definition" $
+    positionOf 6 "count" `jumpsTo` 6
+
+  it "finds every use of a type, in the types written and in the initializers" $
+    length (usesAt (positionOf 44 "Mode =")) `shouldBe` 4
+
+  it "finds the uses of a primitive type" $
+    length (usesAt (positionOf 34 "u32")) `shouldBe` length (filter ("u32" `isPrefixOf`) (concatMap tails (lines source)))
+
+  it "covers exactly the name of a use" $
+    let (_, column) = positionOf 46 "Busy"
+    in map columnsOf (usesAt (positionOf 46 "Busy")) `shouldBe` [(column, column + length "Busy")]
+
+  it "gives the type of a field on its declaration" $
+    typeAt index (positionOf 6 "count") `shouldBe` Just (T.pack "u32")

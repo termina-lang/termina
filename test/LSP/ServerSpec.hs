@@ -15,6 +15,7 @@ import Control.Lens ((^.))
 import Control.Monad (forM_)
 import Control.Monad.IO.Class (liftIO)
 import Data.Row ((.==))
+import Data.List (sort)
 import qualified Data.Text as T
 import qualified Language.LSP.Protocol.Lens as L
 import Language.LSP.Protocol.Message (SMethod(SMethod_TextDocumentPublishDiagnostics, SMethod_WindowShowMessage, SMethod_WorkspaceDidChangeWatchedFiles))
@@ -130,6 +131,10 @@ positionOf needle text =
         ((n, column) : _) -> Position n (fromIntegral column)
         [] -> error ("no " ++ T.unpack needle)
 
+-- | A position some columns to the right.
+shiftedBy :: Int -> Position -> Position
+shiftedBy n (Position line column) = Position line (column + fromIntegral n)
+
 spec :: Spec
 spec = describe "language server" $ do
 
@@ -244,6 +249,29 @@ spec = describe "language server" $ do
         , "Half of a number, rounded down."
         , "", "**Parameters**", ""
         , "- `x` [in]: The number." ])))
+
+  it "lists the declaration among the references only when the editor asks for it" $
+    withServer $ \_ -> do
+      app <- openDoc "app/app.fin" "termina"
+      let field = positionOf "count))" appModule
+      withDeclaration <- getReferences app field True
+      withoutDeclaration <- getReferences app field False
+      liftIO $ do
+        length withoutDeclaration `shouldBe` 3
+        [ location ^. L.range | location <- withDeclaration, location `notElem` withoutDeclaration ]
+          `shouldBe` [Range (positionOf "count :" appModule) (shiftedBy 5 (positionOf "count :" appModule))]
+
+  it "selects the name of a declaration in the outline" $
+    withServer $ \_ -> do
+      app <- openDoc "app/app.fin" "termina"
+      symbols <- getDocumentSymbols app
+      liftIO $ case symbols of
+        Right [cls, _] -> do
+          cls ^. L.selectionRange `shouldBe` Range (positionOf "CInit {" appModule) (shiftedBy 5 (positionOf "CInit {" appModule))
+          sort (map (^. L.selectionRange) (concat (cls ^. L.children)))
+            `shouldBe` [ Range (positionOf needle appModule) (shiftedBy (T.length name) (positionOf needle appModule))
+                       | (name, needle) <- [("count", "count :"), ("init_ev", "init_ev :"), ("go", "go(")] ]
+        other -> expectationFailure ("not the class and the handler: " ++ show other)
 
   it "goes to the definition of the test class of an open test of a library" $
     withServerIn "lib" $ \base -> do
