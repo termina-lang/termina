@@ -247,13 +247,13 @@ stdlibGlobalEnv config =
     -- | Files of the host: each operation opens the file and closes it in the
     -- same call
     builtinType (Interface SystemInterface (internalBinderIdent "SysFile") [] [
-      InterfaceProcedure Mutable (internalBinderIdent "file_size") [path, builtinParameter "size" (TReference Mutable TUSize), status]
+      InterfaceProcedure Mutable (internalBinderIdent "file_size") [path, builtinParameter "size" (TReference Out TUSize), status]
         [] (buildExpAnn (undocumented Internal) TUnit),
       InterfaceProcedure Mutable (internalBinderIdent "read_file") [
           path, builtinParameter "offset" TUSize,
           builtinParameter "data" (TReference Mutable (sizedArray TUInt8 fileBufSize)),
           builtinParameter "num_of_bytes" TUSize,
-          builtinParameter "read_bytes" (TReference Mutable TUSize), status]
+          builtinParameter "read_bytes" (TReference Out TUSize), status]
         [] (buildExpAnn (undocumented Internal) TUnit),
       InterfaceProcedure Mutable (internalBinderIdent "create_file") [path, status] [] (buildExpAnn (undocumented Internal) TUnit),
       InterfaceProcedure Mutable (internalBinderIdent "append_file") [
@@ -272,7 +272,7 @@ stdlibGlobalEnv config =
 
     sizedArray ty size = TArray ty (Literal (I (TInteger size DecRepr) (Just (internalResolvedType (TConstSubtype TUSize)))) (buildExpAnn (undocumented Internal) (TConstSubtype TUSize)))
     path = builtinParameter "path" (TReference Immutable (sizedArray TChar filePathSize))
-    status = builtinParameter "status" (TReference Mutable (TStatus (TEnum "SysFileError")))
+    status = builtinParameter "status" (TReference Out (TStatus (TEnum "SysFileError")))
 
 sysInitGlobalEnv :: [GlobalDecl SemanticAnn]
 sysInitGlobalEnv =
