@@ -136,6 +136,7 @@ data Error
   | ETestChannelTakeUnit -- ^ take on a TestChannel of unit messages (SE-245)
   | ETestChannelDiscardBox (TerminaType SemanticAnn) -- ^ discard on a TestChannel of boxes (SE-246)
   | ESystemInterfaceNotProvidable Identifier -- ^ A system interface provided or extended by the program (SE-247)
+  | EMemberFunctionCallStrongerSelf Identifier AccessKind Location AccessKind -- ^ Call to a member function of the class whose self reference is stronger than the caller's (SE-248)
   | EInvalidArrayType (TerminaType SemanticAnn) -- ^ Invalid array type
   | EInvalidBoxType (TerminaType SemanticAnn) -- ^ Invalid box type
   | ENoTypeFound Identifier -- ^ Type not found
@@ -267,8 +268,8 @@ data Error
   | EHandlerClassMethod (Identifier, Location) Identifier -- ^ Handler class defines a method
   | EResourceClassViewer (Identifier, Location) Identifier -- ^ Resource class defines a viewer
   | EInvalidUnprotectedResource Identifier (Identifier, Location) Identifier WritingMember -- ^ Unprotected resource whose class has a regular field and a member function that can write it
-  | EMemberFunctionWithMutableSelfInTaskClass Identifier -- ^ Member function with mutable self reference in task class
-  | EMemberFunctionWithMutableSelfInHandlerClass Identifier -- ^ Member function with mutable self reference in handler class
+  | EActionSelfInTaskClass Identifier AccessKind -- ^ Action of a task class that does not take &priv self
+  | EActionSelfInHandlerClass Identifier AccessKind -- ^ Action of a handler class that does not take &priv self
   | ECharLiteralOutOfRange Char -- ^ Character literal whose code point is outside the 7-bit ASCII range (SE-211)
   | EReferenceToPackedMember Identifier -- ^ Reference to a member reached through a packed struct, on a strict-alignment target (SE-212)
   | EReservedIdentifier Identifier ReservedBy -- ^ Identifier that C keeps for itself (SE-213)
@@ -314,6 +315,10 @@ data WritingMember =
     deriving Show
 
 type SemanticErrors = AnnotatedError Error Location
+
+-- | The self reference that a member function takes, as it is written.
+selfReference :: AccessKind -> T.Text
+selfReference ak = "&" <> showText ak <> "self"
 
 instance Diagnosable Error where
 
@@ -1012,7 +1017,7 @@ instance Diagnosable Error where
         let (memberKind, memberId, ak) = case member of
               WritingProcedure ident accessKind -> ("procedure", ident, accessKind)
               WritingMethod ident accessKind -> ("method", ident, accessKind)
-            selfRef = pretty ("&" <> showText ak <> "self")
+            selfRef = pretty (selfReference ak)
         in
         relatedTo prevPos "the resource class is defined here" $
         diagnostic "SE-205" "invalid unprotected resource"
@@ -1020,12 +1025,12 @@ instance Diagnosable Error where
                 <> " defines the field " <> emph (T.pack field) <> " and its " <> memberKind <> " " <> emph (T.pack memberId)
                 <> " takes " <> selfRef <> ".\n"
                 <> "A resource can be defined as unprotected only if its class has no regular fields or every procedure and method of its class takes &self.\n")
-    describe (EMemberFunctionWithMutableSelfInTaskClass ident) =
-        diagnostic "SE-206" "mutable member function in task class"
-            ("Member function " <> emph (T.pack ident) <> " defines a mutable self reference. " <> "Member functions in task classes cannot define mutable self references\n" <> "Only immutable or private self references are allowed.")
-    describe (EMemberFunctionWithMutableSelfInHandlerClass ident) =
-        diagnostic "SE-207" "mutable member function in handler class"
-            ("Member function " <> emph (T.pack ident) <> " defines a mutable self reference. " <> "Member functions in handler classes cannot define mutable self references\n" <> "Only immutable or private self references are allowed.")
+    describe (EActionSelfInTaskClass ident ak) =
+        diagnostic "SE-206" "action of a task class without &priv self"
+            ("Action " <> emph (T.pack ident) <> " takes " <> emph (selfReference ak) <> ". The actions of a task class take &priv self.")
+    describe (EActionSelfInHandlerClass ident ak) =
+        diagnostic "SE-207" "action of a handler class without &priv self"
+            ("Action " <> emph (T.pack ident) <> " takes " <> emph (selfReference ak) <> ". The action of a handler class takes &priv self.")
     describe (ECharLiteralOutOfRange cp) =
         diagnostic "SE-211" "character literal out of range"
             ("The character literal has code point " <> emph (T.pack (show (fromEnum cp))) <> ", which is outside the 7-bit ASCII range (0 to 127).")
@@ -1154,6 +1159,13 @@ instance Diagnosable Error where
         diagnostic "SE-247" "system interface provided by the program"
             ("Interface " <> emph (T.pack ident) <> " is a system interface, whose procedures the "
                 <> "operating system provides. A class cannot provide it and an interface cannot extend it.")
+    describe (EMemberFunctionCallStrongerSelf ident calleeAk calleePos callerAk) =
+        relatedTo calleePos ("Member function " <> emph (T.pack ident) <> " is defined here:") $
+        diagnostic "SE-248" "member function call with a stronger self reference"
+            ("Member function " <> emph (T.pack ident) <> " takes " <> emph (selfReference calleeAk)
+                <> ", and it is called through " <> emph (selfReference callerAk) <> ".\n"
+                <> "A member function calls only those of its class that take the same self reference or a weaker one: "
+                <> "&self is weaker than &priv self, which is weaker than &mut self.")
 
     -- | The two clauses below pick their detail with a case, which the script
     -- that moved the rest of this table does not read, so they were moved by

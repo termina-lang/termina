@@ -557,7 +557,9 @@ typeMemberFunctionCall ann ak obj_ty (Ident ident identAnn) args =
             Just _ -> throwError $ annotateError (getLocation ann) EInvalidProcedureCallInsideMemberFunction
             Nothing ->
               case findClassViewerOrMethod ident cls of
-                Just (ps, _, anns) -> do
+                Just (ak', ps, _, anns) -> do
+                  unless (selfReferenceAllows ak ak')
+                    (throwError $ annotateError memberLoc (EMemberFunctionCallStrongerSelf ident ak' (getLocation anns) ak))
                   let (psLen , asLen ) = (length ps, length args)
                   -- Check that the number of parameters are OK
                   when (psLen < asLen) (throwError $ annotateError (getLocation ann) (EMemberFunctionCallExtraArgs (ident, ps, getLocation anns) (fromIntegral asLen)))
@@ -717,6 +719,13 @@ typeMemberFunctionCall ann ak obj_ty (Ident ident identAnn) args =
     -- | A procedure that changes the component cannot be called through an
     -- immutable self reference
     mutableCall = when (ak == Immutable) (throwError $ annotateError memberLoc EInvalidAccessToProcedureFromImmutableSelfReference)
+
+    -- | Whether a self reference can call a member function of its class that
+    -- takes the other: &self < &priv self < &mut self
+    selfReferenceAllows :: AccessKind -> AccessKind -> Bool
+    selfReferenceAllows _ Immutable = True
+    selfReferenceAllows caller Private = caller == Private || caller == Mutable
+    selfReferenceAllows caller callee = caller == callee
 
     -- | An atomic addition is defined on the unsigned integer types only
     checkFetchAddType :: Identifier -> SAST.TerminaType SemanticAnn -> SemanticMonad ()

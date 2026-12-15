@@ -1,0 +1,24 @@
+interface Interface0 {
+    procedure proc0(&mut self);
+};
+
+resource class Resource0 provides Interface0 {
+
+    count : u32;
+
+    method bump(&mut self) {
+        self->count = self->count + 1;
+        return;
+    }
+
+    method reader(&self) {
+        self->bump();
+        return;
+    }
+
+    procedure proc0(&mut self) {
+        self->reader();
+        return;
+    }
+
+};

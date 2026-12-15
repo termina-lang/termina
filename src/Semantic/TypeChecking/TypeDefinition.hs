@@ -474,12 +474,10 @@ typeEnumVariant loc (EnumVariant ident ps_ts ann) = do
         return resolvedTy) ps_ts
   return $ SAST.EnumVariant (binderIdent ident) ptys (buildEnumVariantAnn ann)
 
-checkMemberFunctionAccessKind :: Location -> ClassKind -> AccessKind -> Identifier -> SemanticMonad ()
-checkMemberFunctionAccessKind loc clsKind ak ident = do
-  case (clsKind, ak) of
-    (TaskClass, Mutable) -> throwError $ annotateError loc (EMemberFunctionWithMutableSelfInTaskClass ident)
-    (HandlerClass, Mutable) -> throwError $ annotateError loc (EMemberFunctionWithMutableSelfInHandlerClass ident)
-    _ -> return ()
+-- | An action takes &priv self.
+checkActionSelf :: Location -> (Identifier -> AccessKind -> Error) -> AccessKind -> Identifier -> SemanticMonad ()
+checkActionSelf loc err ak ident =
+  unless (ak == Private) (throwError $ annotateError loc (err ident ak))
 
 -- | The access types that only a test class declares: the interfaces of kind
 -- TestInterface and the accesses to the components of a unit test
@@ -580,7 +578,7 @@ checkClassKind anns clsId TaskClass (_fs, prcs, acts, methods, _viewers, _cases)
   -- A task must implement at least one action
   when (null acts) (throwError $ annotateError anns (ETaskClassNoActions clsId))
   mapM_ (\case {
-    ClassAction ak ident _ _ _ -> checkMemberFunctionAccessKind (getLocation (identAnnotation ident)) TaskClass ak (identName ident);
+    ClassAction ak ident _ _ _ -> checkActionSelf (getLocation (identAnnotation ident)) EActionSelfInTaskClass ak (identName ident);
     _ -> return ();
   }) acts
 checkClassKind anns clsId HandlerClass (fs, prcs, acts, methods, _viewers, _cases) provides = do
@@ -609,7 +607,7 @@ checkClassKind anns clsId HandlerClass (fs, prcs, acts, methods, _viewers, _case
   -- A handler must have one single sink port and cannot define any in ports
   checkHandlerPorts Nothing fs
   mapM_ (\case {
-    ClassAction ak ident _ _ _ -> checkMemberFunctionAccessKind (getLocation (identAnnotation ident)) HandlerClass ak (identName ident);
+    ClassAction ak ident _ _ _ -> checkActionSelf (getLocation (identAnnotation ident)) EActionSelfInHandlerClass ak (identName ident);
     _ -> return ();
   }) acts
 

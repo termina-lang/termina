@@ -568,12 +568,13 @@ findInterfaceProcedure i
   .
   L.find (\case{InterfaceProcedure _ ident _ _ _ -> (identName ident == i)})
 
-findClassViewerOrMethod :: Identifier -> [ ClassMember' ty blk a ] -> Maybe ([Parameter' ty a], Maybe (ty a), a)
+-- | A viewer or a method, with the self reference it takes.
+findClassViewerOrMethod :: Identifier -> [ ClassMember' ty blk a ] -> Maybe (AccessKind, [Parameter' ty a], Maybe (ty a), a)
 findClassViewerOrMethod i
   = fmap
   (\case {
-    ClassViewer _ ps mty _ a -> (ps, mty, a);
-    ClassMethod _ _ ps mty _ a -> (ps, mty, a);
+    ClassViewer _ ps mty _ a -> (Immutable, ps, mty, a);
+    ClassMethod ak _ ps mty _ a -> (ak, ps, mty, a);
     _ -> error "Impossible after find"
   })
   .
