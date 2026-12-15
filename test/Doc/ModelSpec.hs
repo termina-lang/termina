@@ -50,7 +50,7 @@ spiEnd =
   , "     * transaction is then reported as [`SPIError::Incomplete`]; as slave,"
   , "     * that includes the bytes the master did not shift."
   , "     *"
-  , "     * @param[out] status Error seen during the transaction, if any."
+  , "     * @param status Error seen during the transaction, if any."
   , "     * @error NotStarted No transaction is in course."
   , "     * @error ModeFault As master, another master drove the bus."
   , "     * @error Overrun The receiver lost bytes."
@@ -84,7 +84,7 @@ outline = fmap (\m -> (docSummary m, [ (tagKind t, tagText t) | t <- docTags m ]
 -- | The comment of ISPIBus::end, shortened, whose parameter is status.
 ifaceEnd :: Maybe DocModel
 ifaceEnd = modelOf
-  [ "", " * Ends the transaction.", " *", " * @param[out] status Error seen, if any."
+  [ "", " * Ends the transaction.", " *", " * @param status Error seen, if any."
   , " * @error NotStarted No transaction.", " * @error Overrun Lost bytes.", " * @note Polled.", " " ]
 
 para :: T.Text -> [DocBlock]
@@ -97,18 +97,18 @@ spec = describe "Documentation model" $ do
     it "takes the whole comment, with the names of the class, when the class writes none" $
       outline (inheritDoc ["st"] ["status"] Nothing ifaceEnd) `shouldBe` Just
         ( [DText "Ends the transaction."]
-        , [ (TagParam ParamOut "st", para "Error seen, if any."), (TagError "NotStarted", para "No transaction.")
+        , [ (TagParam "st", para "Error seen, if any."), (TagError "NotStarted", para "No transaction.")
           , (TagError "Overrun", para "Lost bytes."), (TagNote, para "Polled.") ] )
     it "keeps the summary and the tags of the class and takes the rest" $
       outline (inheritDoc ["st"] ["status"] (modelOf ["", " * Ends it as slave.", " *", " * @error Overrun Lost bytes.", " "]) ifaceEnd)
         `shouldBe` Just
           ( [DText "Ends it as slave."]
-          , [ (TagParam ParamOut "st", para "Error seen, if any."), (TagError "Overrun", para "Lost bytes.")
+          , [ (TagParam "st", para "Error seen, if any."), (TagError "Overrun", para "Lost bytes.")
             , (TagNote, para "Polled.") ] )
     it "takes the summary of the interface when the class writes only tags" $
-      outline (inheritDoc ["st"] ["status"] (modelOf [" @param[out] st Outcome. "]) ifaceEnd) `shouldBe` Just
+      outline (inheritDoc ["st"] ["status"] (modelOf [" @param st Outcome. "]) ifaceEnd) `shouldBe` Just
         ( [DText "Ends the transaction."]
-        , [ (TagParam ParamOut "st", para "Outcome."), (TagError "NotStarted", para "No transaction.")
+        , [ (TagParam "st", para "Outcome."), (TagError "NotStarted", para "No transaction.")
           , (TagError "Overrun", para "Lost bytes."), (TagNote, para "Polled.") ] )
     it "keeps the comment of the class when the interface has none" $
       outline (inheritDoc ["st"] ["status"] (modelOf [" Ends it. "]) Nothing) `shouldBe` Just ([DText "Ends it."], [])
@@ -122,7 +122,7 @@ spec = describe "Documentation model" $ do
                   , DText "transaction is then reported as ", DLink (DocRef ["SPIError", "Incomplete"])
                   , DText "; as slave,", DSoftBreak
                   , DText "that includes the bytes the master did not shift." ] ]
-        , [ (TagParam ParamOut "status", [DPara [DText "Error seen during the transaction, if any."]])
+        , [ (TagParam "status", [DPara [DText "Error seen during the transaction, if any."]])
           , (TagError "NotStarted", [DPara [DText "No transaction is in course."]])
           , (TagError "ModeFault", [DPara [DText "As master, another master drove the bus."]])
           , (TagError "Overrun", [DPara [DText "The receiver lost bytes."]])
@@ -157,7 +157,7 @@ spec = describe "Documentation model" $ do
         , "transaction is then reported as [`SPIError::Incomplete`]; as slave,"
         , "that includes the bytes the master did not shift."
         , ""
-        , "@param[out] status Error seen during the transaction, if any."
+        , "@param status Error seen during the transaction, if any."
         , "@error NotStarted No transaction is in course."
         , "@error ModeFault As master, another master drove the bus."
         , "@error Overrun The receiver lost bytes."
@@ -182,7 +182,7 @@ spec = describe "Documentation model" $ do
           , "select is deasserted. The bytes not read back are discarded, and the"
           , "transaction is then reported as [`SPIError::Incomplete`]; as slave,"
           , "that includes the bytes the master did not shift." ]
-        , [ (TagParam ParamOut "status", ["Error seen during the transaction, if any."])
+        , [ (TagParam "status", ["Error seen during the transaction, if any."])
           , (TagError "NotStarted", ["No transaction is in course."])
           , (TagError "ModeFault", ["As master, another master drove the bus."])
           , (TagError "Overrun", ["The receiver lost bytes."])
@@ -193,12 +193,8 @@ spec = describe "Documentation model" $ do
     it "takes the argument of the tags that have one" $
       split [ "", " * @param device Index.", " * @error SPIError::Busy Busy."
             , " * @satisfies REQ-SPI-1 The first.", " * @verifies REQ-SPI-2", " " ] `shouldBe` Right
-        ( [], [ (TagParam ParamPlain "device", ["Index."]), (TagError "SPIError::Busy", ["Busy."])
+        ( [], [ (TagParam "device", ["Index."]), (TagError "SPIError::Busy", ["Busy."])
               , (TagSatisfies "REQ-SPI-1", ["The first."]), (TagVerifies "REQ-SPI-2", []) ] )
-    it "reads the three directions of @param" $
-      split ["", " * @param[in] a A.", " * @param[out] b B.", " * @param[in,out] c C.", " "] `shouldBe` Right
-        ( [], [ (TagParam ParamIn "a", ["A."]), (TagParam ParamOut "b", ["B."])
-              , (TagParam ParamInOut "c", ["C."]) ] )
     it "continues a tag after a blank line on indented lines, without their indentation" $
       split ["", " * @note First paragraph", " * of the note.", " *", " *     Second paragraph.", " *", " *     - an item", " "]
         `shouldBe` Right ([], [(TagNote, ["First paragraph", "of the note.", "", "Second paragraph.", "", "- an item"])])
@@ -216,14 +212,11 @@ spec = describe "Documentation model" $ do
   describe "the errors of the tags" $ do
     it "rejects an unknown tag" $
       tagError [" @brief Summary."] `shouldBe` Just (UnknownTag "brief")
-    it "rejects a direction other than [in], [out] and [in,out]" $
-      tagError [" @param[inout] x Input."] `shouldBe` Just (UnknownTag "param[inout]")
-    it "rejects [in, out] with a space" $
-      tagError [" @param[in, out] x Input."] `shouldBe` Just (UnknownTag "param[in, out]")
-    it "rejects [out] on another tag" $
-      tagError [" @return[out] Value."] `shouldBe` Just (DirectionOnOtherTag "[out]" "return")
-    it "rejects [in] on another tag" $
-      tagError [" @return[in] Value."] `shouldBe` Just (DirectionOnOtherTag "[in]" "return")
+    it "rejects a direction on @param" $
+      map (\d -> tagError [" @param" ++ d ++ " x Input."]) ["[in]", "[out]", "[in,out]"]
+        `shouldBe` map (Just . UnknownTag . ("param" ++)) ["[in]", "[out]", "[in,out]"]
+    it "rejects a direction on another tag" $
+      tagError [" @return[out] Value."] `shouldBe` Just (UnknownTag "return[out]")
     it "rejects @param without a name" $
       tagError [" @param"] `shouldBe` Just (MissingArgument "param")
     it "rejects @error with something that is not a variant" $

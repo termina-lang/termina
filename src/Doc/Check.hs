@@ -41,33 +41,21 @@ runDocCheck = listToMaybe . concatMap declaration
         qualified name = cls ++ "::" ++ name
 
 -- | The @\@param@ tags of the comment of an element that name no parameter of
--- its signature, or that give an output direction to a parameter that is only
--- read.
+-- its signature.
 params :: Identifier -> [Parameter SemanticAnn] -> SemanticAnn -> [DocCheckError]
 params name ps ann =
   case sourceOf ann of
     ParserAnn _ (Just doc) | Right model <- docModel doc ->
-      [ annotateError (tagLocation doc tag) err
-      | tag@(DocTag _ (TagParam mode param) _) <- docTags model
-      , Just err <- [paramError mode param] ]
+      [ annotateError (tagLocation doc tag) (EUnknownDocParam name param names)
+      | tag@(DocTag _ (TagParam param) _) <- docTags model
+      , param `notElem` names ]
     _ -> []
 
   where
 
     names = map (identName . paramIdentifier) ps
 
-    paramError mode param =
-      case [ terminaType (paramType p) | p <- ps, identName (paramIdentifier p) == param ] of
-        [] -> Just (EUnknownDocParam name param names)
-        ty : _ | mode `elem` [ParamOut, ParamInOut] -> EDocParamDirection param <$> inputKind ty
-        _ -> Nothing
-
-    inputKind (TReference Mutable _) = Nothing
-    inputKind (TReference _ _) = Just ByReference
-    inputKind _ = Just ByValue
-
 -- | The location of a @\@param@ tag, from its @\@@ to the end of its name.
--- The direction is written as the parser accepts it, with no spaces.
 tagLocation :: DocComment -> DocTag a -> Location
 tagLocation doc (DocTag pos kind _) =
   case docLocation doc of
@@ -76,5 +64,5 @@ tagLocation doc (DocTag pos kind _) =
 
   where
 
-    tagLength (TagParam mode param) = length ("@param" ++ paramModeText mode ++ " " ++ param)
+    tagLength (TagParam param) = length ("@param " ++ param)
     tagLength _ = 1

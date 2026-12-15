@@ -255,7 +255,7 @@ cDoc params (DocModel summary body tags _) =
         terminaCode _ = False
 
         tag (DocTag _ kind text) = case kind of
-            TagParam mode name -> [CDocParam (direction mode name) (genParameterIdentifier name) (blocks text)]
+            TagParam name -> [CDocParam (direction name) (genParameterIdentifier name) (blocks text)]
             TagReturn -> [CDocReturn (blocks text)]
             TagPre -> [CDocPre (blocks text)]
             TagPost -> [CDocPost (blocks text)]
@@ -284,14 +284,11 @@ cDoc params (DocModel summary body tags _) =
 
         variantName = T.intercalate "__" . T.splitOn "::" . T.pack
 
-        -- The direction written in the comment, or else an input, except a
-        -- &mut, which is also an output.
-        direction ParamIn _ = CParamIn
-        direction ParamOut _ = CParamOut
-        direction ParamInOut _ = CParamInOut
-        direction ParamPlain name =
+        -- The direction of a parameter, from its type.
+        direction name =
             case [ ts | Parameter (Ident pid _) (ResolvedType ts _) _ <- params, pid == name ] of
                 TReference Mutable _ : _ -> CParamInOut
+                TReference Out _ : _ -> CParamOut
                 _ -> CParamIn
 
 -- | The C identifier of a name of Termina, not resolved yet.

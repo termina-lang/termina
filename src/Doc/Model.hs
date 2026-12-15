@@ -5,8 +5,6 @@
 -- split of those lines into the body and the tags, and the Markdown of both.
 module Doc.Model
   ( DocLine(..)
-  , ParamMode(..)
-  , paramModeText
   , TagKind(..)
   , DocTag(..)
   , DocError(..)
@@ -45,21 +43,9 @@ data DocLine = DocLine
   , lineText :: String
   } deriving (Show, Eq)
 
--- | The direction written after @\@param@, if any: @[in]@, @[out]@ or
--- @[in,out]@.
-data ParamMode = ParamPlain | ParamIn | ParamOut | ParamInOut
-  deriving (Show, Eq)
-
--- | The direction of a mode as written in a comment, empty for none.
-paramModeText :: ParamMode -> String
-paramModeText ParamPlain = ""
-paramModeText ParamIn = "[in]"
-paramModeText ParamOut = "[out]"
-paramModeText ParamInOut = "[in,out]"
-
 -- | The kind of a tag, with the arguments that come before its text.
 data TagKind
-  = TagParam ParamMode String
+  = TagParam String
   | TagReturn
   | TagError String
   | TagPre
@@ -143,7 +129,6 @@ newtype DocRef = DocRef [T.Text]
 data DocError
   = UnknownTag String -- ^ A tag that does not exist, as written after the @\@@
   | MissingArgument String -- ^ A tag without the argument that it takes
-  | DirectionOnOtherTag String String -- ^ A direction on a tag other than @\@param@: the direction and the tag
   | TextAfterTags -- ^ Text that belongs to no tag after the first tag
   deriving (Show, Read, Eq)
 
@@ -222,13 +207,13 @@ inheritDoc classParams ifaceParams (Just own) (Just iface) =
     -- The parameters in the order of the signature, each with the tag of the
     -- class or, if it has none, the one of the interface.
     params = concat [ take 1 (paramTags own p ++ paramTags inherited p) | p <- classParams ]
-    paramTags model p = [ t | t@(DocTag _ (TagParam _ name) _) <- docTags model, name == p ]
+    paramTags model p = [ t | t@(DocTag _ (TagParam name) _) <- docTags model, name == p ]
 
     -- The other tags, kind by kind.
     others = concat [ if null (ofKind own k) then ofKind inherited k else ofKind own k | k <- kinds ]
     kinds = L.nub [ kind t | t <- docTags own ++ docTags inherited, not (isParam t) ]
     ofKind model k = [ t | t <- docTags model, not (isParam t), kind t == k ]
-    isParam (DocTag _ (TagParam _ _) _) = True
+    isParam (DocTag _ (TagParam _) _) = True
     isParam _ = False
 
     -- The kind of a tag without its argument: all the errors are one kind.
@@ -246,8 +231,8 @@ renamed classParams ifaceParams model = model { docTags = map rename (docTags mo
   where
 
     names = zip ifaceParams classParams
-    rename (DocTag pos (TagParam mode name) text) =
-      DocTag pos (TagParam mode (maybe name id (lookup name names))) text
+    rename (DocTag pos (TagParam name) text) =
+      DocTag pos (TagParam (maybe name id (lookup name names))) text
     rename t = t
 
 -- | The lines of a comment as written, each with its position. The parser
@@ -490,17 +475,13 @@ tagLine l = do
     classify
       | name `notElem` map fst simpleTags ++ ["param", "error", "satisfies", "verifies"] =
           Left (pos, UnknownTag (name ++ bracket))
-      | Just _ <- direction, name /= "param" = Left (pos, DirectionOnOtherTag bracket name)
-      | not (null bracket), Nothing <- direction = Left (pos, UnknownTag (name ++ bracket))
-      | name == "param", Just mode <- direction = withArgument isIdentifier (TagParam mode)
-      | name == "param" = withArgument isIdentifier (TagParam ParamPlain)
+      | not (null bracket) = Left (pos, UnknownTag (name ++ bracket))
+      | name == "param" = withArgument isIdentifier TagParam
       | name == "error" = withArgument isVariantName TagError
       | name == "satisfies" = withArgument (not . null) TagSatisfies
       | name == "verifies" = withArgument (not . null) TagVerifies
       | Just kind <- lookup name simpleTags = Right (kind, False)
       | otherwise = Left (pos, UnknownTag name)
-
-    direction = lookup bracket [ (paramModeText m, m) | m <- [ParamIn, ParamOut, ParamInOut] ]
 
     withArgument valid kind
       | valid token = Right (kind token, True)

@@ -1,6 +1,5 @@
 -- | The checks of the documentation comments against the typed AST: a
--- documented parameter that is not in the signature of its element (DE-001),
--- and an output direction on a parameter that is only read (DE-002).
+-- documented parameter that is not in the signature of its element (DE-001).
 module Doc.CheckSpec (spec) where
 
 import qualified Data.Text as T
@@ -37,7 +36,7 @@ spec = describe "Documentation check" $ do
       compileErrorCode (documenting "@param y" ["function f(x : u32) -> u32 {", "    return x;", "}"])
         `shouldBe` Just (T.pack "DE-001")
     it "on an extern function" $
-      compileErrorCode (documenting "@param[out] y" ["extern function f(x : &mut u32);"])
+      compileErrorCode (documenting "@param y" ["extern function f(x : &out u32);"])
         `shouldBe` Just (T.pack "DE-001")
     it "on a procedure of an interface" $
       compileErrorCode (unlines
@@ -58,36 +57,19 @@ spec = describe "Documentation check" $ do
       fmap stripAnsi (compileErrorMessage (documenting "@param y" ["function f(a : u32, b : u32) -> u32 {", "    return a + b;", "}"]))
         `shouldSatisfy` maybe False (T.isInfixOf (T.pack "f has no parameter y. Its parameters are a and b."))
 
-  describe "DE-002: direction of a parameter against its type" $ do
-    it "[out] on a parameter passed by value" $
-      compileErrorCode (documenting "@param[out] x" ["function f(x : u32) -> u32 {", "    return x;", "}"])
-        `shouldBe` Just (T.pack "DE-002")
-    it "[in,out] on a & reference" $
-      compileErrorCode (documenting "@param[in,out] x" ["extern function f(x : &u32);"])
-        `shouldBe` Just (T.pack "DE-002")
-    it "on a procedure of an interface" $
-      compileErrorCode (unlines
-        [ "interface I {", "    /**", "     * Summary.", "     *", "     * @param[out] x The value.", "     */"
-        , "    procedure p(&mut self, x : u32);", "};" ])
-        `shouldBe` Just (T.pack "DE-002")
-    it "says how the parameter is passed" $
-      fmap stripAnsi (compileErrorMessage (documenting "@param[out] x" ["extern function f(x : &u32);"]))
-        `shouldSatisfy` maybe False (T.isInfixOf (T.pack "x is a & reference, which is only read, so it is an input. [out] and [in,out] go only on a &mut parameter."))
+  describe "PE-011: direction of a parameter" $
+    it "rejects it and says that the type gives it" $
+      fmap stripAnsi (compileErrorMessage (documenting "@param[out] x" ["extern function f(x : &out u32);"]))
+        `shouldSatisfy` maybe False (T.isInfixOf (T.pack "The direction of a parameter comes from its type"))
 
   describe "accepts the parameters of the signature" $ do
     it "on a function" $
       compileErrorCode (documenting "@param x" ["function f(x : u32) -> u32 {", "    return x;", "}"])
         `shouldBe` Nothing
-    it "on a function, with [out]" $
-      compileErrorCode (documenting "@param[out] x" ["function f(x : &mut u32) {", "    *x = 0;", "    return;", "}"])
-        `shouldBe` Nothing
-    it "on a function, with [in] on a value, a & and a &mut" $
+    it "on an extern function, with a value, a &, a &mut and a &out" $
       compileErrorCode (unlines
-        [ "/**", " * Summary.", " *", " * @param[in] a A.", " * @param[in] b B.", " * @param[in] c C.", " */"
-        , "extern function f(a : u32, b : &u32, c : &mut u32);" ])
-        `shouldBe` Nothing
-    it "on a function, with [in,out]" $
-      compileErrorCode (documenting "@param[in,out] x" ["extern function f(x : &mut u32);"])
+        [ "/**", " * Summary.", " *", " * @param a A.", " * @param b B.", " * @param c C.", " * @param d D.", " */"
+        , "extern function f(a : u32, b : &u32, c : &mut u32, d : &out u32);" ])
         `shouldBe` Nothing
     it "on a procedure of an interface" $
       compileErrorCode (unlines

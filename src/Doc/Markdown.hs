@@ -20,12 +20,9 @@ docMarkdown (DocModel summary body tags _) =
         sections =
             inlines summary
             : map block body
-            ++ [ list "Parameters" [ item (codeSpan (T.pack name) <> mode m) text | DocTag _ (TagParam m name) text <- tags ]
+            ++ [ list "Parameters" [ item (codeSpan (T.pack name)) text | DocTag _ (TagParam name) text <- tags ]
                , list "Errors" [ item (codeSpan (T.pack name)) text | DocTag _ (TagError name) text <- tags ] ]
             ++ [ "**" <> title <> "** " <> blocks text | DocTag _ kind text <- tags, Just title <- [titleOf kind] ]
-
-        mode ParamPlain = ""
-        mode m = " " <> T.pack (paramModeText m)
 
         titleOf kind = case kind of
             TagReturn -> Just "Returns"
@@ -42,7 +39,7 @@ docMarkdown (DocModel summary body tags _) =
             TagExample -> Just "Example"
             TagSatisfies req -> Just ("Satisfies " <> codeSpan (T.pack req))
             TagVerifies req -> Just ("Verifies " <> codeSpan (T.pack req))
-            TagParam _ _ -> Nothing
+            TagParam _ -> Nothing
             TagError _ -> Nothing
 
 -- | A list under a title, or nothing if it has no items.

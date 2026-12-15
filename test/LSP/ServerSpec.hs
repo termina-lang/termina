@@ -133,7 +133,7 @@ project =
       [ "project:", "  name: lib", "  version: 0.1.0", "  manifest-version: 1"
       , "exports: [lib]"
       , "tests:", "  half:", "    platforms: [posix-gcc]", "    timeout: 30" ])
-  , ("lib/src/lib/half.fin", "/**\n * Half of a number, rounded down.\n *\n * @param[in] x The number.\n */\nfunction half(x : u32) -> u32 {\n    return x / 2;\n}\n")
+  , ("lib/src/lib/half.fin", "/**\n * Half of a number, rounded down.\n *\n * @param x The number.\n */\nfunction half(x : u32) -> u32 {\n    return x / 2;\n}\n")
   , ("lib/src/lib/chardev.fin", charDevModule)
   , ("lib/src/lib/device.fin", deviceModule)
   , ("lib/tests/half/test.fin", testModule)
@@ -345,7 +345,7 @@ spec = describe "language server" $ do
         , "", "---", ""
         , "Half of a number, rounded down."
         , "", "**Parameters**", ""
-        , "- `x` [in]: The number." ])))
+        , "- `x`: The number." ])))
 
   it "lists the declaration among the references only when the editor asks for it" $
     withServer $ \_ -> do
