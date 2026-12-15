@@ -65,6 +65,19 @@ spec = describe "Parser: expressions" $ do
       expr "&x" `shouldSatisfy` \case Right (ReferenceExpression Immutable _ _) -> True; _ -> False
     it "parses a mutable reference" $
       expr "&mut x" `shouldSatisfy` \case Right (ReferenceExpression Mutable _ _) -> True; _ -> False
+    it "parses an immutable reference to what a reference points to" $
+      expr "&*r" `shouldSatisfy` \case Right (ReferenceExpression Immutable (Dereference (Name "r" _) _) _) -> True; _ -> False
+    it "parses a mutable reference to what a reference points to, with and without a space" $ do
+      expr "&mut*r" `shouldSatisfy` \case Right (ReferenceExpression Mutable (Dereference (Name "r" _) _) _) -> True; _ -> False
+      expr "&mut *r" `shouldSatisfy` \case Right (ReferenceExpression Mutable (Dereference (Name "r" _) _) _) -> True; _ -> False
+    it "parses an out reference, also to what a reference points to" $ do
+      expr "&out x" `shouldSatisfy` \case Right (ReferenceExpression Out (Name "x" _) _) -> True; _ -> False
+      expr "&out*r" `shouldSatisfy` \case Right (ReferenceExpression Out (Dereference (Name "r" _) _) _) -> True; _ -> False
+      expr "&out *r" `shouldSatisfy` \case Right (ReferenceExpression Out (Dereference (Name "r" _) _) _) -> True; _ -> False
+    it "parses an immutable reference to a name that starts with out" $
+      expr "&output" `shouldSatisfy` \case Right (ReferenceExpression Immutable (Name "output" _) _) -> True; _ -> False
+    it "still parses a logical and" $
+      expr "a && b" `shouldSatisfy` \case Right (BinOp LogicalAnd _ _ _) -> True; _ -> False
     it "parses an immutable reference to a name that starts with mut" $
       expr "&mutex" `shouldSatisfy` \case Right (ReferenceExpression Immutable (Name "mutex" _) _) -> True; _ -> False
     it "parses a dereference" $

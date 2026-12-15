@@ -771,7 +771,8 @@ referenceExprParser :: TerminaParser (Expression ParserAnn)
 referenceExprParser = do
   current <- getState
   startPos <- getPosition
-  _ <- reservedOp "&"
+  -- | Followed by any operator but another &, so that &*x is a reference
+  _ <- lexeme (try (char '&' >> notFollowedBy (char '&')))
   object <- objectParser
   ReferenceExpression Immutable object . located current startPos <$> getPosition
 
