@@ -9,7 +9,7 @@ module VarUsage.Negative.DetailSpec
   , testBE009, testBE010, testBE011, testBE012, testBE013, testOptionNone, testVUE004, testVUE004_1
   , testVUE003, testVUE005, testVUE005_1, testVUE005_2, testVUE006, testVUE006_1
   , testVUE006_2, testVUE006_3, testVUE006_4, testVUE006_5, testVUE002_1, testVUE002_2
-  , testVUE002_3, testVUE007, testVUE008, testVUE010
+  , testVUE002_3, testVUE007, testVUE008, testVUE010, testVUE011
   ) where
 
 import Test.Hspec
@@ -744,6 +744,13 @@ testVUE010 = "function fun0(c : bool, r : &out u32) {\n" ++
        "    return;\n" ++
        "}\n"
 
+-- | A &mut parameter assigned before the value it brings in is used.
+testVUE011 :: String
+testVUE011 = "function fun0(r : &mut u32) {\n" ++
+       "    *r = 1 : u32;\n" ++
+       "    return;\n" ++
+       "}\n"
+
 -- | An element is written before the array is assigned as a whole.
 testVUE008 :: String
 testVUE008 = "function fun0() -> u32 {\n" ++
@@ -931,8 +938,15 @@ spec = do
       runNegativeTestVarUsage testVUE010
         `shouldSatisfy`
           isEOutParamNotAssigned "r"
+    it "VUE-011: &mut parameter assigned before its value is used" $ do
+      runNegativeTestVarUsage testVUE011
+        `shouldSatisfy`
+          isEMutParamNotRead "r"
 
   where
+
+    isEMutParamNotRead :: Identifier -> Maybe VE.Error -> Bool
+    isEMutParamNotRead inIdent = \case Just (EMutParamNotRead ident) -> (inIdent == ident); _ -> False
 
     isEOutParamNotAssigned :: Identifier -> Maybe VE.Error -> Bool
     isEOutParamNotAssigned inIdent = \case Just (EOutParamNotAssigned ident) -> (inIdent == ident); _ -> False

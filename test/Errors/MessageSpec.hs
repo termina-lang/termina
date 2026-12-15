@@ -28,8 +28,8 @@ unusedVariable =
 twoMutableReferences :: String
 twoMutableReferences =
   "function set2(a : &mut u32, b : &mut u32) {\n" ++
-  "    *a = 0 : u32;\n" ++
-  "    *b = 1 : u32;\n" ++
+  "    *a = *a + 1 : u32;\n" ++
+  "    *b = *b + 1 : u32;\n" ++
   "    return;\n" ++
   "}\n" ++
   "function trigger() {\n" ++

@@ -57,7 +57,7 @@ spec = do
 
     it "accepts a variable a call may have written through a mutable reference" $ do
       let src = "function g(dest : &mut u32) {\n" ++
-                "    *dest = 1 : u32;\n" ++
+                "    *dest = *dest + 1 : u32;\n" ++
                 "    return;\n" ++
                 "}\n" ++
                 "function f() -> u32 {\n" ++

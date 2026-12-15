@@ -24,6 +24,7 @@ data Error
   | EPartialWriteBeforeAssignment Identifier -- ^ Field or element written before the object is assigned as a whole (VUE-008)
   | EInitializerNotUsed Identifier -- ^ Value an initializer gives an object is never read (VUE-009)
   | EOutParamNotAssigned Identifier -- ^ Return reached without assigning an &out parameter (VUE-010)
+  | EMutParamNotRead Identifier -- ^ &mut parameter assigned on every path before its value is used (VUE-011)
   deriving Show
 
 type VarUsageError = AnnotatedError Error Location
@@ -76,6 +77,11 @@ instance Diagnosable Error where
             ("Parameter " <> emph (T.pack ident) <>
                 " is passed by " <> emph "&out" <> " and there is a path that reaches this return without assigning it.\n" <>
                 "Assign the whole object through " <> emph ("*" <> T.pack ident) <> " on every path before returning.")
+    describe (EMutParamNotRead ident) =
+        diagnostic "VUE-011" "&mut parameter whose value is never used"
+            ("Parameter " <> emph (T.pack ident) <>
+                " is passed by " <> emph "&mut" <> ", and every path assigns it before the value it brings in is used.\n" <>
+                "Declare it " <> emph "&out" <> ".")
 
 instance ErrorMessage VarUsageError where
 

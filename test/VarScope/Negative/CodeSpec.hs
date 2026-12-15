@@ -85,7 +85,7 @@ spec = do
 
     it "VSE-001: passed by reference inside the branch, which cppcheck does not report" $ do
       let src = "function g(v : &mut u32) {\n" ++
-                "    *v = 1 : u32;\n" ++
+                "    *v = *v + 1 : u32;\n" ++
                 "    return;\n" ++
                 "}\n" ++
                 "function f(c : bool) -> u32 {\n" ++

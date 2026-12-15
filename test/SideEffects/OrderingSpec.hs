@@ -14,7 +14,7 @@ import Test.Hspec
 prog :: String -> String
 prog body =
     "function bump(a : &mut u32) -> u32 {\n" ++
-    "    *a = 1 : u32;\n" ++
+    "    *a = *a + 1 : u32;\n" ++
     "    return 0 : u32;\n" ++
     "}\n" ++
     "function add(x : u32, y : u32) -> u32 {\n" ++
@@ -138,7 +138,7 @@ spec = do
         `shouldBe` Just (pack "SEF-003")
     it "detects a side effect inside an array index" $
       compileErrorCode
-        "function idx(a : &mut u32) -> usize { *a = 1 : u32; return 0 : usize; }\n\
+        "function idx(a : &mut u32) -> usize { *a = *a + 1 : u32; return 0 : usize; }\n\
         \function add(x : u32, y : u32) -> u32 { return x + y; }\n\
         \function trigger() -> u32 {\n\
         \    var x : u32 = 0 : u32;\n\

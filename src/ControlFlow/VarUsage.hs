@@ -80,13 +80,16 @@ data VarUsageGlobal = VarUsageGlobal
     initializers :: S.Set Location,
     -- | The parameters passed by &out to the body being checked, which every
     -- path assigns before it returns.
-    outParams :: S.Set Identifier
+    outParams :: S.Set Identifier,
+    -- | The &mut parameters of a function, a method or a viewer, located by
+    -- the value they bring in, which some path has to use.
+    mutParams :: M.Map Identifier Location
   }
 
 type VarUsageMonad = DataflowM VarUsagePath VarUsageGlobal VarUsageError
 
 emptySt :: DFState VarUsagePath VarUsageGlobal
-emptySt = DFState (VarUsagePath S.empty M.empty) (VarUsageGlobal S.empty S.empty [] S.empty [] S.empty S.empty)
+emptySt = DFState (VarUsagePath S.empty M.empty) (VarUsageGlobal S.empty S.empty [] S.empty [] S.empty S.empty M.empty)
 
 -- | Key under which a call to a member function through self is recorded. It
 -- is not a valid identifier, so it cannot clash with the name of a variable.
@@ -136,13 +139,21 @@ markAssigned ident = modifyPath (\p -> p { pending = S.delete ident (pending p) 
 -- | Reading an identifier reads whatever assignments of it reach this point,
 -- which takes them out of the candidates for good.
 markRead :: Identifier -> VarUsageMonad ()
-markRead ident = do
-  reaching <- unreadOf ident
+markRead ident = markUsed ident >> readAssignments ident
+
+-- | The identifier is used in the body, whatever value it holds.
+markUsed :: Identifier -> VarUsageMonad ()
+markUsed ident =
   modifyGlobal (\g -> g {
       readIdents = S.insert ident (readIdents g),
-      bodyReads = S.insert ident (bodyReads g),
-      readDefs = S.union reaching (readDefs g)
+      bodyReads = S.insert ident (bodyReads g)
     })
+
+-- | The assignments of an identifier that reach this point are read.
+readAssignments :: Identifier -> VarUsageMonad ()
+readAssignments ident = do
+  reaching <- unreadOf ident
+  modifyGlobal (\g -> g { readDefs = S.union reaching (readDefs g) })
   modifyPath (\p -> p { unread = M.delete ident (unread p) })
 
 -- | The assignments of an identifier that reach this point unread.
@@ -300,12 +311,12 @@ readChild (ChildArg e) = readExpression e
 readChild (ChildConstExpr _) = return ()
 
 -- | The object that a write assigns as a whole: a variable, or what an &out
--- parameter points to.
+-- parameter or a checked &mut parameter points to.
 wholeTarget :: Object SemanticAnn -> VarUsageMonad (Maybe Identifier)
 wholeTarget (Name ident _) = return (Just ident)
 wholeTarget (Dereference (Name ident _) _) = do
-  outs <- outParams <$> getGlobal
-  return (if S.member ident outs then Just ident else Nothing)
+  global <- getGlobal
+  return (if S.member ident (outParams global) || M.member ident (mutParams global) then Just ident else Nothing)
 wholeTarget _ = return Nothing
 
 -- | The assignment of a whole object.
@@ -318,20 +329,24 @@ writeObject :: Object SemanticAnn -> Location -> VarUsageMonad ()
 writeObject obj loc = do
   whole <- wholeTarget obj
   case whole of
-    Just ident -> assignWhole ident loc
+    Just ident -> do
+      muts <- mutParams <$> getGlobal
+      when (M.member ident muts) (markUsed ident)
+      assignWhole ident loc
     Nothing -> checkPartialWrite obj loc >> markWrittenObject obj >> readIndices obj
 
 -- | At a return, every &out parameter is assigned, and its value is read by
--- the caller.
+-- the caller, as is the value of every checked &mut parameter.
 checkOutParamsAssigned :: Location -> VarUsageMonad ()
 checkOutParamsAssigned loc = do
-  outs <- outParams <$> getGlobal
+  global <- getGlobal
   notAssigned <- pending <$> getPath
   mapM_ (\ident -> do
           when (S.member ident notAssigned)
             (throwError $ annotateError loc (EOutParamNotAssigned ident))
           markRead ident)
-        (S.toList outs)
+        (S.toList (outParams global))
+  mapM_ readAssignments (M.keys (mutParams global))
 
 checkStatement :: Statement SemanticAnn -> VarUsageMonad ()
 checkStatement (DeclarationStmt ident _ _ Nothing ann) = markDeclared (identName ident) (getLocation ann)
@@ -405,7 +420,7 @@ checkDeadStores = do
   idents <- M.keys . unread <$> getPath
   mapM_ killAssignments idents
   global <- getGlobal
-  mapM_ (report (initializers global))
+  mapM_ (report (initializers global) (mutParams global))
     (filter (not . (`S.member` readDefs global) . snd) (deadStores global))
 
   where
@@ -413,27 +428,32 @@ checkDeadStores = do
     -- | The value of an initializer and the value of an assignment are dead in
     -- the same way, but they are not removed in the same way, so each one is
     -- reported with the remedy that fits it.
-    report :: S.Set Location -> (Identifier, Location) -> VarUsageMonad ()
-    report inits (ident, loc) =
+    report :: S.Set Location -> M.Map Identifier Location -> (Identifier, Location) -> VarUsageMonad ()
+    report inits muts (ident, loc) =
       throwError . annotateError loc $
-        if S.member loc inits
-          then EInitializerNotUsed ident
-          else EAssignedValueNotUsed ident
+        case (S.member loc inits, M.lookup ident muts == Just loc) of
+          (True, _) -> EInitializerNotUsed ident
+          (_, True) -> EMutParamNotRead ident
+          _ -> EAssignedValueNotUsed ident
 
 -- | Runs the body of a member or of a function: the objects pending
 -- assignment, the declarations, the assignments and the identifiers read in it
 -- are its own; the fields and member functions used are counted across the
--- whole class.
-checkBody :: [Parameter SemanticAnn] -> Location -> Block SemanticAnn -> VarUsageMonad ()
-checkBody ps loc body = do
+-- whole class. The value of each &mut parameter is checked when the signature
+-- is not given by an interface.
+checkBody :: Bool -> [Parameter SemanticAnn] -> Location -> Block SemanticAnn -> VarUsageMonad ()
+checkBody checkMut ps loc body = do
   putPath (VarUsagePath S.empty M.empty)
   modifyGlobal (\g -> g {
       bodyReads = S.empty, declared = [], readDefs = S.empty, deadStores = [],
-      initializers = S.empty, outParams = S.fromList (map (identName . paramIdentifier) outs)
+      initializers = S.empty, outParams = S.fromList (map (identName . paramIdentifier) outs),
+      mutParams = M.fromList [ ((identName . paramIdentifier) p, getLocation (paramAnnotation p)) | p <- muts ]
     })
   mapM_ (\p -> markInitialized ((identName . paramIdentifier) p) loc) (filter (not . isBoxParam) ins)
   -- | An &out parameter starts unassigned.
   mapM_ (\p -> markDeclared ((identName . paramIdentifier) p) loc) outs
+  -- | A &mut parameter starts with the value it brings in.
+  mapM_ (\p -> markAssignment ((identName . paramIdentifier) p) (getLocation (paramAnnotation p))) muts
   checkBlock body
   checkDeclaredAreRead
   checkDeadStores
@@ -441,10 +461,18 @@ checkBody ps loc body = do
   where
 
     (outs, ins) = partition isOutParam ps
+    muts = if checkMut then filter isMutParam ps else []
 
     isOutParam :: Parameter SemanticAnn -> Bool
     isOutParam p = case terminaType (paramType p) of
       TReference Out _ -> True
+      _ -> False
+
+    -- | A &mut option-box is consumed, not read, so the box check owns it.
+    isMutParam :: Parameter SemanticAnn -> Bool
+    isMutParam p = case terminaType (paramType p) of
+      TReference Mutable (TOption (TBoxSubtype _)) -> False
+      TReference Mutable _ -> True
       _ -> False
 
     -- | A box parameter is consumed, not read, so the linearity check owns it.
@@ -455,18 +483,18 @@ checkBody ps loc body = do
 
 checkClassMember :: ClassMember SemanticAnn -> VarUsageMonad ()
 checkClassMember (ClassMethod _ak ident ps _tyret body ann) =
-  checkSelfBody (ESelfNotUsed (identName ident)) (getLocation ann) (checkBody ps (getLocation ann) body)
+  checkSelfBody (ESelfNotUsed (identName ident)) (getLocation ann) (checkBody True ps (getLocation ann) body)
 checkClassMember (ClassViewer ident ps _tyret body ann) =
-  checkSelfBody (ESelfNotUsed (identName ident)) (getLocation ann) (checkBody ps (getLocation ann) body)
+  checkSelfBody (ESelfNotUsed (identName ident)) (getLocation ann) (checkBody True ps (getLocation ann) body)
 checkClassMember (ClassAction _ak ident mp body ann) =
   checkSelfBody (EActionSelfNotUsed (identName ident)) (getLocation ann)
-    (checkBody (maybe [] (: []) mp) (getLocation ann) body)
+    (checkBody False (maybe [] (: []) mp) (getLocation ann) body)
 -- A procedure implements one of an interface, so it is kept even when it does
 -- not use self.
 checkClassMember (ClassProcedure _ak _ident ps body ann) =
-  checkBody ps (getLocation ann) body
+  checkBody False ps (getLocation ann) body
 checkClassMember (ClassCase _ak ident ps body ann) =
-  checkSelfBody (ESelfNotUsed (identName ident)) (getLocation ann) (checkBody ps (getLocation ann) body)
+  checkSelfBody (ESelfNotUsed (identName ident)) (getLocation ann) (checkBody False ps (getLocation ann) body)
 checkClassMember (ClassField {}) = return ()
 
 -- | Methods, viewers and actions must use self. Since the identifiers read are
@@ -513,7 +541,7 @@ checkTypeDef (Class _kind _ident members _provides _mods) = do
 checkTypeDef _ = return ()
 
 checkElement :: AnnASTElement SemanticAnn -> VarUsageMonad ()
-checkElement (Function _ident ps _ty body _mods ann) = checkBody ps (getLocation ann) body
+checkElement (Function _ident ps _ty body _mods ann) = checkBody True ps (getLocation ann) body
 checkElement (ExternFunction {}) = return ()
 checkElement (TypeDefinition tyDef _ann) = checkTypeDef tyDef
 checkElement (GlobalDeclaration {}) = return ()

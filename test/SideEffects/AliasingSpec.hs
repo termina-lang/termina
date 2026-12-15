@@ -15,12 +15,12 @@ import Test.Hspec
 prog :: String -> String
 prog triggerBody =
     "function set2(a : &mut u32, b : &mut u32) {\n" ++
-    "    *a = 0 : u32;\n" ++
-    "    *b = 1 : u32;\n" ++
+    "    *a = *a + 1 : u32;\n" ++
+    "    *b = *b + 1 : u32;\n" ++
     "    return;\n" ++
     "}\n" ++
     "function set1(a : &mut u32) {\n" ++
-    "    *a = 0 : u32;\n" ++
+    "    *a = *a + 1 : u32;\n" ++
     "    return;\n" ++
     "}\n" ++
     "function trigger() {\n" ++
@@ -41,8 +41,8 @@ progStruct triggerBody =
     "    return;\n" ++
     "}\n" ++
     "function set2(a : &mut u32, b : &mut u32) {\n" ++
-    "    *a = 0 : u32;\n" ++
-    "    *b = 1 : u32;\n" ++
+    "    *a = *a + 1 : u32;\n" ++
+    "    *b = *b + 1 : u32;\n" ++
     "    return;\n" ++
     "}\n" ++
     "function trigger() {\n" ++
@@ -60,7 +60,7 @@ progMethod runBody =
     "resource class R provides IR {\n" ++
     "    counter : u32;\n" ++
     "    method update(&mut self, v : &mut u32) {\n" ++
-    "        *v = self->counter;\n" ++
+    "        *v = *v + self->counter;\n" ++
     "        return;\n" ++
     "    }\n" ++
     "    procedure run(&mut self) {\n" ++

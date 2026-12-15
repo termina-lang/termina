@@ -10,7 +10,7 @@ import VarUsage.Negative.DetailSpec
   , testBE006, testBE006_1, testBE007, testBE008, testBE009, testBE010, testBE011, testBE012
   , testBE013
   , testVUE003, testVUE004, testVUE005, testVUE006, testVUE007, testVUE008
-  , testVUE006_3, testVUE010 )
+  , testVUE006_3, testVUE010, testVUE011 )
 
 import Architecture.Negative.CodeSpec (executorClass)
 import Pipeline.Common (compileTestErrorCode)
@@ -53,6 +53,7 @@ varCases =
   , ("VUE-008", "partial write before the object is assigned", testVUE008)
   , ("VUE-009", "initializer never read", testVUE006_3)
   , ("VUE-010", "out parameter not assigned before return", testVUE010)
+  , ("VUE-011", "&mut parameter whose value is never used", testVUE011)
   ]
 
 -- | A case that takes a box from a test channel, with the statements that
