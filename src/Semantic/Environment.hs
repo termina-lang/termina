@@ -99,8 +99,8 @@ builtinResource ident cls = GlobalDeclaration (Resource (internalBinderIdent ide
 
     ty = TGlobal ResourceClass cls
 
-stdlibGlobalEnv :: Integer -> Integer -> [GlobalDecl SemanticAnn]
-stdlibGlobalEnv outBufSize inBufSize =
+stdlibGlobalEnv :: TerminaConfig -> [GlobalDecl SemanticAnn]
+stdlibGlobalEnv config =
   [
     -- | Floating-point bit reinterpretation. These are Prelude functions whose
     -- body is provided by the OSAL (memcpy-based static inline). They lower to a
@@ -113,6 +113,9 @@ stdlibGlobalEnv outBufSize inBufSize =
     builtinType (Class EmitterClass (internalBinderIdent "Interrupt") [] [] []),
     builtinType (Class EmitterClass (internalBinderIdent "PeriodicTimer") [ClassField (internalField "period" (TStruct "TimeVal"))] [] []),
     builtinType (Enum (internalBinderIdent "SysPrintBase") [internalVariant "Decimal" [], internalVariant "Hexadecimal" []] []),
+    builtinType (Enum (internalBinderIdent "SysFileError") [internalVariant "NotFound" [], internalVariant "NotRegular" [],
+      internalVariant "AccessDenied" [], internalVariant "InvalidPath" [], internalVariant "InvalidOffset" [],
+      internalVariant "InvalidNumOfBytes" [], internalVariant "IOError" []] []),
     builtinType (Enum (internalBinderIdent "MutexProtocol") [internalVariant "Ceiling" [TUInt32]] []),
     builtinType (Enum (internalBinderIdent "Exception") [
       -- | Error sending a message to a message queue
@@ -240,8 +243,36 @@ stdlibGlobalEnv outBufSize inBufSize =
       InterfaceProcedure Mutable (internalBinderIdent "read") [ 
           builtinParameter "str" (TReference Mutable (TArray TChar (Literal (I (TInteger inBufSize DecRepr) (Just (internalResolvedType (TConstSubtype TUSize)))) (buildExpAnn (undocumented Internal) (TConstSubtype TUSize))))),
           builtinParameter "read_bytes" (TReference Out TUSize)] [] (buildExpAnn (undocumented Internal) TUnit)
+    ] []),
+    -- | Files of the host: each operation opens the file and closes it in the
+    -- same call
+    builtinType (Interface SystemInterface (internalBinderIdent "SysFile") [] [
+      InterfaceProcedure Mutable (internalBinderIdent "file_size") [path, builtinParameter "size" (TReference Mutable TUSize), status]
+        [] (buildExpAnn (undocumented Internal) TUnit),
+      InterfaceProcedure Mutable (internalBinderIdent "read_file") [
+          path, builtinParameter "offset" TUSize,
+          builtinParameter "data" (TReference Mutable (sizedArray TUInt8 fileBufSize)),
+          builtinParameter "num_of_bytes" TUSize,
+          builtinParameter "read_bytes" (TReference Mutable TUSize), status]
+        [] (buildExpAnn (undocumented Internal) TUnit),
+      InterfaceProcedure Mutable (internalBinderIdent "create_file") [path, status] [] (buildExpAnn (undocumented Internal) TUnit),
+      InterfaceProcedure Mutable (internalBinderIdent "append_file") [
+          path, builtinParameter "data" (TReference Immutable (sizedArray TUInt8 fileBufSize)),
+          builtinParameter "num_of_bytes" TUSize, status]
+        [] (buildExpAnn (undocumented Internal) TUnit)
     ] [])
   ]
+
+  where
+
+    outBufSize = sysPrintOutputBufferSize config
+    inBufSize = sysReadInputBufferSize config
+    filePathSize = sysFilePathSize config
+    fileBufSize = sysFileBufferSize config
+
+    sizedArray ty size = TArray ty (Literal (I (TInteger size DecRepr) (Just (internalResolvedType (TConstSubtype TUSize)))) (buildExpAnn (undocumented Internal) (TConstSubtype TUSize)))
+    path = builtinParameter "path" (TReference Immutable (sizedArray TChar filePathSize))
+    status = builtinParameter "status" (TReference Mutable (TStatus (TEnum "SysFileError")))
 
 sysInitGlobalEnv :: [GlobalDecl SemanticAnn]
 sysInitGlobalEnv =
@@ -316,7 +347,7 @@ makeInitialGlobalEnv :: Maybe TerminaConfig -> Platform -> [GlobalDecl SemanticA
 makeInitialGlobalEnv (Just config) plt pltEnvironment =
   let 
     globalEnv = mconcat [
-      stdlibGlobalEnv (sysPrintOutputBufferSize config) (sysReadInputBufferSize config),
+      stdlibGlobalEnv config,
       -- | The platform specific environment. It should declare its own SystemAPI interface.
       pltEnvironment,
       systemGlobalEnv,
@@ -325,7 +356,8 @@ makeInitialGlobalEnv (Just config) plt pltEnvironment =
   in
   makeEnvironment globalEnv plt (isTestBuild config)
 makeInitialGlobalEnv Nothing plt pltEnvironment =
-  let globalEnv = mconcat [stdlibGlobalEnv defaultSysPrintOutputBufferSize defaultSysReadInputBufferSize, pltEnvironment, systemGlobalEnv]
+  -- | Without a project, the sizes of the system interfaces are the default ones
+  let globalEnv = mconcat [stdlibGlobalEnv (defaultConfig "" plt), pltEnvironment, systemGlobalEnv]
   in
   makeEnvironment globalEnv plt False
 
