@@ -4,9 +4,10 @@ module ControlFlow.BoxUsage.Types where
 import Utils.Annotations
 import Utils.Printer
 
--- Special variables go from |Defined| -> |Allocated| -> |Used|.
--- Unless the method is a /procedure/, in which case, it can take boxes as
--- arguments.
+-- | What the rest of the body, walked backwards, asks of an option-box at a
+-- point: that it is assigned before it is consumed (Allocated), so that it
+-- holds no box here, or that it is consumed before it is assigned (Moved), so
+-- that it has a value here; Defined once its declaration is reached.
 data MVars
   = Defined Location
   | Allocated Location
@@ -34,5 +35,5 @@ isAllocated _ = False
 
 instance ShowText MVars where
     showText (Defined _) = "defined"
-    showText (Allocated _) = "allocated"
-    showText (Moved _) = "moved"
+    showText (Allocated _) = "assigned"
+    showText (Moved _) = "consumed"

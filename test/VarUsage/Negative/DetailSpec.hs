@@ -6,7 +6,7 @@ module VarUsage.Negative.DetailSpec
   ( spec
   , testVUE001, testVUE002, testBE001, testBE001_1, testBE002, testBE002_1
   , testBE003, testBE004, testBE005, testBE006, testBE006_1, testBE007, testBE008
-  , testBE009, testBE010, testBE011, testBE012, testBE013, testVUE004, testVUE004_1
+  , testBE009, testBE010, testBE011, testBE012, testBE013, testOptionNone, testVUE004, testVUE004_1
   , testVUE003, testVUE005, testVUE005_1, testVUE005_2, testVUE006, testVUE006_1
   , testVUE006_2, testVUE006_3, testVUE006_4, testVUE006_5, testVUE002_1, testVUE002_2
   , testVUE002_3, testVUE007, testVUE008, testVUE010
@@ -19,6 +19,7 @@ import ControlFlow.VarUsage.Errors hiding (Error)
 import qualified ControlFlow.BoxUsage.Errors as BE
 import qualified ControlFlow.VarUsage.Errors as VE
 import VarUsage.Common
+import Data.Maybe (isNothing)
 
 testVUE001 :: String
 testVUE001 = "function fun0(_data : u32) -> u32 {\n" ++
@@ -65,9 +66,9 @@ testBE001 = "interface Interface0 {\n" ++
        "\n" ++
        "    procedure proc0(&mut self, data : box u32) {\n" ++
        "\n" ++
-       "        var opt : Option<box u32> = None;\n" ++
+       "        var opt : Option<box u32>;\n" ++
        "\n" ++
-       "        self->data_pool.alloc(&mut opt);\n" ++
+       "        self->data_pool.alloc(&out opt);\n" ++
        "\n" ++
        "        match opt {\n" ++
        "\n" ++
@@ -159,9 +160,9 @@ testBE002_1 = "interface Interface0 {\n" ++
        "\n" ++
        "    procedure proc0(&mut self, data : box u32) {\n" ++
        "\n" ++
-       "        var opt : Option<box u32> = None;\n" ++
+       "        var opt : Option<box u32>;\n" ++
        "\n" ++
-       "        self->data_pool.alloc(&mut opt);\n" ++
+       "        self->data_pool.alloc(&out opt);\n" ++
        "\n" ++
        "        self->data_pool.free(data);\n" ++
        "\n" ++
@@ -206,7 +207,7 @@ veWrap body =
 veFreeData, veDeclOpt, veAlloc, veMatchMove :: String
 veFreeData   = "        self->data_pool.free(data);\n"
 veDeclOpt    = "        var opt : Option<box u32> = None;\n"
-veAlloc      = "        self->data_pool.alloc(&mut opt);\n"
+veAlloc      = "        self->data_pool.alloc(&out opt);\n"
 veMatchMove  = "        match opt {\n" ++
                "            case Some(obj) => { self->data_pool.free(obj); }\n" ++
                "            case None => { }\n" ++
@@ -248,9 +249,10 @@ testBE009 = veWrap (veFreeData ++ veDeclOpt ++ veAlloc)
 testBE010 :: String
 testBE010 = veWrap (veFreeData ++ veDeclOpt ++ veAlloc ++ veAlloc ++ veMatchMove)
 
--- BE-011: @opt@ is moved (matched) without ever having been allocated.
-testBE011 :: String
-testBE011 = veWrap (veFreeData ++ veDeclOpt ++ veMatchMove)
+-- An option-box that holds only None can be consumed; its Some case is dead
+-- code, which the value analysis reports.
+testOptionNone :: String
+testOptionNone = veWrap (veFreeData ++ veDeclOpt ++ veMatchMove)
 
 -- BE-006: @opt@ is allocated only in the @if@ branch (with an explicit @else@
 -- that leaves it alone) and then used after the merge, so it is used in a
@@ -292,11 +294,11 @@ testBE006_1 =
   "    }\n" ++
   "};\n"
 
--- BE-012: matching an option-box with a default @case _@ instead of an explicit
+-- BE-011: matching an option-box with a default @case _@ instead of an explicit
 -- @Some@ case. The type checker accepts the match as exhaustive, but the usage
 -- analysis flags the missing @Some@ case.
-testBE012 :: String
-testBE012 =
+testBE011 :: String
+testBE011 =
   "interface Interface0 {\n" ++
   "    procedure proc0(&mut self, data : Option<box u32>);\n" ++
   "};\n" ++
@@ -315,11 +317,11 @@ testBE012 =
 outWrap :: String -> String
 outWrap body =
   "interface Interface0 {\n" ++
-  "    procedure proc0(&mut self, result : &mut Option<box u32>);\n" ++
+  "    procedure proc0(&mut self, result : &out Option<box u32>);\n" ++
   "};\n" ++
   "resource class ResourceClass0 provides Interface0 {\n" ++
   "    data_pool : access Allocator<u32>;\n" ++
-  "    procedure proc0(&mut self, result : &mut Option<box u32>) {\n" ++
+  "    procedure proc0(&mut self, result : &out Option<box u32>) {\n" ++
   body ++
   "        return;\n" ++
   "    }\n" ++
@@ -330,7 +332,7 @@ outWrap body =
 callerWrap :: String -> String
 callerWrap body =
   "interface Interface0 {\n" ++
-  "    procedure proc0(&mut self, result : &mut Option<box u32>);\n" ++
+  "    procedure proc0(&mut self, result : &out Option<box u32>);\n" ++
   "};\n" ++
   "task class TaskClass0 {\n" ++
   "    timer : sink TimeVal triggers run;\n" ++
@@ -344,7 +346,7 @@ callerWrap body =
   "};\n"
 
 veCallProc :: String
-veCallProc = "        self->src.proc0(&mut opt);\n"
+veCallProc = "        self->src.proc0(&out opt);\n"
 
 veMatchResult :: String
 veMatchResult =
@@ -353,14 +355,72 @@ veMatchResult =
   "            case None => { }\n" ++
   "        }\n"
 
--- BE-013: @result@ is read before the procedure fills it.
-testBE013 :: String
-testBE013 = outWrap (veMatchResult ++ "        self->data_pool.alloc(result);\n")
+-- BE-012: @result@ is read before the procedure fills it.
+testBE012 :: String
+testBE012 = outWrap (veMatchResult ++ "        self->data_pool.alloc(result);\n")
 
--- BE-013: @result@ is read after the procedure fills it, when it already
+-- BE-012: @result@ is read after the procedure fills it, when it already
 -- belongs to the caller.
-testBE013_1 :: String
-testBE013_1 = outWrap ("        self->data_pool.alloc(result);\n" ++ veMatchResult)
+testBE012_1 :: String
+testBE012_1 = outWrap ("        self->data_pool.alloc(result);\n" ++ veMatchResult)
+
+-- A procedure with an &mut option-box parameter, whose body is spliced before
+-- the final @return@.
+mutWrap :: String -> String
+mutWrap body =
+  "interface Interface0 {\n" ++
+  "    procedure proc0(&mut self, slot : &mut Option<box u32>);\n" ++
+  "};\n" ++
+  "resource class ResourceClass0 provides Interface0 {\n" ++
+  "    data_pool : access Allocator<u32>;\n" ++
+  "    procedure proc0(&mut self, slot : &mut Option<box u32>) {\n" ++
+  body ++
+  "        return;\n" ++
+  "    }\n" ++
+  "};\n"
+
+veConsumeSlot :: String
+veConsumeSlot =
+  "        match *slot {\n" ++
+  "            case Some(obj) => { self->data_pool.free(obj); }\n" ++
+  "            case None => { }\n" ++
+  "        }\n"
+
+-- BE-013: @slot@ is assigned while it may still hold the box it came with.
+testBE013 :: String
+testBE013 = mutWrap "        self->data_pool.alloc(&out *slot);\n"
+
+-- BE-003: @slot@ is consumed and not assigned again, so the caller would
+-- consume it a second time.
+testBE003_1 :: String
+testBE003_1 = mutWrap veConsumeSlot
+
+-- The box that @slot@ comes with is freed and a new one is allocated.
+testMutSwap :: String
+testMutSwap = mutWrap (veConsumeSlot ++ "        self->data_pool.alloc(&out *slot);\n")
+
+-- The procedure leaves @slot@ as it came.
+testMutKeep :: String
+testMutKeep = mutWrap ""
+
+-- A caller hands an option-box that holds None by &mut and consumes what comes
+-- back.
+testMutCaller :: String
+testMutCaller =
+  "interface Interface0 {\n" ++
+  "    procedure proc0(&mut self, slot : &mut Option<box u32>);\n" ++
+  "};\n" ++
+  "task class TaskClass0 {\n" ++
+  "    timer : sink TimeVal triggers run;\n" ++
+  "    src : access Interface0;\n" ++
+  "    data_pool : access Allocator<u32>;\n" ++
+  "    action run(&priv self, _t : TimeVal) {\n" ++
+  veDeclOpt ++
+  "        self->src.proc0(&mut opt);\n" ++
+  veMatchMove ++
+  "        return;\n" ++
+  "    }\n" ++
+  "};\n"
 
 -- BE-010: @result@ is filled twice, by an alloc and by a None.
 testBE010_1 :: String
@@ -747,26 +807,38 @@ spec = do
       runNegativeTestBoxUsage testBE010
         `shouldSatisfy`
           isEAllocTwice "opt"
-    it "BE-011: option-box moved without being allocated" $ do
-      runNegativeTestBoxUsage testBE011
-        `shouldSatisfy`
-          isEMovedWithoutAlloc "opt"
+    it "an option-box that holds only None can be consumed" $
+      runNegativeTestBoxUsage testOptionNone `shouldSatisfy` isNothing
     it "BE-006: option-box used in a previous branch but missing in another" $ do
       runNegativeTestBoxUsage testBE006
         `shouldSatisfy`
           isEMissingOptionBox "opt"
-    it "BE-012: option-box match missing the Some case" $ do
-      runNegativeTestBoxUsage testBE012
+    it "BE-011: option-box match missing the Some case" $ do
+      runNegativeTestBoxUsage testBE011
         `shouldSatisfy`
           isEOptionBoxMatchMissingSomeCase
-    it "BE-013: option-box parameter read before it is filled" $ do
+    it "BE-012: &out option-box parameter read before it is assigned" $ do
+      runNegativeTestBoxUsage testBE012
+        `shouldSatisfy`
+          isEOptionBoxParamNotFilled "result"
+    it "BE-012-1: &out option-box parameter read after it is assigned" $ do
+      runNegativeTestBoxUsage testBE012_1
+        `shouldSatisfy`
+          isEOptionBoxParamNotFilled "result"
+    it "BE-013: &mut option-box parameter assigned before it is consumed" $ do
       runNegativeTestBoxUsage testBE013
         `shouldSatisfy`
-          isEOptionBoxParamNotFilled "result"
-    it "BE-013-1: option-box parameter read after it is filled" $ do
-      runNegativeTestBoxUsage testBE013_1
+          isEOptionBoxParamNotConsumed "slot"
+    it "BE-003-1: &mut option-box parameter consumed and not assigned again" $ do
+      runNegativeTestBoxUsage testBE003_1
         `shouldSatisfy`
-          isEOptionBoxParamNotFilled "result"
+          isEOptionBoxMovedTwice "slot"
+    it "an &mut option-box parameter consumed and assigned again" $
+      runNegativeTestBoxUsage testMutSwap `shouldSatisfy` isNothing
+    it "an &mut option-box parameter left as it came" $
+      runNegativeTestBoxUsage testMutKeep `shouldSatisfy` isNothing
+    it "an option-box that holds None handed by &mut and consumed after the call" $
+      runNegativeTestBoxUsage testMutCaller `shouldSatisfy` isNothing
     it "BE-010-1: option-box parameter filled twice" $ do
       runNegativeTestBoxUsage testBE010_1
         `shouldSatisfy`
@@ -898,8 +970,8 @@ spec = do
     isEAllocTwice :: Identifier -> Maybe BE.Error -> Bool
     isEAllocTwice inIdent = \case Just (EAllocTwice ident _) -> (inIdent == ident); _ -> False
 
-    isEMovedWithoutAlloc :: Identifier -> Maybe BE.Error -> Bool
-    isEMovedWithoutAlloc inIdent = \case Just (EMovedWithoutAlloc ident _) -> (inIdent == ident); _ -> False
+    isEOptionBoxParamNotConsumed :: Identifier -> Maybe BE.Error -> Bool
+    isEOptionBoxParamNotConsumed inIdent = \case Just (EOptionBoxParamNotConsumed ident _) -> (inIdent == ident); _ -> False
 
     isEMissingOptionBox :: Identifier -> Maybe BE.Error -> Bool
     isEMissingOptionBox inIdent = \case Just (EMissingOptionBox ident _) -> (inIdent == ident); _ -> False

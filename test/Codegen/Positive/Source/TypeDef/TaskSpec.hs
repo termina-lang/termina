@@ -29,8 +29,8 @@ test0 = "struct Message {\n" ++
         "\n" ++
         "    self->interval = self->interval + 1;\n" ++
         "\n" ++
-        "    var alloc_msg : Option<box Message> = None;\n" ++
-        "    self->message_pool.alloc(&mut alloc_msg);\n" ++
+        "    var alloc_msg : Option<box Message>;\n" ++
+        "    self->message_pool.alloc(&out alloc_msg);\n" ++
         "    match alloc_msg {\n" ++
         "        case Some (msg) => {\n" ++
         "            self->message_pool.free(msg);\n" ++
@@ -116,7 +116,7 @@ spec = do
               "\n" ++
               "    self->interval = self->interval + 1U;\n" ++
               "\n" ++
-              "    Option__box alloc_msg = { ._variant = Option__None };\n" ++
+              "    Option__box alloc_msg;\n" ++
               "\n" ++
               "    self->message_pool.alloc(termina__ev, self->message_pool._that, &alloc_msg);\n" ++
               "\n" ++

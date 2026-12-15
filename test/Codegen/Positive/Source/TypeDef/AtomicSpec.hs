@@ -12,10 +12,10 @@ test0 = "task class CHousekeeping {\n" ++
         "\n" ++
         "  action timeout(&priv self, current : TimeVal) {\n" ++
         "\n" ++
-        "    var local : u32 = 0;\n" ++
+        "    var local : u32;\n" ++
         "\n" ++
         "    self->interval.store(32);\n" ++
-        "    self->interval.load(&mut local);\n" ++
+        "    self->interval.load(&out local);\n" ++
         "\n" ++
         "    return;\n" ++
         "  }\n" ++
@@ -29,10 +29,10 @@ test1 = "task class CHousekeeping {\n" ++
         "\n" ++
         "  action timeout(&priv self, current : TimeVal) {\n" ++
         "\n" ++
-        "    var local : u32 = 0;\n" ++
+        "    var local : u32;\n" ++
         "\n" ++
         "    self->interval.store_index(0, 32);\n" ++
-        "    self->interval.load_index(1, &mut local);\n" ++
+        "    self->interval.load_index(1, &out local);\n" ++
         "\n" ++
         "    return;\n" ++
         "  }\n" ++
@@ -76,7 +76,7 @@ spec = do
               "\n" ++
               "    CHousekeeping * self = (CHousekeeping *)termina__this;\n" ++
               "\n" ++
-              "    uint32_t local = 0U;\n" ++
+              "    uint32_t local;\n" ++
               "\n" ++
               "    atomic_store(self->interval, 32U);\n" ++
               "\n" ++
@@ -169,7 +169,7 @@ spec = do
               "\n" ++
               "    CHousekeeping * self = (CHousekeeping *)termina__this;\n" ++
               "\n" ++
-              "    uint32_t local = 0U;\n" ++
+              "    uint32_t local;\n" ++
               "\n" ++
               "    atomic_store(&self->interval[0U], 32U);\n" ++
               "\n" ++

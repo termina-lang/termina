@@ -8,7 +8,7 @@ void T__offer(const termina__event_t * const termina__ev,
 
     T * self = (T *)termina__this;
 
-    Option__box b = { ._variant = Option__None };
+    Option__box b;
 
     self->pool.alloc(termina__ev, self->pool._that, &b);
 
@@ -16,7 +16,7 @@ void T__offer(const termina__event_t * const termina__ev,
         
         const termina__box_t m = b.Some._0;
 
-        Option__box rejected = { ._variant = Option__None };
+        Option__box rejected;
 
         termina__deque__try_put(self->pending, m, &rejected);
 
@@ -36,7 +36,7 @@ void T__offer(const termina__event_t * const termina__ev,
 
     }
 
-    Option__box c = { ._variant = Option__None };
+    Option__box c;
 
     self->pool.alloc(termina__ev, self->pool._that, &c);
 
@@ -44,7 +44,7 @@ void T__offer(const termina__event_t * const termina__ev,
         
         const termina__box_t m = c.Some._0;
 
-        Option__box evicted = { ._variant = Option__None };
+        Option__box evicted;
 
         termina__deque__replace(self->pending, m, &evicted);
 
@@ -64,7 +64,7 @@ void T__offer(const termina__event_t * const termina__ev,
 
     }
 
-    Option__box last = { ._variant = Option__None };
+    Option__box last;
 
     termina__deque__take_back(self->pending, &last);
 
@@ -90,7 +90,7 @@ void T__tick(const termina__event_t * const termina__ev,
 
     T * self = (T *)termina__this;
 
-    Option__box taken = { ._variant = Option__None };
+    Option__box taken;
 
     termina__deque__take(self->pending, &taken);
 
@@ -112,7 +112,7 @@ void T__tick(const termina__event_t * const termina__ev,
 
     } else {
         
-        Option__box fresh = { ._variant = Option__None };
+        Option__box fresh;
 
         self->pool.alloc(termina__ev, self->pool._that, &fresh);
 

@@ -31,19 +31,20 @@ data Error
   | EUnboxingVariableMap -- ^ Error when trying to unbox a variable map (Internal)
   | EDefinedTwice -- ^ Variable defined twice (Internal)
   | EOptionBoxUsedInBadContext -- ^ Option-box used in bad context (Internal)
+  | EConsumedWithoutValue Identifier -- ^ Option-box consumed with no value, which the variable usage check reports first (Internal)
   | EBoxNotMoved Identifier -- ^ Box variable is not moved (BE-001)
   | EBoxMovedTwice Identifier Location -- ^ Box variable is moved twice (BE-002)
-  | EOptionBoxMovedTwice Identifier Location -- ^ Option-box variable is moved twice (BE-003)
+  | EOptionBoxMovedTwice Identifier Location -- ^ Option-box consumed twice without an assignment between (BE-003)
   | EDifferentOptionBoxUse Identifier MVars (MVars, Location) -- ^ Option-box final state mismatch (BE-004)
   | EDifferentNewOptionBoxUse Identifier MVars -- ^ Option-box used in conditional branch (BE-005)
   | EMissingOptionBox Identifier MVars -- ^ Option-box unused in a branch but used previously (BE-006)
   | EMissingBoxMove Identifier Location -- ^ Box variable is not always moved (BE-007)
   | EBoxMoveConditionalBranch Identifier -- ^ Box variable moved in conditional branch (BE-008)
-  | EAllocNotMoved Identifier -- ^ Option-box allocated but not moved (BE-009)
-  | EAllocTwice Identifier Location -- ^ Option-box allocated twice (BE-010)
-  | EMovedWithoutAlloc Identifier Location -- ^ Option-box moved but not allocated (BE-011)
-  | EOptionBoxMatchMissingSomeCase -- ^ Option-box match missing the Some case (BE-012)
-  | EOptionBoxParamNotFilled Identifier -- ^ Option-box parameter read or not filled (BE-013)
+  | EAllocNotMoved Identifier -- ^ Option-box may hold a box that is never consumed (BE-009)
+  | EAllocTwice Identifier Location -- ^ Option-box assigned while it may hold a box (BE-010)
+  | EOptionBoxMatchMissingSomeCase -- ^ Option-box match missing the Some case (BE-011)
+  | EOptionBoxParamNotFilled Identifier -- ^ &out option-box parameter read or not assigned (BE-012)
+  | EOptionBoxParamNotConsumed Identifier Location -- ^ &mut option-box parameter assigned before it is consumed (BE-013)
   deriving Show
 
 type BoxUsageError = AnnotatedError Error Location
@@ -59,8 +60,8 @@ instance Diagnosable Error where
                 ("Box variable " <> emph (T.pack ident) <> " is moved twice.")
     describe (EOptionBoxMovedTwice ident prevMove) =
         relatedTo prevMove "the previous move" $
-            diagnostic "BE-003" "option-box variable is moved twice"
-                ("Option-box variable " <> emph (T.pack ident) <> " is moved twice.")
+            diagnostic "BE-003" "option-box consumed twice"
+                ("Option-box variable " <> emph (T.pack ident) <> " is consumed again before it is assigned a new value.")
     describe (EDifferentOptionBoxUse ident rval (lval, otherPos)) =
         relatedTo otherPos ("here it has been " <> pretty (showText lval)) $
             diagnostic "BE-004" "option-box final state mismatch"
@@ -89,24 +90,26 @@ instance Diagnosable Error where
             ("Box variable " <> emph (T.pack ident) <>
                 " is moved in a branch that may not be executed.")
     describe (EAllocNotMoved ident) =
-        diagnostic "BE-009" "option-box allocated but not moved"
-            ("Option-box variable " <> emph (T.pack ident) <> " is allocated but not moved.")
+        diagnostic "BE-009" "option-box may hold a box that is never consumed"
+            ("Option-box variable " <> emph (T.pack ident) <> " may hold a box here, and nothing consumes it afterwards.")
     describe (EAllocTwice ident prevAlloc) =
-        relatedTo prevAlloc "the previous allocation" $
-            diagnostic "BE-010" "option-box allocated twice"
-                ("Option-box variable " <> emph (T.pack ident) <> " is allocated twice.")
-    describe (EMovedWithoutAlloc ident prevMove) =
-        relatedTo prevMove "moved here" $
-            diagnostic "BE-011" "option-box moved but not allocated"
-                ("Option-box variable " <> emph (T.pack ident) <> " is moved but not allocated.")
+        relatedTo prevAlloc "assigned again here" $
+            diagnostic "BE-010" "option-box assigned while it may hold a box"
+                ("Option-box variable " <> emph (T.pack ident) <> " may hold a box here, and it is assigned again before anything consumes it, so the box would be lost.")
     describe EOptionBoxMatchMissingSomeCase =
-        diagnostic "BE-012" "option-box match missing the Some case"
+        diagnostic "BE-011" "option-box match missing the Some case"
             "Option-box match is missing Some case."
     describe (EOptionBoxParamNotFilled ident) =
-        diagnostic "BE-013" "option-box parameter not filled"
-            ("Option-box parameter " <> emph (T.pack ident) <>
-                " enters the procedure empty. It must be filled once on every path, " <>
+        diagnostic "BE-012" "&out option-box parameter not assigned"
+            ("Parameter " <> emph (T.pack ident) <>
+                " is passed by " <> emph "&out" <> " and enters the procedure with no value. It must be assigned once on every path, " <>
                 "with alloc, take, None or Some, and it cannot be read.")
+    describe (EOptionBoxParamNotConsumed ident _) =
+        diagnostic "BE-013" "&mut option-box parameter assigned before it is consumed"
+            ("Parameter " <> emph (T.pack ident) <>
+                " is passed by " <> emph "&mut" <> " and may hold a box when the procedure starts, " <>
+                "which this assignment would lose.\n" <>
+                "Consume it with a match before assigning it, or leave it as it is.")
     -- | Everything else is a broken invariant of the compiler, which has no code
     -- of its own and is printed as it is shown.
     describe _ = diagnosticWithoutDetail "Internal" "internal error"

@@ -43,12 +43,15 @@ sendInitializerSrc =
     "    pin : access TestEmitterAccess<Pin>;\n" ++
     "    pins : access TestChannelAccess<Pin>;\n" ++
     "    levels : access TestChannelAccess<Level>;\n" ++
+    "    t : access TestChecks;\n" ++
     "    case sends(&mut self) {\n" ++
-    "        var n : usize = 0;\n" ++
+    "        var n : usize;\n" ++
     "        self->level.fire(Level::Value(4));\n" ++
     "        self->pin.fire({port = 3, pin = 4});\n" ++
-    "        self->pins.pending(&mut n);\n" ++
-    "        self->levels.pending(&mut n);\n" ++
+    "        self->pins.pending(&out n);\n" ++
+    "        self->t.check_eq_usize(n, 1 : usize);\n" ++
+    "        self->levels.pending(&out n);\n" ++
+    "        self->t.check_eq_usize(n, 1 : usize);\n" ++
     "        return;\n" ++
     "    }\n" ++
     "};\n" ++
@@ -58,7 +61,7 @@ sendInitializerSrc =
     "channel levels : TestChannel<Level, 2>;\n" ++
     "#[priority(5)]\n" ++
     "task sender : CSender = { levels_in <- level, pins_in <- pin, pins -> pins, levels -> levels };\n" ++
-    "test sender_tests : CSenderTests = { level <-> level, pin <-> pin, pins <-> pins, levels <-> levels };\n"
+    "test sender_tests : CSenderTests = { level <-> level, pin <-> pin, pins <-> pins, levels <-> levels, t <-> test_checks };\n"
 
 -- | A task that sends an enum variant through a port of a struct.
 wrongInitializerSrc :: String

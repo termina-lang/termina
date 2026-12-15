@@ -18,8 +18,8 @@ spec = describe "DequeUsage: puts into a deque that is empty" $ do
 
     it "accepts take_back, then put at the start of an action" $ do
       let src = taskProgram (
-                  "        var last : Option<box Msg> = None;\n" ++
-                  "        self->pending.take_back(&mut last);\n" ++
+                  "        var last : Option<box Msg>;\n" ++
+                  "        self->pending.take_back(&out last);\n" ++
                   "        match last {\n" ++
                   "            case Some(o) => { self->pool.free(o); }\n" ++
                   "            case None => { }\n" ++
@@ -35,8 +35,8 @@ spec = describe "DequeUsage: puts into a deque that is empty" $ do
 
     it "accepts a box sent on or put back depending on a run-time condition" $ do
       let src = taskProgram (
-                  "        var taken : Option<box Msg> = None;\n" ++
-                  "        self->pending.take(&mut taken);\n" ++
+                  "        var taken : Option<box Msg>;\n" ++
+                  "        self->pending.take(&out taken);\n" ++
                   "        match taken {\n" ++
                   "            case Some(o) => {\n" ++
                   "                if (o.n > 3 : u32) {\n" ++

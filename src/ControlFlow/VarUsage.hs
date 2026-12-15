@@ -281,6 +281,12 @@ readExpression expr = do
   mapM_ readChild (expressionChildren expr)
 
 readChild :: Child SemanticAnn -> VarUsageMonad ()
+-- | An &out parameter on its own is handed on to another output, as the
+-- option of an alloc or a take, which assigns it.
+readChild (ChildObject obj@(Name ident ann)) =
+  case getObjectSAnns ann of
+    Just (_, TReference Out _) -> assignWhole ident (getLocation (getAnnotation obj))
+    _ -> readObject obj
 readChild (ChildObject obj) = readObject obj
 readChild (ChildReference Out obj) = writeObject obj (getLocation (getAnnotation obj))
 readChild (ChildReference _ obj) = readObject obj

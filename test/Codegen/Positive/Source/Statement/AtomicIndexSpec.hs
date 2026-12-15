@@ -16,8 +16,8 @@ atomicAccesses =
   "resource class CPool provides IPool {\n" ++
   "    pool : access AtomicArrayAccess<u32, 8>;\n" ++
   "    procedure touch(&mut self, i : usize) {\n" ++
-  "        var v : u32 = 0;\n" ++
-  "        self->pool.load_index(i, &mut v);\n" ++
+  "        var v : u32;\n" ++
+  "        self->pool.load_index(i, &out v);\n" ++
   "        if i < 8 {\n" ++
   "            self->pool.store_index(i, v + 1);\n" ++
   "        }\n" ++

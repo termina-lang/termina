@@ -45,8 +45,8 @@ spec = do
 
     it "DQE-001: put after taking and putting the box back" $ do
       let src = taskProgram (
-                  "        var taken : Option<box Msg> = None;\n" ++
-                  "        self->pending.take(&mut taken);\n" ++
+                  "        var taken : Option<box Msg>;\n" ++
+                  "        self->pending.take(&out taken);\n" ++
                   "        match taken {\n" ++
                   "            case Some(o) => { self->pending.put(o); }\n" ++
                   "            case None => { }\n" ++

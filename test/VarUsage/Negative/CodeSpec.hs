@@ -34,9 +34,9 @@ boxCases =
   , ("BE-008", "box variable moved in a branch that may not run", testBE008)
   , ("BE-009", "option-box allocated but not moved", testBE009)
   , ("BE-010", "option-box allocated twice", testBE010)
-  , ("BE-011", "option-box moved without being allocated", testBE011)
-  , ("BE-012", "option-box match missing the Some case", testBE012)
-  , ("BE-013", "option-box parameter read or not filled", testBE013)
+  , ("BE-011", "option-box match missing the Some case", testBE011)
+  , ("BE-012", "&out option-box parameter read or not assigned", testBE012)
+  , ("BE-013", "&mut option-box parameter assigned before it is consumed", testBE013)
   ]
 
 -- | (code, title, source) for the codes raised by the forward pass, which owns
@@ -66,11 +66,11 @@ takeFromTestChannel frees afterTake =
   (if frees then "    tm_pool : access Allocator<TMPacket>;\n" else "") ++
   "    tm_pool_state : access TestPoolAccess;\n" ++
   "    case answers(&mut self) {\n" ++
-  "        var tm_opt : Option<box TMPacket> = None;\n" ++
+  "        var tm_opt : Option<box TMPacket>;\n" ++
   "        let tc : TCCommand = { service = 17 } : TCCommand;\n" ++
   "        self->tm_pool_state.fail_allocs(0 : usize);\n" ++
   "        self->tc_out.send(tc);\n" ++
-  "        self->tm_rx.take(&mut tm_opt);\n" ++
+  "        self->tm_rx.take(&out tm_opt);\n" ++
   afterTake ++
   "        return;\n" ++
   "    }\n" ++
@@ -85,7 +85,8 @@ takeFromTestChannel frees afterTake =
 
 -- | (code, title, whether the case can free, statements after the take) for
 -- the box that a case takes from a test channel, which is linear as anywhere
--- else
+-- else. The take assigns the option by &out, so an option nobody reads is
+-- reported first by the variable usage check.
 testChannelCases :: [(Text, String, Bool, String)]
 testChannelCases =
   [ ("BE-001", "box taken from a test channel and not moved", False,
@@ -93,9 +94,9 @@ testChannelCases =
       "            case Some(_b) => { }\n" ++
       "            case None => { }\n" ++
       "        }\n")
-  , ("BE-009", "option-box filled from a test channel and not moved", False, "")
-  , ("BE-010", "option-box filled twice from a test channel", True,
-      "        self->tm_rx.take(&mut tm_opt);\n" ++
+  , ("VUE-002", "option-box filled from a test channel and never read", False, "")
+  , ("VUE-006", "option-box filled twice from a test channel, the first value unread", True,
+      "        self->tm_rx.take(&out tm_opt);\n" ++
       "        match tm_opt {\n" ++
       "            case Some(b) => { self->tm_pool.free(b); }\n" ++
       "            case None => { }\n" ++

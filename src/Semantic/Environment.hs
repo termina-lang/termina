@@ -204,12 +204,11 @@ stdlibGlobalEnv outBufSize inBufSize =
       ] []),
     -- | SysTime interface
     builtinType (Interface SystemInterface (internalBinderIdent "SysTime") [] [
-      -- | procedure clock_get_uptime (&mut self, current_time : &mut TimeVal)
-      InterfaceProcedure Immutable (internalBinderIdent "clock_get_uptime") [builtinParameter "current_time" (TReference Mutable (TStruct "TimeVal"))] [] (buildExpAnn (undocumented Internal) TUnit)
+      -- | procedure clock_get_uptime(&self, current_time : &out TimeVal)
+      InterfaceProcedure Immutable (internalBinderIdent "clock_get_uptime") [builtinParameter "current_time" (TReference Out (TStruct "TimeVal"))] [] (buildExpAnn (undocumented Internal) TUnit)
     ] []),
     -- | SysPrint interface
     builtinType (Interface SystemInterface (internalBinderIdent "SysPrint") [] [
-      -- | procedure clock_get_uptime (&mut self, current_time : &mut TimeVal)
       InterfaceProcedure Mutable (internalBinderIdent "print") [builtinParameter "str" (TReference Immutable (TArray TChar (Literal (I (TInteger outBufSize DecRepr) (Just (internalResolvedType (TConstSubtype TUSize)))) (buildExpAnn (undocumented Internal) (TConstSubtype TUSize)))))] [] (buildExpAnn (undocumented Internal) TUnit),
       InterfaceProcedure Mutable (internalBinderIdent "println") [builtinParameter "str" (TReference Immutable (TArray TChar (Literal (I (TInteger outBufSize DecRepr) (Just (internalResolvedType (TConstSubtype TUSize)))) (buildExpAnn (undocumented Internal) (TConstSubtype TUSize)))))] [] (buildExpAnn (undocumented Internal) TUnit),
       InterfaceProcedure Mutable (internalBinderIdent "print_char") [builtinParameter "value" TChar] [] (buildExpAnn (undocumented Internal) TUnit),
@@ -240,7 +239,7 @@ stdlibGlobalEnv outBufSize inBufSize =
     builtinType (Interface SystemInterface (internalBinderIdent "SysGetChar") [] [
       InterfaceProcedure Mutable (internalBinderIdent "read") [ 
           builtinParameter "str" (TReference Mutable (TArray TChar (Literal (I (TInteger inBufSize DecRepr) (Just (internalResolvedType (TConstSubtype TUSize)))) (buildExpAnn (undocumented Internal) (TConstSubtype TUSize))))),
-          builtinParameter "read_bytes" (TReference Mutable TUSize)] [] (buildExpAnn (undocumented Internal) TUnit)
+          builtinParameter "read_bytes" (TReference Out TUSize)] [] (buildExpAnn (undocumented Internal) TUnit)
     ] [])
   ]
 
@@ -292,8 +291,8 @@ testGlobalEnv =
    -- | The interface that a TestPool provides to a case, beside the
    -- Allocator<T> through which the unit reaches it
    builtinType (Interface TestInterface (internalBinderIdent "TestPoolAccess") [] [
-      viewProcedure "in_use" [builtinParameter "n" (TReference Mutable TUSize)],
-      viewProcedure "max_in_use" [builtinParameter "n" (TReference Mutable TUSize)],
+      viewProcedure "in_use" [builtinParameter "n" (TReference Out TUSize)],
+      viewProcedure "max_in_use" [builtinParameter "n" (TReference Out TUSize)],
       procedure "fail_allocs" [builtinParameter "n" TUSize]
    ] [])]
 

@@ -21,8 +21,8 @@ unitTest =
     "    tm_out : out box TMPacket;\n" ++
     "    tm_pool : access Allocator<TMPacket>;\n" ++
     "    action run(&priv self, _t : TimeVal) {\n" ++
-    "        var opt : Option<box TMPacket> = None;\n" ++
-    "        self->tm_pool.alloc(&mut opt);\n" ++
+    "        var opt : Option<box TMPacket>;\n" ++
+    "        self->tm_pool.alloc(&out opt);\n" ++
     "        match opt {\n" ++
     "            case Some(b) => {\n" ++
     "                b.service = 1;\n" ++
@@ -40,15 +40,15 @@ unitTest =
     "    pool_state : access TestPoolAccess;\n" ++
     "    t : access TestChecks;\n" ++
     "    case fires(&mut self) {\n" ++
-    "        var n : usize = 0;\n" ++
+    "        var n : usize;\n" ++
     "        let now : TimeVal = {tv_sec = 1, tv_usec = 0} : TimeVal;\n" ++
-    "        var tm_opt : Option<box TMPacket> = None;\n" ++
+    "        var tm_opt : Option<box TMPacket>;\n" ++
     "        self->pool_state.fail_allocs(1 : usize);\n" ++
     "        self->tick.fire(now);\n" ++
     "        self->tick.fire({tv_sec = 2, tv_usec = 0} : TimeVal);\n" ++
-    "        self->tms.pending(&mut n);\n" ++
+    "        self->tms.pending(&out n);\n" ++
     "        self->t.check_eq_usize(n, 1 : usize);\n" ++
-    "        self->tms.take(&mut tm_opt);\n" ++
+    "        self->tms.take(&out tm_opt);\n" ++
     "        match tm_opt {\n" ++
     "            case Some(b) => {\n" ++
     "                self->tm_pool.free(b);\n" ++
@@ -85,9 +85,9 @@ handlerTest =
     "    rxs : access TestChannelAccess<u32>;\n" ++
     "    t : access TestChecks;\n" ++
     "    case forwards(&mut self) {\n" ++
-    "        var n : usize = 0;\n" ++
+    "        var n : usize;\n" ++
     "        self->irq.fire(7 : u32);\n" ++
-    "        self->rxs.pending(&mut n);\n" ++
+    "        self->rxs.pending(&out n);\n" ++
     "        self->t.check_eq_usize(n, 1 : usize);\n" ++
     "        return;\n" ++
     "    }\n" ++

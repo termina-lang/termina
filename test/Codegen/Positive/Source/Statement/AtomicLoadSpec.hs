@@ -10,20 +10,25 @@ import Data.Text (isInfixOf, pack)
 atomicLoads :: String
 atomicLoads =
   "interface IReader {\n" ++
-  "    procedure get(&mut self, dst : &mut u32);\n" ++
-  "    procedure get_at(&mut self, dst : &mut u32);\n" ++
+  "    procedure get(&mut self, dst : &out u32);\n" ++
+  "    procedure get_at(&mut self, dst : &out u32);\n" ++
+  "    procedure next(&mut self, dst : &out u32);\n" ++
   "};\n" ++
   "resource class CReader provides IReader {\n" ++
   "    value : access AtomicAccess<u32>;\n" ++
   "    values : access AtomicArrayAccess<u32, 4>;\n" ++
-  "    procedure get(&mut self, dst : &mut u32) {\n" ++
-  "        var x : u32 = 0;\n" ++
-  "        self->value.load(&mut x);\n" ++
+  "    procedure get(&mut self, dst : &out u32) {\n" ++
   "        self->value.load(dst);\n" ++
   "        return;\n" ++
   "    }\n" ++
-  "    procedure get_at(&mut self, dst : &mut u32) {\n" ++
+  "    procedure get_at(&mut self, dst : &out u32) {\n" ++
   "        self->values.load_index(2, dst);\n" ++
+  "        return;\n" ++
+  "    }\n" ++
+  "    procedure next(&mut self, dst : &out u32) {\n" ++
+  "        var x : u32;\n" ++
+  "        self->value.load(&out x);\n" ++
+  "        *dst = x + 1;\n" ++
   "        return;\n" ++
   "    }\n" ++
   "};\n"

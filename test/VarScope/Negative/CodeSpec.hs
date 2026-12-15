@@ -113,11 +113,11 @@ spec = do
 
     it "VSE-001: into a loop whose every turn loads it from an atomic first" $ do
       let src = atomicProgram $
-                "        var v : u32 = 0 : u32;\n" ++
+                "        var v : u32;\n" ++
                 "        var s : u32 = 0 : u32;\n" ++
                 "        for i : usize in 0 : usize .. 4 : usize {\n" ++
                 "            if (i > 1 : usize) {\n" ++
-                "                self->arr_port.load_index(i, &mut v);\n" ++
+                "                self->arr_port.load_index(i, &out v);\n" ++
                 "                s = s + v;\n" ++
                 "            }\n" ++
                 "        }\n" ++

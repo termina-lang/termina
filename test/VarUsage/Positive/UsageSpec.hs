@@ -28,8 +28,8 @@ freesBoxParam = wrap "        self->data_pool.free(data);\n"
 allocAndConsumes :: String
 allocAndConsumes = wrap $
   "        self->data_pool.free(data);\n" ++
-  "        var opt : Option<box u32> = None;\n" ++
-  "        self->data_pool.alloc(&mut opt);\n" ++
+  "        var opt : Option<box u32>;\n" ++
+  "        self->data_pool.alloc(&out opt);\n" ++
   "        match opt {\n" ++
   "            case Some(obj) => { self->data_pool.free(obj); }\n" ++
   "            case None => { }\n" ++
@@ -39,12 +39,12 @@ allocAndConsumes = wrap $
 outWrap :: String -> String
 outWrap body =
   "interface Interface0 {\n" ++
-  "    procedure proc0(&mut self, data : box u32, result : &mut Option<box u32>);\n" ++
+  "    procedure proc0(&mut self, data : box u32, result : &out Option<box u32>);\n" ++
   "};\n" ++
   "resource class ResourceClass0 provides Interface0 {\n" ++
   "    data_pool : access Allocator<u32>;\n" ++
   "    inner : access Interface0;\n" ++
-  "    procedure proc0(&mut self, data : box u32, result : &mut Option<box u32>) {\n" ++
+  "    procedure proc0(&mut self, data : box u32, result : &out Option<box u32>) {\n" ++
   body ++
   "        return;\n" ++
   "    }\n" ++
@@ -78,7 +78,7 @@ forwardsParam = outWrap $
 callsProcWithOption :: String
 callsProcWithOption =
   "interface Interface0 {\n" ++
-  "    procedure proc0(&mut self, result : &mut Option<box u32>);\n" ++
+  "    procedure proc0(&mut self, result : &out Option<box u32>);\n" ++
   "};\n" ++
   "task class TaskClass0 {\n" ++
   "    timer : sink TimeVal triggers run;\n" ++
@@ -86,7 +86,7 @@ callsProcWithOption =
   "    data_pool : access Allocator<u32>;\n" ++
   "    action run(&priv self, _t : TimeVal) {\n" ++
   "        var opt : Option<box u32> = None;\n" ++
-  "        self->src.proc0(&mut opt);\n" ++
+  "        self->src.proc0(&out opt);\n" ++
   "        match opt {\n" ++
   "            case Some(obj) => { self->data_pool.free(obj); }\n" ++
   "            case None => { }\n" ++

@@ -71,8 +71,8 @@ resourceProgram methods body =
 -- nothing if the pool is empty.
 alloc :: String -> String -> String
 alloc name stmt =
-    "        var " ++ name ++ "_opt : Option<box Msg> = None;\n" ++
-    "        self->pool.alloc(&mut " ++ name ++ "_opt);\n" ++
+    "        var " ++ name ++ "_opt : Option<box Msg>;\n" ++
+    "        self->pool.alloc(&out " ++ name ++ "_opt);\n" ++
     "        match " ++ name ++ "_opt {\n" ++
     "            case Some(" ++ name ++ ") => { " ++ stmt ++ " }\n" ++
     "            case None => { }\n" ++
@@ -81,8 +81,8 @@ alloc name stmt =
 -- | Takes the box of the deque, if any, and frees it.
 drain :: String
 drain =
-    "        var old : Option<box Msg> = None;\n" ++
-    "        self->pending.take(&mut old);\n" ++
+    "        var old : Option<box Msg>;\n" ++
+    "        self->pending.take(&out old);\n" ++
     "        match old {\n" ++
     "            case Some(o) => { self->pool.free(o); }\n" ++
     "            case None => { }\n" ++
@@ -92,14 +92,14 @@ drain =
 -- full.
 tryPut :: String -> String
 tryPut name =
-    "var rejected : Option<box Msg> = None; " ++
-    "self->pending.try_put(" ++ name ++ ", &mut rejected); " ++
+    "var rejected : Option<box Msg>; " ++
+    "self->pending.try_put(" ++ name ++ ", &out rejected); " ++
     "match rejected { case Some(r) => { self->pool.free(r); } case None => { } }"
 
 -- | Puts the box with the given name into the deque, freeing the one at the
 -- front if the deque is full.
 replace :: String -> String
 replace name =
-    "var evicted : Option<box Msg> = None; " ++
-    "self->pending.replace(" ++ name ++ ", &mut evicted); " ++
+    "var evicted : Option<box Msg>; " ++
+    "self->pending.replace(" ++ name ++ ", &out evicted); " ++
     "match evicted { case Some(e) => { self->pool.free(e); } case None => { } }"

@@ -5,7 +5,7 @@ module ControlFlow.BoxUsage.Monad (
   BoxUsageM, BoxUsageSt(..), VarMap, VarSet, OptionBoxMap,
   runEncapsWithEmptyVars, runMultipleEncapsWithEmptyVars, unionUsed, unifyState,
   unifyStates, defVariableOptionBox, defBox, safeUseVariable,
-  initializeOptionBox, moveOptionBox, safeMoveBox, allocOptionBox,
+  assignNoneOptionBox, moveOptionBox, safeMoveBox, allocOptionBox,
   defArgumentsProc, returnOptionBoxParam, runBoxUsage, emptyBoxUsageSt
 ) where
 
@@ -168,16 +168,16 @@ moveOptionBox ident loc
       Just (Defined _) -> throwError $ annotateError Internal EVarRedefinition;
       Nothing -> safeUpdateOptionBox ident (Moved loc) >> safeUseVariable ident
 
-initializeOptionBox :: Identifier -> Location -> BoxUsageM BoxUsageError ()
-initializeOptionBox ident loc
+-- | Assigning None gives the option-box a value without a box: whatever
+-- follows may consume it or assign it again, and it must hold no box before.
+assignNoneOptionBox :: Identifier -> Location -> BoxUsageM BoxUsageError ()
+assignNoneOptionBox ident loc
   = do
     optionBoxMap <- ST.gets optionBoxesMap
     case M.lookup ident optionBoxMap of
-      Just (Moved prevLoc) -> throwError $ annotateError loc (EMovedWithoutAlloc ident prevLoc)
-      -- Define in the future? This case shouldn't happen
-      Just (Defined _) -> throwError $ annotateError Internal EVarRedefinition;
-      _ -> return ()
-      
+      Just (Defined _) -> throwError $ annotateError Internal EVarRedefinition
+      _ -> safeUpdateOptionBox ident (Allocated loc) >> safeUseVariable ident
+
 allocOptionBox :: Identifier -> Location -> BoxUsageM BoxUsageError ()
 allocOptionBox ident loc
   =
@@ -199,10 +199,10 @@ defVariableOptionBox ident loc =
   maybe
     (return ())
     (\case{
-        -- Allocated after defined.
+        -- Assigned after defined.
         Allocated _ -> safeUpdateOptionBox ident (Defined loc);
-        -- Skipped allocation
-        Moved prevLoc -> throwError $ annotateError loc (EMovedWithoutAlloc ident prevLoc);
+        -- Consumed with no value, which the forward pass reports first
+        Moved _ -> throwError $ annotateError loc (EConsumedWithoutValue ident);
         -- Defined;Defined not allowed,
         Defined _ -> throwError $ annotateError Internal EDefinedTwice 
         }) . M.lookup ident =<< ST.gets optionBoxesMap
@@ -215,7 +215,8 @@ defArgumentsProc :: Parameter a -> Location -> BoxUsageM BoxUsageError ()
 defArgumentsProc ps loc
   = case terminaType (paramType ps) of
       TBoxSubtype _ -> defBox ((identName . paramIdentifier) ps) loc
-      TWritableRef (TOption (TBoxSubtype _)) -> defOptionBoxParam ((identName . paramIdentifier) ps)
+      TReference Out (TOption (TBoxSubtype _)) -> defOptionBoxParam ((identName . paramIdentifier) ps)
+      TReference Mutable (TOption (TBoxSubtype _)) -> defMutOptionBoxParam ((identName . paramIdentifier) ps)
       -- | A plain parameter is a variable, which the forward pass owns
       _ -> return ()
 
@@ -227,8 +228,21 @@ returnOptionBoxParam loc ps
       TWritableRef (TOption (TBoxSubtype _)) -> safeUpdateOptionBox ((identName . paramIdentifier) ps) (Moved loc)
       _ -> return ()
 
--- | The option-box parameter enters the procedure empty, so it must be filled
--- on every path before anything reads it.
+-- | An &mut option-box parameter enters the procedure with the value of the
+-- caller, which may hold a box: the procedure consumes it before it assigns it,
+-- or leaves it as it is.
+defMutOptionBoxParam :: Identifier -> BoxUsageM BoxUsageError ()
+defMutOptionBoxParam ident =
+  maybe
+    (throwError $ annotateError Internal EVarRedefinition)
+    (\case{
+        Moved _ -> safeUpdateOptionBox ident (Defined Internal);
+        Allocated loc -> throwError $ annotateError loc (EOptionBoxParamNotConsumed ident loc);
+        Defined _ -> throwError $ annotateError Internal EDefinedTwice
+        }) . M.lookup ident =<< ST.gets optionBoxesMap
+
+-- | An &out option-box parameter enters the procedure with no value, so it
+-- must be assigned on every path before anything reads it.
 defOptionBoxParam :: Identifier -> BoxUsageM BoxUsageError ()
 defOptionBoxParam ident =
   maybe

@@ -12,12 +12,12 @@ import Semantic.Types (SemanticAnn)
 resource :: String -> String -> String -> String
 resource ty self stmt =
     "interface IR {\n" ++
-    "    procedure run(" ++ self ++ ", i : usize, prev : &mut " ++ ty ++ ");\n" ++
+    "    procedure run(" ++ self ++ ", i : usize, prev : &out " ++ ty ++ ");\n" ++
     "};\n" ++
     "resource class CR provides IR {\n" ++
     "    value : access AtomicAccess<" ++ ty ++ ">;\n" ++
     "    values : access AtomicArrayAccess<" ++ ty ++ ", 4>;\n" ++
-    "    procedure run(" ++ self ++ ", i : usize, prev : &mut " ++ ty ++ ") {\n" ++
+    "    procedure run(" ++ self ++ ", i : usize, prev : &out " ++ ty ++ ") {\n" ++
     "        " ++ stmt ++ "\n" ++
     "        return;\n" ++
     "    }\n" ++

@@ -11,20 +11,21 @@ import Data.Text (isInfixOf, pack)
 atomicAdditions :: String
 atomicAdditions =
   "interface ICounter {\n" ++
-  "    procedure next(&mut self, id : &mut u16);\n" ++
+  "    procedure next(&mut self, id : &out u16);\n" ++
   "    procedure count(&mut self, i : usize);\n" ++
   "};\n" ++
   "resource class CCounter provides ICounter {\n" ++
   "    counter : access AtomicAccess<u16>;\n" ++
   "    counts : access AtomicArrayAccess<u32, 8>;\n" ++
-  "    procedure next(&mut self, id : &mut u16) {\n" ++
+  "    procedure next(&mut self, id : &out u16) {\n" ++
   "        self->counter.fetch_add(1, id);\n" ++
   "        return;\n" ++
   "    }\n" ++
   "    procedure count(&mut self, i : usize) {\n" ++
-  "        var prev : u32 = 0;\n" ++
-  "        self->counts.fetch_add_index(i, 2, &mut prev);\n" ++
-  "        self->counts.fetch_add_index(3, prev, &mut prev);\n" ++
+  "        var prev : u32;\n" ++
+  "        self->counts.fetch_add_index(i, 2, &out prev);\n" ++
+  "        self->counts.fetch_add_index(3, prev, &out prev);\n" ++
+  "        self->counts.store_index(0, prev);\n" ++
   "        return;\n" ++
   "    }\n" ++
   "};\n"

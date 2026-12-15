@@ -106,7 +106,7 @@ void CSenderTests__sends(const termina__event_t * const termina__ev,
     
     CSenderTests * self = (CSenderTests *)termina__this;
 
-    size_t n = 0U;
+    size_t n;
 
     {
         const Level value = { ._variant = Level__Value, .Value = { ._0 = 4U } };
@@ -120,7 +120,11 @@ void CSenderTests__sends(const termina__event_t * const termina__ev,
 
     self->pins.pending(termina__ev, self->pins._that, &n);
 
+    self->t.check_eq_usize(termina__ev, self->t._that, n, 1U);
+
     self->levels.pending(termina__ev, self->levels._that, &n);
+
+    self->t.check_eq_usize(termina__ev, self->t._that, n, 1U);
 
     return;
 

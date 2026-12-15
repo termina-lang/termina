@@ -18,8 +18,8 @@ systemApp =
     "    timer_port : sink TimeVal triggers tick;\n" ++
     "    sys : access SystemAPI;\n" ++
     "    action tick(&priv self, _t : TimeVal) {\n" ++
-    "        var now : TimeVal = { tv_sec = 0, tv_usec = 0 };\n" ++
-    "        self->sys.clock_get_uptime(&mut now);\n" ++
+    "        var now : TimeVal;\n" ++
+    "        self->sys.clock_get_uptime(&out now);\n" ++
     "        self->sys.println_u32(now.tv_sec, SysPrintBase::Decimal);\n" ++
     "        return;\n" ++
     "    }\n" ++

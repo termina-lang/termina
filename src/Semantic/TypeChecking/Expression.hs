@@ -599,11 +599,11 @@ typeMemberFunctionCall ann ak obj_ty (Ident ident identAnn) args =
         "alloc" ->
           case args of
             [opt] -> do
-              typed_arg <- catchMismatch (getLocation ann) (EProcedureCallArgTypeMismatch ("alloc", builtinParameter "opt" (TReference Mutable (TOption (TBoxSubtype ty_pool))), Builtin) 0)
-                (typeExpression (Just (TReference Mutable (TOption (TBoxSubtype ty_pool)))) typeRHSObject opt)
-              return (([builtinParameter "opt" (TReference Mutable (TOption (TBoxSubtype ty_pool)))], [typed_arg]), TUnit)
-            [] -> throwError $ annotateError (getLocation ann) (EProcedureCallMissingArgs ("alloc", [builtinParameter "opt" (TReference Mutable (TOption (TBoxSubtype ty_pool)))], Builtin) 0)
-            _ -> throwError $ annotateError (getLocation ann) (EProcedureCallExtraArgs ("alloc", [builtinParameter "opt" (TReference Mutable (TOption (TBoxSubtype ty_pool)))], Builtin) (fromIntegral (length args)))
+              typed_arg <- catchMismatch (getLocation ann) (EProcedureCallArgTypeMismatch ("alloc", builtinParameter "opt" (TReference Out (TOption (TBoxSubtype ty_pool))), Builtin) 0)
+                (typeExpression (Just (TReference Out (TOption (TBoxSubtype ty_pool)))) typeRHSObject opt)
+              return (([builtinParameter "opt" (TReference Out (TOption (TBoxSubtype ty_pool)))], [typed_arg]), TUnit)
+            [] -> throwError $ annotateError (getLocation ann) (EProcedureCallMissingArgs ("alloc", [builtinParameter "opt" (TReference Out (TOption (TBoxSubtype ty_pool)))], Builtin) 0)
+            _ -> throwError $ annotateError (getLocation ann) (EProcedureCallExtraArgs ("alloc", [builtinParameter "opt" (TReference Out (TOption (TBoxSubtype ty_pool)))], Builtin) (fromIntegral (length args)))
         "free" ->
           case args of
             [elemnt] -> do
@@ -618,11 +618,11 @@ typeMemberFunctionCall ann ak obj_ty (Ident ident identAnn) args =
         "load" ->
           case args of
             [retval] -> do
-              typed_arg <- catchMismatch (getLocation ann) (EProcedureCallArgTypeMismatch ("load", builtinParameter "p" (TReference Mutable ty_atomic), Builtin) 0)
-                (typeExpression (Just (TReference Mutable ty_atomic)) typeRHSObject retval)
-              return (([builtinParameter "p" (TReference Mutable ty_atomic)], [typed_arg]), TUnit)
-            [] -> throwError $ annotateError (getLocation ann) (EProcedureCallMissingArgs ("load", [builtinParameter "p" (TReference Mutable ty_atomic)], Builtin) 0)
-            _ -> throwError $ annotateError (getLocation ann) (EProcedureCallExtraArgs ("load", [builtinParameter "p" (TReference Mutable ty_atomic)], Builtin) (fromIntegral (length args)))
+              typed_arg <- catchMismatch (getLocation ann) (EProcedureCallArgTypeMismatch ("load", builtinParameter "p" (TReference Out ty_atomic), Builtin) 0)
+                (typeExpression (Just (TReference Out ty_atomic)) typeRHSObject retval)
+              return (([builtinParameter "p" (TReference Out ty_atomic)], [typed_arg]), TUnit)
+            [] -> throwError $ annotateError (getLocation ann) (EProcedureCallMissingArgs ("load", [builtinParameter "p" (TReference Out ty_atomic)], Builtin) 0)
+            _ -> throwError $ annotateError (getLocation ann) (EProcedureCallExtraArgs ("load", [builtinParameter "p" (TReference Out ty_atomic)], Builtin) (fromIntegral (length args)))
         "store" -> do
           when (ak == Immutable) (throwError $ annotateError memberLoc EInvalidAccessToProcedureFromImmutableSelfReference)
           case args of
@@ -635,7 +635,7 @@ typeMemberFunctionCall ann ak obj_ty (Ident ident identAnn) args =
         "fetch_add" -> do
           mutableCall
           checkFetchAddType "fetch_add" ty_atomic
-          typeBuiltinArgs "fetch_add" [builtinParameter "v" ty_atomic, builtinParameter "p" (TReference Mutable ty_atomic)]
+          typeBuiltinArgs "fetch_add" [builtinParameter "v" ty_atomic, builtinParameter "p" (TReference Out ty_atomic)]
         _ -> throwError $ annotateError memberLoc (EUnknownProcedure ident)
     TAccessPort (TAtomicArrayAccess ty_atomic _size) ->
       case ident of
@@ -644,12 +644,12 @@ typeMemberFunctionCall ann ak obj_ty (Ident ident identAnn) args =
             [index, retval] -> do
               typed_idx <- catchMismatch (getLocation ann) (EProcedureCallArgTypeMismatch ("load_index", builtinParameter "idx" TUSize, Builtin) 0)
                 (typeExpression (Just TUSize) typeRHSObject index)
-              typed_ref <- catchMismatch (getLocation ann) (EProcedureCallArgTypeMismatch ("load_index", builtinParameter "p" (TReference Mutable ty_atomic), Builtin) 1)
-                (typeExpression (Just (TReference Mutable ty_atomic)) typeRHSObject retval)
-              return (([builtinParameter "idx" TUSize, builtinParameter "p" (TReference Mutable ty_atomic)], [typed_idx, typed_ref]), TUnit)
+              typed_ref <- catchMismatch (getLocation ann) (EProcedureCallArgTypeMismatch ("load_index", builtinParameter "p" (TReference Out ty_atomic), Builtin) 1)
+                (typeExpression (Just (TReference Out ty_atomic)) typeRHSObject retval)
+              return (([builtinParameter "idx" TUSize, builtinParameter "p" (TReference Out ty_atomic)], [typed_idx, typed_ref]), TUnit)
             _ -> if length args < 2 then
-              throwError $ annotateError (getLocation ann) (EProcedureCallMissingArgs ("load_index", [builtinParameter "idx" TUSize, builtinParameter "p" (TReference Mutable ty_atomic)], Builtin) (fromIntegral (length args)))
-              else throwError $ annotateError (getLocation ann) (EProcedureCallExtraArgs ("load_index", [builtinParameter "idx" TUSize, builtinParameter "p" (TReference Mutable ty_atomic)], Builtin) (fromIntegral (length args)))
+              throwError $ annotateError (getLocation ann) (EProcedureCallMissingArgs ("load_index", [builtinParameter "idx" TUSize, builtinParameter "p" (TReference Out ty_atomic)], Builtin) (fromIntegral (length args)))
+              else throwError $ annotateError (getLocation ann) (EProcedureCallExtraArgs ("load_index", [builtinParameter "idx" TUSize, builtinParameter "p" (TReference Out ty_atomic)], Builtin) (fromIntegral (length args)))
         "store_index" -> do
           when (ak == Immutable) (throwError $ annotateError memberLoc EInvalidAccessToProcedureFromImmutableSelfReference)
           case args of
@@ -665,7 +665,7 @@ typeMemberFunctionCall ann ak obj_ty (Ident ident identAnn) args =
         "fetch_add_index" -> do
           mutableCall
           checkFetchAddType "fetch_add_index" ty_atomic
-          typeBuiltinArgs "fetch_add_index" [builtinParameter "idx" TUSize, builtinParameter "v" ty_atomic, builtinParameter "p" (TReference Mutable ty_atomic)]
+          typeBuiltinArgs "fetch_add_index" [builtinParameter "idx" TUSize, builtinParameter "v" ty_atomic, builtinParameter "p" (TReference Out ty_atomic)]
         _ -> throwError $ annotateError memberLoc (EUnknownProcedure ident)
     TOutPort ty -> do
       when (ak == Immutable) (throwError $ annotateError memberLoc EInvalidAccessToOutPortFromImmutableSelfReference)
@@ -681,7 +681,7 @@ typeMemberFunctionCall ann ak obj_ty (Ident ident identAnn) args =
         _ -> throwError $ annotateError (getLocation ann) $ EOutboundPortInvalidProcedure ident
     TAccessPort (TDequeAccess ty_deque) -> do
       when (ak == Immutable) (throwError $ annotateError memberLoc EInvalidAccessToProcedureFromImmutableSelfReference)
-      let opt = builtinParameter "opt" (TReference Mutable (TOption (TBoxSubtype ty_deque)))
+      let opt = builtinParameter "opt" (TReference Out (TOption (TBoxSubtype ty_deque)))
           box = builtinParameter "element" (TBoxSubtype ty_deque)
       case ident of
         "take" -> typeBuiltinArgs "take" [opt]
@@ -699,10 +699,10 @@ typeMemberFunctionCall ann ak obj_ty (Ident ident identAnn) args =
     -- | A case reads, without blocking, what the unit has sent
     TAccessPort (TTestChannelAccess ty_msg) ->
       case ident of
-        "pending" -> typeBuiltinArgs "pending" [builtinParameter "n" (TReference Mutable TUSize)]
+        "pending" -> typeBuiltinArgs "pending" [builtinParameter "n" (TReference Out TUSize)]
         "take" -> case ty_msg of
           TUnit -> throwError $ annotateError (getLocation ann) ETestChannelTakeUnit
-          _ -> mutableCall >> typeBuiltinArgs "take" [builtinParameter "msg" (TReference Mutable (TOption ty_msg))]
+          _ -> mutableCall >> typeBuiltinArgs "take" [builtinParameter "msg" (TReference Out (TOption ty_msg))]
         "discard" -> case ty_msg of
           TBoxSubtype _ -> throwError $ annotateError (getLocation ann) (ETestChannelDiscardBox ty_msg)
           _ -> mutableCall >> typeBuiltinArgs "discard" []
@@ -1873,9 +1873,9 @@ typeFieldAssignment tyDef _ (FieldDefinition fid (SAST.ResolvedType fty _) fann)
             catchMismatch (getLocation pann) (ETestComponentConnectionTypeMismatch (identName sid) accessTy) (sameTyOrError (getLocation pann) ty ty')
             return $ SAST.FieldPortConnection AccessPortConnection (memberRefIdent (memberOwner (fst tyDef)) pid) (topLevelRefIdent sid)
               (buildAccessPortConnAnn pann accessTy cts (
-                ProcedureSeman "pending" [builtinParameter "n" (TReference Mutable TUSize)] []
+                ProcedureSeman "pending" [builtinParameter "n" (TReference Out TUSize)] []
                 -- | take needs a type other than unit, and discard one other than a box
-                : [ ProcedureSeman "take" [builtinParameter "msg" (TReference Mutable (TOption ty))] []
+                : [ ProcedureSeman "take" [builtinParameter "msg" (TReference Out (TOption ty))] []
                   | case ty of { TUnit -> False; _ -> True } ]
                 ++ [ ProcedureSeman "discard" [] [] | case ty of { TBoxSubtype _ -> False; _ -> True } ]))
           _ -> throwError $ annotateError (getLocation (identAnnotation sid)) $ ETestComponentConnectionInvalidGlobal (identName sid) accessTy

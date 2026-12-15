@@ -329,8 +329,8 @@ spec = do
             "    data_pool1 : access Allocator<u32>;\n" ++
             "    timer_port : sink TimeVal triggers tick;\n" ++
             "    action tick(&priv self, _t : TimeVal) {\n" ++
-            "        var alloc_data : Option<box u32> = None;\n" ++
-            "        self->data_pool0.alloc(&mut alloc_data);\n" ++
+            "        var alloc_data : Option<box u32>;\n" ++
+            "        self->data_pool0.alloc(&out alloc_data);\n" ++
             "        match alloc_data {\n" ++
             "            case Some(data) => {\n" ++
             "                self->data_pool1.free(data);\n" ++
@@ -359,20 +359,20 @@ spec = do
             "    timer_port : sink TimeVal triggers park;\n" ++
             "    drain_port : sink TimeVal triggers drain;\n" ++
             "    action park(&priv self, _t : TimeVal) {\n" ++
-            "        var old : Option<box u32> = None;\n" ++
-            "        self->pending.take(&mut old);\n" ++
+            "        var old : Option<box u32>;\n" ++
+            "        self->pending.take(&out old);\n" ++
             "        match old {\n" ++
             "            case Some(o) => { self->data_pool0.free(o); }\n" ++
             "            case None => { }\n" ++
             "        }\n" ++
-            "        var alloc_data : Option<box u32> = None;\n" ++
-            "        self->data_pool0.alloc(&mut alloc_data);\n" ++
+            "        var alloc_data : Option<box u32>;\n" ++
+            "        self->data_pool0.alloc(&out alloc_data);\n" ++
             "        match alloc_data {\n" ++
             "            case Some(data) => { self->pending.put(data); }\n" ++
             "            case None => { }\n" ++
             "        }\n" ++
-            "        var other_data : Option<box u32> = None;\n" ++
-            "        self->data_pool1.alloc(&mut other_data);\n" ++
+            "        var other_data : Option<box u32>;\n" ++
+            "        self->data_pool1.alloc(&out other_data);\n" ++
             "        match other_data {\n" ++
             "            case Some(d) => { self->data_pool1.free(d); }\n" ++
             "            case None => { }\n" ++
@@ -380,8 +380,8 @@ spec = do
             "        return;\n" ++
             "    }\n" ++
             "    action drain(&priv self, _t : TimeVal) {\n" ++
-            "        var old : Option<box u32> = None;\n" ++
-            "        self->pending.take(&mut old);\n" ++
+            "        var old : Option<box u32>;\n" ++
+            "        self->pending.take(&out old);\n" ++
             "        match old {\n" ++
             "            case Some(o) => { self->data_pool1.free(o); }\n" ++
             "            case None => { }\n" ++
@@ -411,8 +411,8 @@ spec = do
             "    timer_port : sink TimeVal triggers tick;\n" ++
             "    pending : access DequeAccess<u32>;\n" ++
             "    action tick(&priv self, _t : TimeVal) {\n" ++
-            "        var old : Option<box u32> = None;\n" ++
-            "        self->pending.take(&mut old);\n" ++
+            "        var old : Option<box u32>;\n" ++
+            "        self->pending.take(&out old);\n" ++
             "        match old {\n" ++
             "            case Some(o) => { self->pending.put(o); }\n" ++
             "            case None => { }\n" ++
@@ -433,13 +433,13 @@ spec = do
             "    pool : access Allocator<u32>;\n" ++
             "    pending : access DequeAccess<u32>;\n" ++
             "    action tick(&priv self, _t : TimeVal) {\n" ++
-            "        var old : Option<box u32> = None;\n" ++
-            "        self->pending.take(&mut old);\n" ++
+            "        var old : Option<box u32>;\n" ++
+            "        self->pending.take(&out old);\n" ++
             "        match old {\n" ++
             "            case Some(o) => { self->pool.free(o); }\n" ++
             "            case None => {\n" ++
-            "                var fresh : Option<box u32> = None;\n" ++
-            "                self->pool.alloc(&mut fresh);\n" ++
+            "                var fresh : Option<box u32>;\n" ++
+            "                self->pool.alloc(&out fresh);\n" ++
             "                match fresh {\n" ++
             "                    case Some(f) => { self->pending.put(f); }\n" ++
             "                    case None => { }\n" ++
@@ -468,8 +468,8 @@ spec = do
             "    timer_port : sink TimeVal triggers tick;\n" ++
             "    action tick(&priv self, _t : TimeVal) {\n" ++
             "        for i : usize in 0 : usize .. 3 : usize {\n" ++
-            "            var alloc_data : Option<box u32> = None;\n" ++
-            "            self->data_pool0.alloc(&mut alloc_data);\n" ++
+            "            var alloc_data : Option<box u32>;\n" ++
+            "            self->data_pool0.alloc(&out alloc_data);\n" ++
             "            match alloc_data {\n" ++
             "                case Some(data) => {\n" ++
             "                    self->data_pool1.free(data);\n" ++
@@ -494,11 +494,11 @@ spec = do
       -- The task frees every box it gets back to pool0.
       let src =
             "interface IGet {\n" ++
-            "    procedure get(&mut self, result : &mut Option<box u32>);\n" ++
+            "    procedure get(&mut self, result : &out Option<box u32>);\n" ++
             "};\n" ++
             "resource class Inner provides IGet {\n" ++
             "    pool : access Allocator<u32>;\n" ++
-            "    procedure get(&mut self, result : &mut Option<box u32>) {\n" ++
+            "    procedure get(&mut self, result : &out Option<box u32>) {\n" ++
             "        self->pool.alloc(result);\n" ++
             "        return;\n" ++
             "    }\n" ++
@@ -506,9 +506,9 @@ spec = do
             "resource class Source provides IGet {\n" ++
             "    inner : access IGet;\n" ++
             "    pool : access Allocator<u32>;\n" ++
-            "    procedure get(&mut self, result : &mut Option<box u32>) {\n" ++
-            "        var tmp : Option<box u32> = None;\n" ++
-            "        self->inner.get(&mut tmp);\n" ++
+            "    procedure get(&mut self, result : &out Option<box u32>) {\n" ++
+            "        var tmp : Option<box u32>;\n" ++
+            "        self->inner.get(&out tmp);\n" ++
             "        match tmp {\n" ++
             "            case Some(b) => { *result = Some(b); }\n" ++
             "            case None => { self->pool.alloc(result); }\n" ++
@@ -521,8 +521,8 @@ spec = do
             "    src : access IGet;\n" ++
             "    data_pool : access Allocator<u32>;\n" ++
             "    action tick(&priv self, _t : TimeVal) {\n" ++
-            "        var opt : Option<box u32> = None;\n" ++
-            "        self->src.get(&mut opt);\n" ++
+            "        var opt : Option<box u32>;\n" ++
+            "        self->src.get(&out opt);\n" ++
             "        match opt {\n" ++
             "            case Some(b) => { self->data_pool.free(b); }\n" ++
             "            case None => { }\n" ++
@@ -562,11 +562,11 @@ spec = do
             "    data_pool0 : access Allocator<u32>;\n" ++
             "    data_pool1 : access Allocator<u32>;\n" ++
             "    action tick(&priv self, _t : TimeVal) {\n" ++
-            "        var a : Option<box u32> = None;\n" ++
-            "        self->data_pool0.alloc(&mut a);\n" ++
+            "        var a : Option<box u32>;\n" ++
+            "        self->data_pool0.alloc(&out a);\n" ++
             "        self->snk.consume(a);\n" ++
-            "        var b : Option<box u32> = None;\n" ++
-            "        self->data_pool1.alloc(&mut b);\n" ++
+            "        var b : Option<box u32>;\n" ++
+            "        self->data_pool1.alloc(&out b);\n" ++
             "        match b {\n" ++
             "            case Some(x) => { self->data_pool1.free(x); }\n" ++
             "            case None => { }\n" ++
@@ -605,14 +605,14 @@ spec = do
             "    data_pool0 : access Allocator<u32>;\n" ++
             "    data_pool1 : access Allocator<u32>;\n" ++
             "    action tick(&priv self, _t : TimeVal) {\n" ++
-            "        var a : Option<box u32> = None;\n" ++
-            "        self->data_pool0.alloc(&mut a);\n" ++
+            "        var a : Option<box u32>;\n" ++
+            "        self->data_pool0.alloc(&out a);\n" ++
             "        match a {\n" ++
             "            case Some(y) => { self->snk.consume(Some(y)); }\n" ++
             "            case None => { }\n" ++
             "        }\n" ++
-            "        var b : Option<box u32> = None;\n" ++
-            "        self->data_pool1.alloc(&mut b);\n" ++
+            "        var b : Option<box u32>;\n" ++
+            "        self->data_pool1.alloc(&out b);\n" ++
             "        match b {\n" ++
             "            case Some(x) => { self->data_pool1.free(x); }\n" ++
             "            case None => { }\n" ++
@@ -680,8 +680,8 @@ spec = do
              ++ "    alarms : access TestChannelAccess<u32>;\n"
              ++ "    t : access TestChecks;\n"
              ++ "    case none_pending(&mut self) {\n"
-             ++ "        var n : usize = 0;\n"
-             ++ "        self->alarms.pending(&mut n);\n"
+             ++ "        var n : usize;\n"
+             ++ "        self->alarms.pending(&out n);\n"
              ++ "        self->t.check_eq_usize(n, 0 : usize);\n"
              ++ "        return;\n"
              ++ "    }\n"
@@ -794,10 +794,12 @@ spec = do
              ++ "    tick : access TestEmitterAccess<TimeVal>;\n"
              ++ "    alarms : access TestChannelAccess<u32>;\n"
              ++ "    s : access TestScenario;\n"
+             ++ "    t : access TestChecks;\n"
              ++ "    case fires(&mut self) {\n"
-             ++ "        var n : usize = 0;\n"
+             ++ "        var n : usize;\n"
              ++ "        self->tick.fire({tv_sec = 1, tv_usec = 0} : TimeVal);\n"
-             ++ "        self->alarms.pending(&mut n);\n"
+             ++ "        self->alarms.pending(&out n);\n"
+             ++ "        self->t.check_eq_usize(n, 1 : usize);\n"
              ++ "        self->s.finish();\n"
              ++ "        return;\n"
              ++ "    }\n"
@@ -806,7 +808,7 @@ spec = do
              ++ "channel alarms : TestChannel<u32, 4>;\n"
              ++ "#[priority(5)]\n"
              ++ "task uut : CMonitor = { tick_ev <- tick, alarm_out -> alarms };\n"
-             ++ "test monitor_tests : CMonitorTests = { tick <-> tick, alarms <-> alarms, s <-> test_scenario };\n"
+             ++ "test monitor_tests : CMonitorTests = { tick <-> tick, alarms <-> alarms, s <-> test_scenario, t <-> test_checks };\n"
       compileTestErrorCode src `shouldBe` Just (pack "AE-020")
 
     it "AE-015: a case sends a message to two tasks that keep sending it to each other" $ do
@@ -865,9 +867,9 @@ monitorTestClass =
     "    alarms : access TestChannelAccess<u32>;\n" ++
     "    t : access TestChecks;\n" ++
     "    case one_alarm(&mut self) {\n" ++
-    "        var n : usize = 0;\n" ++
+    "        var n : usize;\n" ++
     "        self->tick.fire({tv_sec = 1, tv_usec = 0} : TimeVal);\n" ++
-    "        self->alarms.pending(&mut n);\n" ++
+    "        self->alarms.pending(&out n);\n" ++
     "        self->t.check_eq_usize(n, 1 : usize);\n" ++
     "        return;\n" ++
     "    }\n" ++
@@ -890,8 +892,8 @@ executorClass =
     "    tm_out : out box TMPacket;\n" ++
     "    tm_pool : access Allocator<TMPacket>;\n" ++
     "    action execute(&priv self, tc : TCCommand) {\n" ++
-    "        var tm_opt : Option<box TMPacket> = None;\n" ++
-    "        self->tm_pool.alloc(&mut tm_opt);\n" ++
+    "        var tm_opt : Option<box TMPacket>;\n" ++
+    "        self->tm_pool.alloc(&out tm_opt);\n" ++
     "        match tm_opt {\n" ++
     "            case Some(b) => {\n" ++
     "                b.service = tc.service;\n" ++
@@ -914,11 +916,11 @@ executorTestClass withPoolState =
     (if withPoolState then "    tm_pool_state : access TestPoolAccess;\n" else "") ++
     "    t : access TestChecks;\n" ++
     "    case answers(&mut self) {\n" ++
-    "        var tm_opt : Option<box TMPacket> = None;\n" ++
+    "        var tm_opt : Option<box TMPacket>;\n" ++
     "        let tc : TCCommand = { service = 17 } : TCCommand;\n" ++
     (if withPoolState then "        self->tm_pool_state.fail_allocs(0 : usize);\n" else "") ++
     "        self->tc_out.send(tc);\n" ++
-    "        self->tm_rx.take(&mut tm_opt);\n" ++
+    "        self->tm_rx.take(&out tm_opt);\n" ++
     "        match tm_opt {\n" ++
     "            case Some(b) => {\n" ++
     "                self->t.check_eq_u8(b.service, 17 : u8);\n" ++

@@ -78,6 +78,19 @@ spec = describe "Pipeline: &out references" $ do
        "    }\n" ++
        "};\n") `shouldBe` Just (pack "VUE-010")
 
+  it "rejects a &mut parameter passed where an &out one is expected, and accepts &out of what it points to" $ do
+    let swap call =
+          "function twice(r : &mut u8) {\n" ++
+          "    if (*r > 3 : u8) {\n" ++
+          "        " ++ call ++ "\n" ++
+          "    }\n" ++
+          "    return;\n" ++
+          "}\n"
+    compileErrorCode (prog ("    var x : u8;\n    one(&out x);\n    return x;\n") ++ swap "one(r);")
+      `shouldBe` Just (pack "SE-037")
+    compileErrorCode (prog ("    var x : u8;\n    one(&out x);\n    return x;\n") ++ swap "one(&out *r);")
+      `shouldBe` Nothing
+
   it "rejects a &mut reference where the parameter is &out (SE-037)" $
     compileErrorCode (prog
       ("    var x : u8 = 0 : u8;\n" ++

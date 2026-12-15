@@ -9,7 +9,7 @@ void UserTask__tick(const termina__event_t * const termina__ev,
 
     UserTask * self = (UserTask *)termina__this;
 
-    TimeVal now = { .tv_sec = 0U, .tv_usec = 0U };
+    TimeVal now;
 
     self->sys.clock_get_uptime(termina__ev, self->sys._that, &now);
 

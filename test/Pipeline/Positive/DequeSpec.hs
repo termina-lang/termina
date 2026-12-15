@@ -21,8 +21,8 @@ dequeApp =
     "    pool : access Allocator<Msg>;\n" ++
     "    pending : access DequeAccess<Msg>;\n" ++
     "    action tick(&priv self, _t : TimeVal) {\n" ++
-    "        var taken : Option<box Msg> = None;\n" ++
-    "        self->pending.take(&mut taken);\n" ++
+    "        var taken : Option<box Msg>;\n" ++
+    "        self->pending.take(&out taken);\n" ++
     "        match taken {\n" ++
     "            case Some(m) => {\n" ++
     "                if (m.n > 3 : u32) {\n" ++
@@ -33,8 +33,8 @@ dequeApp =
     "                }\n" ++
     "            }\n" ++
     "            case None => {\n" ++
-    "                var fresh : Option<box Msg> = None;\n" ++
-    "                self->pool.alloc(&mut fresh);\n" ++
+    "                var fresh : Option<box Msg>;\n" ++
+    "                self->pool.alloc(&out fresh);\n" ++
     "                match fresh {\n" ++
     "                    case Some(f) => {\n" ++
     "                        f.n = 0 : u32;\n" ++
@@ -47,12 +47,12 @@ dequeApp =
     "        return;\n" ++
     "    }\n" ++
     "    action offer(&priv self, _t : TimeVal) {\n" ++
-    "        var b : Option<box Msg> = None;\n" ++
-    "        self->pool.alloc(&mut b);\n" ++
+    "        var b : Option<box Msg>;\n" ++
+    "        self->pool.alloc(&out b);\n" ++
     "        match b {\n" ++
     "            case Some(m) => {\n" ++
-    "                var rejected : Option<box Msg> = None;\n" ++
-    "                self->pending.try_put(m, &mut rejected);\n" ++
+    "                var rejected : Option<box Msg>;\n" ++
+    "                self->pending.try_put(m, &out rejected);\n" ++
     "                match rejected {\n" ++
     "                    case Some(r) => { self->pool.free(r); }\n" ++
     "                    case None => { }\n" ++
@@ -60,12 +60,12 @@ dequeApp =
     "            }\n" ++
     "            case None => { }\n" ++
     "        }\n" ++
-    "        var c : Option<box Msg> = None;\n" ++
-    "        self->pool.alloc(&mut c);\n" ++
+    "        var c : Option<box Msg>;\n" ++
+    "        self->pool.alloc(&out c);\n" ++
     "        match c {\n" ++
     "            case Some(m) => {\n" ++
-    "                var evicted : Option<box Msg> = None;\n" ++
-    "                self->pending.replace(m, &mut evicted);\n" ++
+    "                var evicted : Option<box Msg>;\n" ++
+    "                self->pending.replace(m, &out evicted);\n" ++
     "                match evicted {\n" ++
     "                    case Some(e) => { self->pool.free(e); }\n" ++
     "                    case None => { }\n" ++
@@ -73,8 +73,8 @@ dequeApp =
     "            }\n" ++
     "            case None => { }\n" ++
     "        }\n" ++
-    "        var last : Option<box Msg> = None;\n" ++
-    "        self->pending.take_back(&mut last);\n" ++
+    "        var last : Option<box Msg>;\n" ++
+    "        self->pending.take_back(&out last);\n" ++
     "        match last {\n" ++
     "            case Some(l) => { self->pool.free(l); }\n" ++
     "            case None => { }\n" ++

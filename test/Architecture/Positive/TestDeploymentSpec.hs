@@ -53,13 +53,13 @@ sharedDouble =
   "    out_b : access TestChannelAccess<u32>;\n" ++
   "    t : access TestChecks;\n" ++
   "    case reads(&mut self) {\n" ++
-  "        var n : usize = 0;\n" ++
+  "        var n : usize;\n" ++
   "        self->value.set(3);\n" ++
   "        self->tick_a.fire({tv_sec = 1, tv_usec = 0} : TimeVal);\n" ++
-  "        self->out_a.pending(&mut n);\n" ++
+  "        self->out_a.pending(&out n);\n" ++
   "        self->t.check_eq_usize(n, 1 : usize);\n" ++
   "        self->tick_b.fire({tv_sec = 1, tv_usec = 0} : TimeVal);\n" ++
-  "        self->out_b.pending(&mut n);\n" ++
+  "        self->out_b.pending(&out n);\n" ++
   "        self->t.check_eq_usize(n, 1 : usize);\n" ++
   "        return;\n" ++
   "    }\n" ++

@@ -43,19 +43,30 @@ useArguments e@(AccessObject (Name ident ann))
     Just (TBoxSubtype _) ->
       let loc = getLocation ann in
       safeMoveBox ident loc
-    -- | An option-box parameter handed on to another procedure, which fills it
-    Just (TWritableRef (TOption (TBoxSubtype _))) ->
+    -- | An option-box parameter handed on to another procedure, which assigns
+    -- it, and consumes it first when it is &mut
+    Just (TReference Out (TOption (TBoxSubtype _))) ->
       allocOptionBox ident (getLocation ann)
+    Just (TReference Mutable (TOption (TBoxSubtype _))) ->
+      allocOptionBox ident (getLocation ann) >> moveOptionBox ident (getLocation ann)
     _ -> useExpression e
 -- | An option-box built in the argument moves the box it holds
 useArguments e@(MonadicVariantInitializer (Some (AccessObject (Name ident ann))) _)
   = case getTypeSemAnn ann of
     Just (TBoxSubtype _) -> safeMoveBox ident (getLocation ann)
     _ -> useExpression e
--- | A procedure fills the option-box it is given, as an alloc does
-useArguments (ReferenceExpression _ (Name ident ann) _a) =
+-- | An &mut option-box parameter handed on as &out is assigned by the callee
+useArguments (ReferenceExpression Out (Dereference (Name ident ann) _) _) =
   case getTypeSemAnn ann of
-    Just (TOption (TBoxSubtype _)) -> allocOptionBox ident (getLocation ann)
+    Just (TReference _ (TOption (TBoxSubtype _))) -> allocOptionBox ident (getLocation ann)
+    _ -> safeUseVariable ident
+-- | A procedure assigns the option-box it is given, as an alloc does, and
+-- consumes it first when it is &mut
+useArguments (ReferenceExpression ak (Name ident ann) _a) =
+  case getTypeSemAnn ann of
+    Just (TOption (TBoxSubtype _)) ->
+      allocOptionBox ident (getLocation ann)
+      >> when (ak == Mutable) (moveOptionBox ident (getLocation ann))
     _ -> safeUseVariable ident
 -- Box variables inside expressions are read as values.
 useArguments e = useExpression e
@@ -69,8 +80,10 @@ useObject = walkObject ObjectVisitor
         (throwError $ annotateError loc EExpectedOptionBoxType)
         (\case {
             TOption (TBoxSubtype _) -> moveOptionBox ident loc >> safeUseVariable ident;
-            -- | An option-box parameter is only written
-            TWritableRef (TOption (TBoxSubtype _)) -> throwError $ annotateError loc (EOptionBoxParamNotFilled ident);
+            -- | An &mut option-box parameter is consumed, and an &out one only
+            -- assigned
+            TReference Mutable (TOption (TBoxSubtype _)) -> moveOptionBox ident loc;
+            TReference Out (TOption (TBoxSubtype _)) -> throwError $ annotateError loc (EOptionBoxParamNotFilled ident);
             _ -> safeUseVariable ident
         }) (getTypeSemAnn ann)
     -- A field is not recorded. The set this pass keeps holds the names of the
@@ -107,8 +120,12 @@ checkStatement (DeclarationStmt ident _accK tyS initE ann)
   -- variable def is defined
   = let loc = getLocation ann in
   case terminaType tyS of
-    -- Box are only declared on match statements
-    TOption (TBoxSubtype _) -> defVariableOptionBox (identName ident) loc
+    -- | An option-box declared with None is assigned at its declaration
+    TOption (TBoxSubtype _) ->
+      case initE of
+        Just (MonadicVariantInitializer None _) ->
+          assignNoneOptionBox (identName ident) loc >> defVariableOptionBox (identName ident) loc
+        _ -> defVariableOptionBox (identName ident) loc
     -- Box are not possible, they come from somewhere else.
     TBoxSubtype _ -> throwError $ annotateError loc EDefiningBox
     -- | Everything else is a plain variable, which the forward pass owns
@@ -126,9 +143,9 @@ checkStatement (AssignmentStmt obj e ann) = do
       case e of 
         MonadicVariantInitializer None _ ->
           case obj of
-            Name ident _ -> initializeOptionBox ident (getLocation ann)
-            -- | Writing None into an option-box parameter fills it
-            Dereference (Name ident _) _ -> allocOptionBox ident (getLocation ann)
+            Name ident _ -> assignNoneOptionBox ident (getLocation ann)
+            -- | Writing None into an option-box parameter assigns it
+            Dereference (Name ident _) _ -> assignNoneOptionBox ident (getLocation ann)
             _ -> throwError $ annotateError (getLocation ann) EBadOptionBoxAssignExpression
         MonadicVariantInitializer (Some boxObjExpr) _ -> do
           -- | We need to move the box object 
@@ -231,7 +248,9 @@ checkBasicBlock (SendMessage obj arg ann) = useObject obj >>
 checkBasicBlock (AllocBox obj arg ann) = useObject obj >>
   case arg of
     -- I don't think we can have expression computing variables here.
-    ReferenceExpression Mutable (Name avar _anni) _ann ->
+    ReferenceExpression Out (Name avar _anni) _ann ->
+      allocOptionBox avar (getLocation ann)
+    ReferenceExpression Out (Dereference (Name avar _anni) _) _ann ->
       allocOptionBox avar (getLocation ann)
     AccessObject (Name avar _anni) ->
       allocOptionBox avar (getLocation ann)
@@ -258,7 +277,9 @@ checkBasicBlock block = mapM_ (mapM_ useChild) (simpleBlockChildren block)
 -- | The option that a deque operation fills, as the one of an alloc
 dequeOptionBox :: Expression SemanticAnn -> SemanticAnn -> BoxUsageM BoxUsageError ()
 dequeOptionBox arg ann = case arg of
-  ReferenceExpression Mutable (Name avar _anni) _ann ->
+  ReferenceExpression Out (Name avar _anni) _ann ->
+    allocOptionBox avar (getLocation ann)
+  ReferenceExpression Out (Dereference (Name avar _anni) _) _ann ->
     allocOptionBox avar (getLocation ann)
   AccessObject (Name avar _anni) ->
     allocOptionBox avar (getLocation ann)

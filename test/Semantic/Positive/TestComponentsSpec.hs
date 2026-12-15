@@ -47,19 +47,19 @@ tempMonitor =
   "    t : access TestChecks;\n" ++
   "    clk : access TestClock;\n" ++
   "    case no_alarm_below_limit(&mut self) {\n" ++
-  "        var n : usize = 0;\n" ++
+  "        var n : usize;\n" ++
   "        self->sensor.set(70);\n" ++
   "        self->tick.fire({tv_sec = 1, tv_usec = 0} : TimeVal);\n" ++
-  "        self->alarms.pending(&mut n);\n" ++
+  "        self->alarms.pending(&out n);\n" ++
   "        self->t.check_eq_usize(n, 0 : usize);\n" ++
   "        return;\n" ++
   "    }\n" ++
   "    case alarm_above_limit(&mut self) {\n" ++
-  "        var a : Option<u32> = None;\n" ++
+  "        var a : Option<u32>;\n" ++
   "        self->sensor.set(95);\n" ++
   "        self->clk.advance({tv_sec = 1, tv_usec = 0} : TimeVal);\n" ++
   "        self->tick.fire({tv_sec = 1, tv_usec = 0} : TimeVal);\n" ++
-  "        self->alarms.take(&mut a);\n" ++
+  "        self->alarms.take(&out a);\n" ++
   "        match a {\n" ++
   "            case Some(v) => { self->t.check_eq_u32(v, 95 : u32); }\n" ++
   "            case None => { self->t.fail(); }\n" ++
@@ -107,8 +107,8 @@ tcExecutor =
   "    tm_out : out box TMPacket;\n" ++
   "    tm_pool : access Allocator<TMPacket>;\n" ++
   "    action execute(&priv self, tc : TCCommand) {\n" ++
-  "        var tm_opt : Option<box TMPacket> = None;\n" ++
-  "        self->tm_pool.alloc(&mut tm_opt);\n" ++
+  "        var tm_opt : Option<box TMPacket>;\n" ++
+  "        self->tm_pool.alloc(&out tm_opt);\n" ++
   "        match tm_opt {\n" ++
   "            case Some(b) => {\n" ++
   "                b.service = tc.service;\n" ++
@@ -127,13 +127,13 @@ tcExecutor =
   "    tm_pool_state : access TestPoolAccess;\n" ++
   "    t : access TestChecks;\n" ++
   "    case ping_answers_with_one_tm(&mut self) {\n" ++
-  "        var n : usize = 0;\n" ++
-  "        var tm_opt : Option<box TMPacket> = None;\n" ++
+  "        var n : usize;\n" ++
+  "        var tm_opt : Option<box TMPacket>;\n" ++
   "        let ping : TCCommand = { service = 17, subtype = 1 } : TCCommand;\n" ++
   "        self->tc_out.send(ping);\n" ++
-  "        self->tm_rx.pending(&mut n);\n" ++
+  "        self->tm_rx.pending(&out n);\n" ++
   "        self->t.check_eq_usize(n, 1 : usize);\n" ++
-  "        self->tm_rx.take(&mut tm_opt);\n" ++
+  "        self->tm_rx.take(&out tm_opt);\n" ++
   "        match tm_opt {\n" ++
   "            case Some(b) => {\n" ++
   "                self->t.check_eq_u8(b.service, 17 : u8);\n" ++
@@ -147,13 +147,13 @@ tcExecutor =
   "        return;\n" ++
   "    }\n" ++
   "    case no_answer_without_blocks(&mut self) {\n" ++
-  "        var n : usize = 0;\n" ++
+  "        var n : usize;\n" ++
   "        let ping : TCCommand = { service = 17, subtype = 1 } : TCCommand;\n" ++
   "        self->tm_pool_state.fail_allocs(1 : usize);\n" ++
   "        self->tc_out.send(ping);\n" ++
-  "        self->tm_rx.pending(&mut n);\n" ++
+  "        self->tm_rx.pending(&out n);\n" ++
   "        self->t.check_eq_usize(n, 0 : usize);\n" ++
-  "        self->tm_pool_state.in_use(&mut n);\n" ++
+  "        self->tm_pool_state.in_use(&out n);\n" ++
   "        self->t.check_eq_usize(n, 0 : usize);\n" ++
   "        return;\n" ++
   "    }\n" ++
@@ -282,9 +282,9 @@ spec = describe "Semantic: components and resources of a test" $ do
       "    ticks : access TestChannelAccess<unit>;\n" ++
       "    t : access TestChecks;\n" ++
       "    case drops(&mut self) {\n" ++
-      "        var n : usize = 0;\n" ++
+      "        var n : usize;\n" ++
       "        self->ticks.discard();\n" ++
-      "        self->ticks.pending(&mut n);\n" ++
+      "        self->ticks.pending(&out n);\n" ++
       "        self->t.check_eq_usize(n, 0 : usize);\n" ++
       "        return;\n" ++
       "    }\n" ++

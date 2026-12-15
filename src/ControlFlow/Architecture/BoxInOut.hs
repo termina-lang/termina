@@ -181,10 +181,14 @@ inOutBasicBlock (ProcedureInvoke obj procId args ann) = do
                     optionBox <- getExprOptionBoxName arg
                     optionBoxSource <- ST.gets (fromJust . M.lookup optionBox . inOptionBoxMap)
                     addIOMapProcedureCall outPt procId (toInteger argNum) ann (getInBox optionBoxSource)
-            -- | The procedure writes a box into the option-box
+            -- | The procedure writes a box into the option-box, and an &mut one
+            -- receives first the box the option-box may hold
             TWritableRef (TOption (TBoxSubtype _)) -> do
                 outPt <- getPortName obj
                 optionBox <- getExprOptionBoxName (args !! argNum)
+                when (argTy `isRef` Mutable) $ do
+                    incoming <- ST.gets (M.lookup optionBox . inOptionBoxMap)
+                    mapM_ (addIOMapProcedureCall outPt procId (toInteger argNum) ann . getInBox) incoming
                 fillOptionBox optionBox ann (InOptionBoxProcedureOut outPt procId (toInteger argNum) ann)
             _ -> return ()
 inOutBasicBlock (RegularBlock stmts) = mapM_ inOutStatement stmts
@@ -220,7 +224,7 @@ inOutClassMember actionsToPorts (ClassAction _ name (Just input) body _ann) = do
             addBox ((identName . paramIdentifier) input) (InBoxInput ((identName . fieldIdentifier) inPt))
             inOutBasicBlocks body
         _ -> inOutBasicBlocks body
-inOutClassMember _ (ClassProcedure _ name params body _ann) = do
+inOutClassMember _ (ClassProcedure _ name params body ann) = do
     clearInputScope
     zipWithM_ addInParam [0..] params
     inOutBasicBlocks body
@@ -233,9 +237,61 @@ inOutClassMember _ (ClassProcedure _ name params body _ann) = do
                 addBox ((identName . paramIdentifier) param) (InBoxProcedureCall (identName name) argNum)
             TOption (TBoxSubtype _) ->
                 addOptionBox ((identName . paramIdentifier) param) (InOptionBoxProcedureCall (identName name) argNum)
-            TWritableRef (TOption (TBoxSubtype _)) ->
-                ST.modify (\s -> s { outParamMap = M.insert ((identName . paramIdentifier) param) ((identName name), argNum) (outParamMap s) })
+            TReference Out (TOption (TBoxSubtype _)) ->
+                addOutParam param argNum
+            -- | An &mut option-box enters with the box of the caller, and that
+            -- box leaves again when a path does not consume it
+            TReference Mutable (TOption (TBoxSubtype _)) -> do
+                let ident = (identName . paramIdentifier) param
+                addOptionBox ident (InOptionBoxProcedureCall (identName name) argNum)
+                addOutParam param argNum
+                unless (consumedOnEveryPath ident (blockBody body)) $
+                    addIOMapProcedureOut (identName name) argNum ann (InBoxProcedureCall (identName name) argNum)
             _ -> return ()
+
+        addOutParam :: Parameter a -> Integer -> BoxInOutMonad ()
+        addOutParam param argNum =
+            ST.modify (\s -> s { outParamMap = M.insert ((identName . paramIdentifier) param) ((identName name), argNum) (outParamMap s) })
+
+-- | Whether every path of a body consumes an &mut option-box parameter, with a
+-- match on it or by handing it on by &mut or by value.
+consumedOnEveryPath :: Identifier -> [BasicBlock SemanticAnn] -> Bool
+consumedOnEveryPath ident = any consumes
+
+    where
+
+        consumes block =
+            case block of
+                MatchBlock e cases mDefault _ ->
+                    isParam e || (all (consumedOnEveryPath ident . blockBody . matchBody) cases
+                                  && maybe True (\(DefaultCase b _) -> consumedOnEveryPath ident (blockBody b)) mDefault)
+                IfElseBlock condIf elseIfs (Just condElse) _ ->
+                    all (consumedOnEveryPath ident . blockBody)
+                        (condIfBody condIf : map condElseIfBody elseIfs ++ [condElseBody condElse])
+                ProcedureInvoke _ _ args _ -> any handsOn args
+                _ -> False
+
+        isParam e =
+            case e of
+                AccessObject (Dereference (Name n _) _) -> n == ident
+                AccessObject (Name n _) -> n == ident
+                _ -> False
+
+        handsOn e =
+            case e of
+                AccessObject (Name n ann) -> n == ident && maybe False (`isRef` Mutable) (getTypeSemAnn ann)
+                ReferenceExpression Mutable (Dereference (Name n _) _) _ -> n == ident
+                _ -> isParam e && maybe False isOptionBox (getResultingType (getSemanticAnn (getAnnotation e)))
+
+        isOptionBox ty =
+            case ty of
+                TOption (TBoxSubtype _) -> True
+                _ -> False
+
+-- | Whether a type is a reference of a mode.
+isRef :: TerminaType SemanticAnn -> AccessKind -> Bool
+isRef (TReference ak _) mode = ak == mode
+isRef _ _ = False
 
 inOutClass :: TypeDef SemanticAnn -> BoxInOutMonad ()
 inOutClass (Class _ _ members _ _) = do

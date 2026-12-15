@@ -75,8 +75,8 @@ poolUsed =
   "    timer_port : sink TimeVal triggers tick;\n" ++
   "    mypool : access Allocator<u32>;\n" ++
   "    action tick(&priv self, _t : TimeVal) {\n" ++
-  "        var b : Option<box u32> = None;\n" ++
-  "        self->mypool.alloc(&mut b);\n" ++
+  "        var b : Option<box u32>;\n" ++
+  "        self->mypool.alloc(&out b);\n" ++
   "        match b {\n" ++
   "            case Some(x) => { self->mypool.free(x); }\n" ++
   "            case None => { }\n" ++
@@ -98,8 +98,8 @@ poolUsedInLoop =
   "    mypool : access Allocator<u32>;\n" ++
   "    action tick(&priv self, _t : TimeVal) {\n" ++
   "        for i : usize in 0 : usize .. 3 : usize {\n" ++
-  "            var b : Option<box u32> = None;\n" ++
-  "            self->mypool.alloc(&mut b);\n" ++
+  "            var b : Option<box u32>;\n" ++
+  "            self->mypool.alloc(&out b);\n" ++
   "            match b {\n" ++
   "                case Some(x) => { self->mypool.free(x); }\n" ++
   "                case None => { }\n" ++
@@ -124,13 +124,13 @@ poolThroughDeque =
   "    mypool : access Allocator<u32>;\n" ++
   "    pending : access DequeAccess<u32>;\n" ++
   "    action park(&priv self, _t : TimeVal) {\n" ++
-  "        var old : Option<box u32> = None;\n" ++
-  "        self->pending.take(&mut old);\n" ++
+  "        var old : Option<box u32>;\n" ++
+  "        self->pending.take(&out old);\n" ++
   "        match old {\n" ++
   "            case Some(o) => { self->pending.put(o); }\n" ++
   "            case None => {\n" ++
-  "                var b : Option<box u32> = None;\n" ++
-  "                self->mypool.alloc(&mut b);\n" ++
+  "                var b : Option<box u32>;\n" ++
+  "                self->mypool.alloc(&out b);\n" ++
   "                match b {\n" ++
   "                    case Some(x) => { self->pending.put(x); }\n" ++
   "                    case None => { }\n" ++
@@ -140,8 +140,8 @@ poolThroughDeque =
   "        return;\n" ++
   "    }\n" ++
   "    action drain(&priv self, _t : TimeVal) {\n" ++
-  "        var old : Option<box u32> = None;\n" ++
-  "        self->pending.take(&mut old);\n" ++
+  "        var old : Option<box u32>;\n" ++
+  "        self->pending.take(&out old);\n" ++
   "        match old {\n" ++
   "            case Some(o) => { self->mypool.free(o); }\n" ++
   "            case None => { }\n" ++
@@ -163,21 +163,21 @@ poolThroughOptionBoxParam :: String
 poolThroughOptionBoxParam =
   "interface IStore {\n" ++
   "    procedure park(&mut self, b : box u32);\n" ++
-  "    procedure fetch(&mut self, result : &mut Option<box u32>);\n" ++
+  "    procedure fetch(&mut self, result : &out Option<box u32>);\n" ++
   "};\n" ++
   "resource class Store provides IStore {\n" ++
   "    pending : access DequeAccess<u32>;\n" ++
   "    pool : access Allocator<u32>;\n" ++
   "    procedure park(&mut self, b : box u32) {\n" ++
-  "        var rejected : Option<box u32> = None;\n" ++
-  "        self->pending.try_put(b, &mut rejected);\n" ++
+  "        var rejected : Option<box u32>;\n" ++
+  "        self->pending.try_put(b, &out rejected);\n" ++
   "        match rejected {\n" ++
   "            case Some(r) => { self->pool.free(r); }\n" ++
   "            case None => { }\n" ++
   "        }\n" ++
   "        return;\n" ++
   "    }\n" ++
-  "    procedure fetch(&mut self, result : &mut Option<box u32>) {\n" ++
+  "    procedure fetch(&mut self, result : &out Option<box u32>) {\n" ++
   "        self->pending.take(result);\n" ++
   "        return;\n" ++
   "    }\n" ++
@@ -188,8 +188,8 @@ poolThroughOptionBoxParam =
   "    mypool : access Allocator<u32>;\n" ++
   "    store : access IStore;\n" ++
   "    action park(&priv self, _t : TimeVal) {\n" ++
-  "        var b : Option<box u32> = None;\n" ++
-  "        self->mypool.alloc(&mut b);\n" ++
+  "        var b : Option<box u32>;\n" ++
+  "        self->mypool.alloc(&out b);\n" ++
   "        match b {\n" ++
   "            case Some(x) => { self->store.park(x); }\n" ++
   "            case None => { }\n" ++
@@ -197,8 +197,8 @@ poolThroughOptionBoxParam =
   "        return;\n" ++
   "    }\n" ++
   "    action drain(&priv self, _t : TimeVal) {\n" ++
-  "        var old : Option<box u32> = None;\n" ++
-  "        self->store.fetch(&mut old);\n" ++
+  "        var old : Option<box u32>;\n" ++
+  "        self->store.fetch(&out old);\n" ++
   "        match old {\n" ++
   "            case Some(o) => { self->mypool.free(o); }\n" ++
   "            case None => { }\n" ++
@@ -236,8 +236,8 @@ poolThroughOptionBoxArgument =
   "    snk : access ISink;\n" ++
   "    mypool : access Allocator<u32>;\n" ++
   "    action run(&priv self, _t : TimeVal) {\n" ++
-  "        var a : Option<box u32> = None;\n" ++
-  "        self->mypool.alloc(&mut a);\n" ++
+  "        var a : Option<box u32>;\n" ++
+  "        self->mypool.alloc(&out a);\n" ++
   "        self->snk.consume(a);\n" ++
   "        return;\n" ++
   "    }\n" ++
@@ -270,8 +270,8 @@ poolThroughSomeArgument =
   "    snk : access ISink;\n" ++
   "    mypool : access Allocator<u32>;\n" ++
   "    action run(&priv self, _t : TimeVal) {\n" ++
-  "        var a : Option<box u32> = None;\n" ++
-  "        self->mypool.alloc(&mut a);\n" ++
+  "        var a : Option<box u32>;\n" ++
+  "        self->mypool.alloc(&out a);\n" ++
   "        match a {\n" ++
   "            case Some(b) => { self->snk.consume(Some(b)); }\n" ++
   "            case None => { self->snk.consume(None); }\n" ++

@@ -22,8 +22,8 @@ test0 = "test class CTests {\n" ++
         "        return;\n" ++
         "    }\n" ++
         "    case counts(&self) {\n" ++
-        "        var n : usize = 0;\n" ++
-        "        self->pool_state.in_use(&mut n);\n" ++
+        "        var n : usize;\n" ++
+        "        self->pool_state.in_use(&out n);\n" ++
         "        return;\n" ++
         "    }\n" ++
         "};\n"
@@ -72,7 +72,7 @@ spec = do
               "    \n" ++
               "    const CTests * self = (const CTests *)termina__this;\n" ++
               "\n" ++
-              "    size_t n = 0U;\n" ++
+              "    size_t n;\n" ++
               "\n" ++
               "    self->pool_state.in_use(termina__ev, self->pool_state._that, &n);\n" ++
               "\n" ++
