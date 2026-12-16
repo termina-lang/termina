@@ -10,23 +10,23 @@ module Command.Provenance (
     buildInfo,
     readHashes,
     readOsalVersion,
+    readOsalRevision,
     terminaVersion
 ) where
 
 import Command.Utils (Output, dieWithError)
 import Configuration.Configuration
 import Utils.Annotations (QualifiedName)
+import Utils.GitRevision (gitRevision)
+import Utils.Version (terminaRevision, terminaVersion)
 
 import Data.Aeson (object, (.=))
 import Data.Aeson.Types (Pair)
 import Data.Aeson.Encode.Pretty (Config(..), defConfig, encodePretty', keyOrder)
 import qualified Data.ByteString.Lazy as BL
 import Data.Char (isSpace)
-import Data.List (intercalate)
 import qualified Data.Map.Strict as M
 import qualified Data.Text as T
-import Data.Version (versionBranch)
-import Paths_termina (version)
 import System.Directory (doesFileExist)
 import System.Exit (ExitCode(..))
 import System.FilePath
@@ -37,7 +37,9 @@ import System.Process (readProcessWithExitCode)
 -- modules with their source files.
 provenanceFields :: FilePath -> TerminaConfig -> M.Map String String -> M.Map FilePath String -> [(QualifiedName, FilePath)] -> IO [Pair]
 provenanceFields root config info hashes modules = do
-    osalVersion <- readOsalVersion (dropTrailingPathSeparator (M.findWithDefault "" "TERMINA_OSAL_DIR" info))
+    let osalDir = dropTrailingPathSeparator (M.findWithDefault "" "TERMINA_OSAL_DIR" info)
+    osalVersion <- readOsalVersion osalDir
+    osalRevision <- readOsalRevision osalDir
     entries <- mapM moduleEntry modules
     return [
         "name" .= name config,
@@ -45,7 +47,9 @@ provenanceFields root config info hashes modules = do
         "platform" .= platform config,
         "profile" .= profile config,
         "termina" .= terminaVersion,
+        "termina-revision" .= terminaRevision,
         "osal" .= osalVersion,
+        "osal-revision" .= osalRevision,
         "compiler" .= M.lookup "CC_VERSION" info,
         "binary" .= object [
             "path" .= binary,
@@ -82,7 +86,7 @@ writeProvenanceFile folder fields =
 
   where
 
-    keys = ["name", "deployment", "platform", "profile", "termina", "osal", "compiler", "binary", "modules", "files",
+    keys = ["name", "deployment", "platform", "profile", "termina", "termina-revision", "osal", "osal-revision", "compiler", "binary", "modules", "files",
             "path", "module", "origin", "source", "object"]
 
 -- | The values that the build-info target of the generated Makefile
@@ -114,7 +118,7 @@ readOsalVersion osalDir = do
     exists <- doesFileExist file
     if exists then Just . filter (not . isSpace) <$> readFile file else return Nothing
 
--- | The package version is PVP (X.Y.Z.0); the public one drops the fourth
--- component.
-terminaVersion :: String
-terminaVersion = intercalate "." (map show (take 3 (versionBranch version)))
+-- | The revision of the OSAL in a folder that is a git checkout, none in an
+-- OSAL installed without git, as in the container.
+readOsalRevision :: FilePath -> IO (Maybe String)
+readOsalRevision = gitRevision

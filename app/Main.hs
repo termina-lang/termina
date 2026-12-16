@@ -1,9 +1,7 @@
 module Main (main) where
 
 import Options.Applicative
-import Data.List (intercalate)
-import Data.Version (versionBranch)
-import Paths_termina (version)
+import Utils.Version (terminaVersionLine)
 import Command.New
 import Command.Add
 import Command.Restore
@@ -144,11 +142,6 @@ commandParser = subparser
     -- | A command whose own --help lists its options
     withHelp name parser desc = command name (info (parser <**> helper) (progDesc desc))
 
--- The package version is PVP (X.Y.Z.0); the public one drops the fourth
--- component.
-publicVersion :: String
-publicVersion = intercalate "." (map show (take 3 (versionBranch version)))
-
 main :: IO ()
 main = do
     -- | Files, messages and the LSP channel are UTF-8 whatever the locale
@@ -156,7 +149,7 @@ main = do
     mapM_ (`hSetEncoding` utf8) [stdin, stdout, stderr]
     -- | The messages go in order with the errors and the output of make
     hSetBuffering stdout LineBuffering
-    cmd <- customExecParser (prefs showHelpOnEmpty) $ info (commandParser <**> simpleVersioner ("termina " ++ publicVersion) <**> helper)
+    cmd <- customExecParser (prefs showHelpOnEmpty) $ info (commandParser <**> simpleVersioner ("termina " ++ terminaVersionLine) <**> helper)
         (fullDesc
             <> header "termina: a domain-specific language for real-time critical systems" )
     -- | The commands on a project run from its folder, which they look for

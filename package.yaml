@@ -62,6 +62,8 @@ dependencies:
 - network
 # The Termina mark of the report of the coverage
 - file-embed
+# The git revision the transpiler is compiled from, with GHC
+- template-haskell
 # The symbol table of the binaries that the runner reads
 - elf
 # Markdown of the documentation comments

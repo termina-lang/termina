@@ -14,10 +14,8 @@ import System.Exit
 import System.Directory
 import qualified Data.Text as T
 import Data.Char
-import Data.List (intercalate)
-import Data.Version (versionBranch)
 import Configuration.Platform
-import Paths_termina (version)
+import Utils.Version (terminaMinorVersion)
 
 -- | Version control system of a new project
 data Vcs = VcsGit | VcsNone
@@ -115,7 +113,7 @@ gitignoreContent = unlines [
 -- version of its own, out of the lockstep, so the tag is the MAJOR.MINOR of the
 -- transpiler, which every image of that minor version is compatible with.
 imageTag :: String
-imageTag = intercalate "." (map show (take 2 (versionBranch version)))
+imageTag = terminaMinorVersion
 
 devcontainerContent :: String -> String
 devcontainerContent project = unlines [

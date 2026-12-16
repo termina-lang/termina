@@ -7,7 +7,8 @@ module Command.Doctor (
 ) where
 
 import Command.Deliver (toolchainVariables)
-import Command.Provenance (readOsalVersion, terminaVersion)
+import Command.Provenance (readOsalVersion, readOsalRevision)
+import Utils.Version (terminaVersion, terminaVersionLine)
 import Command.Utils (Output, errorMessage, findProjectRoot, loadManifest)
 import Configuration.Manifest
 import Configuration.Platform
@@ -45,16 +46,17 @@ data Toolchain = Toolchain {
 
 doctorCommand :: Output -> DoctorCmdArgs -> IO ()
 doctorCommand console DoctorCmdArgs = do
-    putStrLn $ "termina " ++ terminaVersion
+    putStrLn $ "termina " ++ terminaVersionLine
     fromEnv <- lookupEnv "TERMINA_OSAL_DIR"
     let osalDir = fromMaybe "/opt/termina/osal" fromEnv
         osalSource = maybe "the default" (const "TERMINA_OSAL_DIR") fromEnv
     osalFound <- doesDirectoryExist (osalDir </> "platform")
     osalVersion <- if osalFound then readOsalVersion osalDir else return Nothing
+    osalRevision <- if osalFound then readOsalRevision osalDir else return Nothing
     realDir <- if osalFound then canonicalizePath osalDir else return osalDir
     putStrLn $ field "OSAL" $
         if osalFound
-          then fromMaybe "no VERSION" osalVersion ++ " in " ++ osalDir
+          then fromMaybe "no VERSION" osalVersion ++ maybe "" (\r -> " (" ++ r ++ ")") osalRevision ++ " in " ++ osalDir
             ++ (if realDir /= osalDir then " (" ++ realDir ++ ")" else "") ++ ", " ++ osalSource
           else "not found in " ++ osalDir ++ ", " ++ osalSource
     case osalVersion of
