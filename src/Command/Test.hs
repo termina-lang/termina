@@ -149,7 +149,7 @@ testCommand console (TestCmdArgs mName mPlatform mProfile mCase isolated mRecord
         (isJust mCase, "--case"), (isolated, "--isolated"), (isJust mRecord, "--record"),
         (withGdb, "--with-gdb"), (isJust mServer, "--gdb"), (not (null gdbPorts), "--gdb-port"), (isJust mXsdb, "--xsdb"), (offline, "--offline")])
     | json = cannotRun console "--json needs --list"
-    | otherwise = either (cannotRun console) (runTests console mName mPlatform mProfile withGdb mServer gdbPorts mXsdb offline NoCoverage) (modeOf mName mCase isolated mRecord offline)
+    | otherwise = either (cannotRun console) (runTests console mName mPlatform mProfile withGdb mServer gdbPorts mXsdb offline NoInstrumentation) (modeOf mName mCase isolated mRecord offline)
 
 -- | A test that cannot be run exits with 2
 cannotRun :: Output -> String -> IO a
@@ -185,7 +185,7 @@ modeOf mName mCase isolated mRecord offline =
 -- record is decoded with the binary already built, and only the manifest is
 -- read.
 runTests :: Output -> Maybe String -> Maybe Platform -> Maybe ProjectProfile -> Bool -> Maybe Server -> [(Platform, Int)] -> Maybe Server -> Bool -> Instrumentation -> Mode -> IO ()
-runTests console mName mPlatform mProfile withGdb mServer gdbPorts mXsdb offline instrumentation mode = do
+runTests console mName mPlatform mProfile withGdb mServer gdbPorts mXsdb offline instr mode = do
     -- | A port for a platform without tests in the selection is left unused
     ports <- either (cannotRun console) return (checkGdbPorts gdbPorts)
     loaded <- try (case mode of
@@ -200,7 +200,7 @@ runTests console mName mPlatform mProfile withGdb mServer gdbPorts mXsdb offline
     project <- either (const (exitWith (ExitFailure 2))) return loaded
     let manifest = loadedManifest project
         selection = maybe SelectTests SelectTest mName
-        buildArgs = BuildCmdArgs False False Nothing selection mPlatform mProfile offline NoCoverage
+        buildArgs = BuildCmdArgs False False Nothing selection mPlatform mProfile offline NoInstrumentation
     deployments <- either (cannotRun console) return (selectDeployments manifest selection mPlatform mProfile)
     when (null deployments) $
         putStrLn (infoMessage console (nothingSelected manifest selection mPlatform)) >> exitSuccess
@@ -235,18 +235,18 @@ runTests console mName mPlatform mProfile withGdb mServer gdbPorts mXsdb offline
                     finish True config evidence Nothing M.empty (invalid config "it does not build")
                 Right _ -> do
                     plain <- runDeployment console withGdb True [] servers mode deployment
-                    when (instrumentation /= NoCoverage) $ runCovered console project servers mode instrumentation deployment (runResult plain)
+                    when (instr /= NoInstrumentation) $ runCovered console project servers mode instr deployment (runResult plain)
                     return (runCode plain)
     let worst = maximum (0 : codes)
     if worst == 0 then exitSuccess else exitWith (ExitFailure worst)
 
 -- | Builds and runs a test with the coverage, after its run without it.
 runCovered :: Output -> LoadedProject -> Servers -> Mode -> Instrumentation -> Deployment -> Maybe TestResult -> IO ()
-runCovered console project servers mode instrumentation deployment plainResult = do
-    let covered = deployment { deploymentConfig = coverageConfigFor instrumentation (deploymentConfig deployment) }
+runCovered console project servers mode instr deployment plainResult = do
+    let covered = deployment { deploymentConfig = instrumentationConfigFor instr (deploymentConfig deployment) }
         config = deploymentConfig covered
         label = labelOf config
-        buildArgs = BuildCmdArgs False False Nothing SelectTests Nothing Nothing False NoCoverage
+        buildArgs = BuildCmdArgs False False Nothing SelectTests Nothing Nothing False NoInstrumentation
     built <- try (void (buildDeployment console buildArgs project covered)) :: IO (Either ExitCode ())
     case built of
         Left _ -> putStrLn (warnMessage console (label ++ " does not build with coverage"))

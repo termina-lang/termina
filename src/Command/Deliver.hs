@@ -338,7 +338,7 @@ deliverDeployment console loaded archive tools folder deployment = do
         binary = "bin" </> T.unpack (name config)
     -- | The build with the #line pragmas gives the values of the Makefile,
     -- the dependency files and the binary to compare with
-    (modules, externs) <- buildDeployment console (BuildCmdArgs (outputChatty console) False Nothing SelectApp Nothing Nothing True NoCoverage) loaded deployment
+    (modules, externs) <- buildDeployment console (BuildCmdArgs (outputChatty console) False Nothing SelectApp Nothing Nothing True NoInstrumentation) loaded deployment
     info <- buildInfo console label built
     let value key = M.findWithDefault "" key info
         list key = words (value key)

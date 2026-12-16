@@ -116,7 +116,7 @@ buildCmdArgsParser = BuildCmdArgs
     <*> O.switch (O.long "offline"
         <> O.help "Fail instead of fetching when termina.lock does not match termina.yaml")
     -- | The build with the coverage is the one of termina coverage --build-only
-    <*> pure NoCoverage
+    <*> pure NoInstrumentation
 
   where
 
@@ -277,7 +277,7 @@ genModules console params plt instrumented initialMonadicTypes facts loweredProj
           sourceFile = destinationPath </> "src" </> qualifiedName bbModule <.> "c"
           tAST = elaboratedAST . metadata $ bbModule
           covered = instrumented (qualifiedName bbModule)
-      case runGenSourceFile params { coverage = covered } plt (qualifiedName bbModule) tAST of
+      case runGenSourceFile params { instrumentation = if covered then instrumentation params else NoInstrumentation } plt (qualifiedName bbModule) tAST of
         Left err -> dieWithError console $ show err
         Right (cSourceFile, points)
           | definesNothing cSourceFile -> return False
@@ -345,7 +345,7 @@ genMonadicHeaderFiles console params plt monadicTypes = do
 
 -- | Load the project and give the deployments that the arguments select.
 selectedDeployments :: Output -> BuildCmdArgs -> IO (LoadedProject, [Deployment])
-selectedDeployments console (BuildCmdArgs _ _ _ selection mPlatform mProfile offline instrumentation) = do
+selectedDeployments console (BuildCmdArgs _ _ _ selection mPlatform mProfile offline instr) = do
     logDebug console $ "Reading project configuration from \"termina.yaml\""
     refuseLocalFoldersInRelease console selection mPlatform mProfile
     project <- loadProject console (Update (if offline then Offline else Reuse BuildCommand))
@@ -354,7 +354,7 @@ selectedDeployments console (BuildCmdArgs _ _ _ selection mPlatform mProfile off
         Application _ -> return ()
     let manifest = loadedManifest project
     selected <- either (dieWithError console) return $ selectDeployments manifest selection mPlatform mProfile
-    let deployments = [ d { deploymentConfig = coverageConfigFor instrumentation (deploymentConfig d) } | d <- selected ]
+    let deployments = [ d { deploymentConfig = instrumentationConfigFor instr (deploymentConfig d) } | d <- selected ]
     when (null deployments) (putStrLn . infoMessage console $ nothingSelected manifest selection mPlatform)
     warnLocalFolders console project deployments
     return (project, deployments)
@@ -488,7 +488,7 @@ buildDeployment console args project deployment = do
     info <- buildInfo console (deploymentLabel deployment) (outputFolder config)
     hashes <- readHashes (outputFolder config </> "bin" </> "stripped.sha256")
     provenanceFields (outputFolder config) config info hashes modules >>= writeProvenanceFile (outputFolder config)
-    when (coverage config) (writeGdbScripts config)
+    when (hasCoverage config) (writeGdbScripts config)
     return built
 
   where
@@ -591,13 +591,13 @@ generateDeployment console (BuildCmdArgs _ genTransactionalWCEPs genCmpDiag _ _ 
         <- checkDeployment console project deployment
     let config = deploymentConfig deployment
         plt = deploymentPlatform deployment
-        -- | A deployment with coverage generates only the instrumented C
-        outConfigs = if coverage config
+        -- | An instrumented deployment generates only the instrumented C
+        outConfigs = if isInstrumented config
             then [config]
             else [config, deploymentPlainConfig deployment]
-        -- | The modules that carry the flags of the coverage
-        instrumented qname = coverage config
-            && (coverageDeps config || not (S.member qname (dependencyModulesOf sources)))
+        -- | The modules that carry the instrumentation
+        instrumented qname = isInstrumented config
+            && (instrumentsDependencies config || not (S.member qname (dependencyModulesOf sources)))
     -- | Copy the C of the deployment to the output folders of the code with the
     -- #line pragmas and of the plain C, which have the same groups of C
     externs <- prepareExtern console config (map outputFolder outConfigs) parsedProject sources (deploymentExterns deployment)
@@ -614,7 +614,7 @@ generateDeployment console (BuildCmdArgs _ genTransactionalWCEPs genCmpDiag _ _ 
       removeStaleFiles (out </> "src") [".c"] [out </> "src" </> m <.> "c" | m <- withSource]
       removeStaleFiles (out </> "include") [".h"]
         ([out </> "include" </> m <.> "h" | m <- moduleNames] ++ [out </> "include" </> genConfigPathName] ++ monadicHeaders)
-      when (coverage outConfig) $
+      when (isInstrumented outConfig) $
         removeStaleFiles (out </> "map") [".json"] [out </> "map" </> m <.> "json" | m <- withSource, instrumented m]
     genChecksReportFile config loweredProject checksReports
     when genTransactionalWCEPs $ do

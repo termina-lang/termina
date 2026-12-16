@@ -42,8 +42,8 @@ condition i start end d = Point i "condition" Nothing "f" start end (Just d) Not
 
 -- | The map of the source, with the places the parser gives: an expression in
 -- parentheses takes them in, and an end takes the spaces after it
-moduleMap :: ModuleMap
-moduleMap = ModuleMap "m" "sha256:0" (Just "0.0.0") path (Just "source-hash")
+moduleMap :: CoverageMap
+moduleMap = ModuleMap "m" "sha256:0" (Just "0.0.0") path (Just "source-hash") $ CoverageBody
     [ statement 0 "f" (2, 5) (2, 21), statement 1 "f" (3, 5) (5, 6), statement 2 "f" (4, 9) (4, 15)
     , statement 3 "f" (6, 5) (8, 6), statement 4 "f" (7, 9) (7, 19), statement 5 "f" (9, 5) (9, 14)
     , statement 6 "g::run" (13, 5) (13, 14)
@@ -56,13 +56,13 @@ moduleMap = ModuleMap "m" "sha256:0" (Just "0.0.0") path (Just "source-hash")
     ]
     7 6
 
-run :: String -> [Int] -> [[Int]] -> (RunResult, [(ModuleFlags, ModuleMap)])
+run :: String -> [Int] -> [[Int]] -> (RunResult, [(ModuleFlags, CoverageMap)])
 run name statements witnesses =
     let flags = ModuleFlags "m" "sha256:0" True statements witnesses
     in (RunResult name "test" name "posix-gcc" "2026-11-16T10:00:00" "2026-11-16T10:00:01" (Just "1 passed") Nothing [flags], [(flags, moduleMap)])
 
 -- | Two runs whose flags complete each other
-first, second :: (RunResult, [(ModuleFlags, ModuleMap)])
+first, second :: (RunResult, [(ModuleFlags, CoverageMap)])
 first = run "first" [1, 1, 1, 1, 1, 1, 0] [[1, 0], [1, 0], [1, 0], [1, 1], [1, 0], [1, 0]]
 second = run "second" [1, 1, 0, 1, 0, 1, 0] [[0, 1], [0, 1], [0, 0], [0, 1], [1, 0], [0, 1]]
 

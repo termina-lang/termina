@@ -120,7 +120,7 @@ runGenSourceFile ::
     -> AnnotatedProgram SemanticAnn
     -> Either CGeneratorError (CFile, [CoveragePoint])
 runGenSourceFile config plt mName program =
-    let cov = if coverage config then Just emptyCoverageState else Nothing in
+    let cov = if hasCoverage config then Just emptyCoverageState else Nothing in
     case runState (runExceptT (genSourceFile mName program)) (CGeneratorEnv mName S.empty emptyMonadicTypes config plt False cov M.empty) of
     (Left err, _) -> Left err
     (Right file, env) -> Right (file, maybe [] (reverse . coveragePoints) (coverageState env))

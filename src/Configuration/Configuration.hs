@@ -18,6 +18,11 @@ module Configuration.Configuration (
     defaultConfig,
     DeploymentKind(..),
     isTestBuild,
+    Instrumentation(..),
+    isInstrumented,
+    hasCoverage,
+    instrumentsDependencies,
+    instrumentationFolderName,
     defaultSysPrintOutputBufferSize,
     defaultSysReadInputBufferSize,
     defaultSysFilePathSize,
@@ -186,10 +191,8 @@ data TerminaConfig =
     -- | Whether the generated C carries #line pragmas that point to the .fin.
     -- Without them it is broken to the usual width, the plain C.
     lineDirectives :: !Bool,
-    -- | Whether the generated C carries the flags of the coverage
-    coverage :: !Bool,
-    -- | Whether the modules of the dependencies carry them too
-    coverageDeps :: !Bool,
+    -- | What the generated C is instrumented with
+    instrumentation :: !Instrumentation,
     -- | Whether the generated C carries the documentation comments, which
     -- termina deliver --docs asks for the plain C of the deliverable
     docComments :: !Bool
@@ -206,6 +209,31 @@ isTestBuild :: TerminaConfig -> Bool
 isTestBuild config = case deploymentKind config of
   TestBuild _ -> True
   ApplicationBuild -> False
+
+-- | What the generated C of a deployment is instrumented with: nothing, or the
+-- flags of the coverage, in the modules of the project or in those of its
+-- dependencies too.
+data Instrumentation = NoInstrumentation | Coverage | CoverageWithDeps
+  deriving (Eq, Show)
+
+-- | Whether the generated C is instrumented.
+isInstrumented :: TerminaConfig -> Bool
+isInstrumented config = instrumentation config /= NoInstrumentation
+
+-- | Whether the generated C carries the flags of the coverage.
+hasCoverage :: TerminaConfig -> Bool
+hasCoverage config = instrumentation config `elem` [Coverage, CoverageWithDeps]
+
+-- | Whether the modules of the dependencies are instrumented too.
+instrumentsDependencies :: TerminaConfig -> Bool
+instrumentsDependencies config = instrumentation config == CoverageWithDeps
+
+-- | The folder under the output where an instrumented deployment is built.
+instrumentationFolderName :: Instrumentation -> Maybe FilePath
+instrumentationFolderName instr = case instr of
+  NoInstrumentation -> Nothing
+  Coverage -> Just "coverage"
+  CoverageWithDeps -> Just "coverage"
 
 defaultConfig :: String -> Platform -> TerminaConfig
 defaultConfig projectName plt = TerminaConfig {
@@ -227,8 +255,7 @@ defaultConfig projectName plt = TerminaConfig {
     linkerScript = Nothing,
     xsdbInit = Nothing,
     lineDirectives = False,
-    coverage = False,
-    coverageDeps = False,
+    instrumentation = NoInstrumentation,
     docComments = False
 }
 

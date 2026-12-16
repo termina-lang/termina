@@ -19,17 +19,14 @@ import Generator.CodeGen.Common
 import Generator.LanguageC.AST
 import Generator.LanguageC.Embedded
 import Utils.Annotations
-import Utils.Hash (sha256Hex)
+import Utils.InstrumentationMap (renderModuleMap)
 import qualified Control.Monad.State as ST
 import Control.Monad.Except (throwError)
 import Data.List (intercalate)
 import System.FilePath (splitDirectories)
-import Data.Aeson (object, (.=), encode)
-import Data.Aeson.Encode.Pretty (Config(..), defConfig, encodePretty', keyOrder)
-import qualified Data.ByteString.Lazy as BL
+import Data.Aeson (object, (.=))
 import Text.Parsec.Pos (sourceLine, sourceColumn)
 import qualified Data.Text as T
-import qualified Data.Text.Encoding as TE
 
 -- | The array of the flags of the statements of a module.
 statementsArrayName :: QualifiedName -> CIdent
@@ -130,18 +127,13 @@ renderCoverageMap :: String -> FilePath -> String -> QualifiedName -> [CoverageP
 renderCoverageMap terminaVersion source sourceHash mName points =
     let statements = length [() | CoveragePoint _ (StatementPoint _) _ _ <- points]
         witnesses = length [() | CoveragePoint _ kind _ _ <- points, isWitness kind]
-        content = [ "termina" .= terminaVersion
-                  , "source" .= source
-                  , "source-sha256" .= sourceHash
-                  , "statements" .= statements
-                  , "witnesses" .= witnesses
-                  , "points" .= map point points ]
-        stamp = sha256Hex (encode (object content))
-        keys = ["module", "stamp", "termina", "source", "source-sha256", "statements", "witnesses", "points",
+        body = [ "statements" .= statements
+               , "witnesses" .= witnesses
+               , "points" .= map point points ]
+        keys = ["statements", "witnesses", "points",
                 "index", "kind", "construct", "decision", "after", "statement", "function", "start", "end"]
     in
-    TE.decodeUtf8 . BL.toStrict $ encodePretty' defConfig { confCompare = keyOrder keys }
-        (object (("module" .= mName) : ("stamp" .= ("sha256:" ++ stamp)) : content))
+    renderModuleMap terminaVersion source sourceHash mName body keys
 
     where
 

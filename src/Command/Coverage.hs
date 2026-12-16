@@ -10,7 +10,7 @@ import Command.Run (runApplication)
 import Command.Test (modeOf, runTests, cannotRun)
 import Command.Utils
 import Configuration.Configuration
-import Configuration.Manifest (Deployment(..), Instrumentation(..), coverageConfigFor)
+import Configuration.Manifest (Deployment(..), instrumentationConfigFor)
 import Configuration.Platform (Platform(..), checkPlatform)
 import Runner.Coverage (coverageArrays, readDumps, readMaps, writeAppResult, writeTestResult)
 import Runner.Servers (Server, readServer, gdbPortsParser)
@@ -104,15 +104,15 @@ coverageCommand console (CoverageCmdArgs target mPlatform mProfile mCase isolate
     | otherwise = refuseMachO >> case target of
         Application -> do
             refuse "the application" (filter (`elem` ["--platform", "--case", "--isolated"]) given)
-            runApplication console instrumentation mProfile offline seconds withGdb mServer gdbPorts mXsdb
+            runApplication console instr mProfile offline seconds withGdb mServer gdbPorts mXsdb
         _ -> do
             refuse "the tests" (filter (== "--timeout") given)
-            either (cannotRun console) (runTests console (testName target) mPlatform mProfile withGdb mServer gdbPorts mXsdb offline instrumentation)
+            either (cannotRun console) (runTests console (testName target) mPlatform mProfile withGdb mServer gdbPorts mXsdb offline instr)
                 (modeOf (testName target) mCase isolated Nothing offline)
 
   where
 
-    instrumentation = if withDeps then CoverageWithDeps else Coverage
+    instr = if withDeps then CoverageWithDeps else Coverage
 
     -- | The names of the options given
     given = [ option | (True, option) <-
@@ -130,7 +130,7 @@ coverageCommand console (CoverageCmdArgs target mPlatform mProfile mCase isolate
 
     -- | Builds the selected deployments with coverage and says where the GDB scripts of each are
     buildWithScripts = do
-        let args = BuildCmdArgs False False Nothing (selection target) mPlatform mProfile offline instrumentation
+        let args = BuildCmdArgs False False Nothing (selection target) mPlatform mProfile offline instr
         (project, deployments) <- selectedDeployments console args
         forM_ deployments $ \deployment -> do
             announce console deployments ("Building " ++ deploymentLabel deployment)
@@ -154,7 +154,7 @@ coverageCommand console (CoverageCmdArgs target mPlatform mProfile mCase isolate
             [] -> cannotRun console (nothingSelected manifest (selection target) mPlatform)
             ds -> cannotRun console ("--record takes the flags of one platform, and the test has "
                 ++ intercalate ", " (map (show . deploymentPlatform) ds) ++ "; choose one with --platform")
-        let config = coverageConfigFor instrumentation (deploymentConfig deployment)
+        let config = instrumentationConfigFor instr (deploymentConfig deployment)
         maps <- readMaps (outputFolder config) >>= either (cannotRun console) return
         dumps <- readDumps folder (coverageArrays maps) >>= either (cannotRun console) return
         when (null dumps) $ cannotRun console (folder ++ " has no coverage dump of " ++ outputFolder config)

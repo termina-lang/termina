@@ -25,7 +25,7 @@ module Configuration.Manifest (
     appDeployment,
     appDeploymentIn,
     Instrumentation(..),
-    coverageConfigFor,
+    instrumentationConfigFor,
     appConfig,
     defaultTestProfile,
     testDeployment,
@@ -643,8 +643,7 @@ configFor manifest kind plt prf tick = TerminaConfig {
     linkerScript = Nothing,
     xsdbInit = Nothing,
     lineDirectives = True,
-    coverage = False,
-    coverageDeps = False,
+    instrumentation = NoInstrumentation,
     docComments = False
   }
 
@@ -687,18 +686,16 @@ plainConfigFor config = config {
     outputFolder = outputFolderName </> "plain" </> makeRelative outputFolderName (outputFolder config)
   }
 
--- | Whether a deployment is built with the coverage, and whether its dependencies are instrumented too.
-data Instrumentation = NoCoverage | Coverage | CoverageWithDeps
-  deriving (Eq, Show)
-
--- | The configuration of a deployment with its instrumentation; one with the coverage is built in output/coverage.
-coverageConfigFor :: Instrumentation -> TerminaConfig -> TerminaConfig
-coverageConfigFor NoCoverage config = config
-coverageConfigFor instrumentation config = config {
-    coverage = True,
-    coverageDeps = instrumentation == CoverageWithDeps,
-    outputFolder = outputFolderName </> "coverage" </> makeRelative outputFolderName (outputFolder config)
-  }
+-- | The configuration of a deployment with its instrumentation; an instrumented
+-- one is built in the folder of its instrumentation under the output, as
+-- output/coverage for the coverage.
+instrumentationConfigFor :: Instrumentation -> TerminaConfig -> TerminaConfig
+instrumentationConfigFor instr config = case instrumentationFolderName instr of
+    Nothing -> config { instrumentation = NoInstrumentation }
+    Just folder -> config {
+        instrumentation = instr,
+        outputFolder = outputFolderName </> folder </> makeRelative outputFolderName (outputFolder config)
+      }
 
 -- | The configuration of the application, or nothing in a library.
 appConfig :: Manifest -> Maybe TerminaConfig

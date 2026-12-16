@@ -48,7 +48,7 @@ import Core.AST (TerminaModule'(..), ModuleImport'(..))
 import Semantic.Environment (makeInitialGlobalEnv, Environment)
 import Semantic.Types (SemanticAnn)
 
-import Configuration.Configuration (defaultConfig, TerminaConfig (..), DeploymentKind (..))
+import Configuration.Configuration (defaultConfig, TerminaConfig (..), DeploymentKind (..), Instrumentation (..))
 import Configuration.Platform (Platform(..))
 import Generator.Environment (getPlatformInitialGlobalEnv)
 import Generator.CodeGen.Module (runGenSourceFile, runGenHeaderFile)
@@ -379,7 +379,7 @@ runFullBuild input = buildAndRenderModule "test" [("test", input)]
 -- | The instrumented C of @target@ and the map of its coverage, or a failure in both.
 runCoverageBuild :: QualifiedName -> [(QualifiedName, String)] -> (Text, Text)
 runCoverageBuild target sources =
-  let cfg = configParams { coverage = True } in
+  let cfg = configParams { instrumentation = Coverage } in
   case runProjectPipeline cfg sources of
     Left err -> (failMessage err, failMessage err)
     Right result ->

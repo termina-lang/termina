@@ -2,7 +2,8 @@
 
 -- | The coverage of the sources of a project, from the maps and the results of the runs.
 module Runner.CoverageModel (
-    Point(..), pointLine, ModuleMap(..), ModuleFlags(..), RunResult(..),
+    Point(..), pointLine, ModuleMap(..), CoverageBody(..), CoverageMap, mapPoints, mapStatements, mapWitnesses,
+    ModuleFlags(..), RunResult(..),
     Outcomes(..), Condition(..), Decision(..), Case(..), Function(..), SourceCoverage(..),
     gatherSources,
     Totals(..), noTotals, addTotals, sourceTotals
@@ -14,6 +15,8 @@ import Data.List (dropWhileEnd, isSuffixOf, sortOn)
 import qualified Data.Map.Strict as M
 import Data.Maybe (fromMaybe)
 import qualified Data.Text as T
+
+import Utils.InstrumentationMap (ModuleMap(..))
 
 -- | A point of a map
 data Point = Point {
@@ -48,25 +51,29 @@ instance FromJSON Point where
 
         position p = case p of { [l, c] -> (l, c); _ -> (0, 0) }
 
--- | The map of a module
-data ModuleMap = ModuleMap {
-    mapModule :: String,
-    mapStamp :: String,
-    -- | The version of termina that built it, none in a map of an older one
-    mapTermina :: Maybe String,
-    mapSource :: FilePath,
-    -- | The SHA-256 of its source when it was built
-    mapSourceHash :: Maybe String,
-    mapPoints :: [Point],
+-- | The body of the map of a module with the coverage
+data CoverageBody = CoverageBody {
+    bodyPoints :: [Point],
     -- | The flags of its array of the statements, and the rows of its array of the witnesses
-    mapStatements :: Integer,
-    mapWitnesses :: Integer
+    bodyStatements :: Integer,
+    bodyWitnesses :: Integer
   }
 
-instance FromJSON ModuleMap where
+instance FromJSON CoverageBody where
     parseJSON = withObject "map" $ \o ->
-        ModuleMap <$> o .: "module" <*> o .: "stamp" <*> o .:? "termina" <*> o .: "source"
-                  <*> o .:? "source-sha256" <*> o .: "points" <*> o .: "statements" <*> o .: "witnesses"
+        CoverageBody <$> o .: "points" <*> o .: "statements" <*> o .: "witnesses"
+
+-- | The map of a module with the coverage
+type CoverageMap = ModuleMap CoverageBody
+
+mapPoints :: CoverageMap -> [Point]
+mapPoints = bodyPoints . mapBody
+
+mapStatements :: CoverageMap -> Integer
+mapStatements = bodyStatements . mapBody
+
+mapWitnesses :: CoverageMap -> Integer
+mapWitnesses = bodyWitnesses . mapBody
 
 -- | The flags of a module in a result
 data ModuleFlags = ModuleFlags {
@@ -175,7 +182,7 @@ data Value =
     | CaseValue (Maybe Entry)
 
 -- | The coverage of each source in any of the runs, its points matched by kind and place
-gatherSources :: M.Map FilePath [String] -> [(RunResult, [(ModuleFlags, ModuleMap)])] -> [SourceCoverage]
+gatherSources :: M.Map FilePath [String] -> [(RunResult, [(ModuleFlags, CoverageMap)])] -> [SourceCoverage]
 gatherSources texts runs =
     [ sourceOf path values (M.findWithDefault False path linked) | (path, values) <- M.toList bySource ]
 

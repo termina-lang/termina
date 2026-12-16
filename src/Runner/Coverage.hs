@@ -6,36 +6,22 @@ module Runner.Coverage (
 ) where
 
 import Generator.CodeGen.Coverage (statementsArrayName, witnessesArrayName)
-import Runner.CoverageModel (ModuleMap(..))
+import Runner.CoverageModel (CoverageMap, ModuleMap(..), mapStatements, mapWitnesses)
 import Runner.Symbols (definedSymbols)
+import Utils.InstrumentationMap (readModuleMaps)
 
-import Control.Exception (IOException, try)
 import Control.Monad (forM)
 import Data.Aeson
 import Data.Aeson.Encode.Pretty (Config(..), defConfig, encodePretty', keyOrder)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy as BL
-import Data.List (isSuffixOf)
 import qualified Data.Text as T
-import System.Directory (createDirectoryIfMissing, doesDirectoryExist, doesFileExist)
+import System.Directory (createDirectoryIfMissing, doesFileExist)
 import System.FilePath ((</>), (<.>), takeDirectory)
-import Utils.Files (filesUnder)
 
--- | The maps under the folder map of an instrumented build
-readMaps :: FilePath -> IO (Either String [ModuleMap])
-readMaps folder = do
-    let mapsFolder = folder </> "map"
-    exists <- doesDirectoryExist mapsFolder
-    if not exists
-        then return (Left ("the build in " ++ folder ++ " has no coverage maps"))
-        else do
-            files <- filter (".json" `isSuffixOf`) <$> filesUnder mapsFolder
-            read' <- forM files $ \file -> do
-                bytes <- try (BL.readFile (mapsFolder </> file))
-                return $ case bytes of
-                    Left err -> Left (file ++ ": " ++ show (err :: IOException))
-                    Right b -> either (\e -> Left (file ++ ": " ++ e)) Right (eitherDecode b)
-            return (sequence read')
+-- | The maps of the coverage of an instrumented build
+readMaps :: FilePath -> IO (Either String [CoverageMap])
+readMaps = readModuleMaps "coverage"
 
 -- | The arrays that the symbol table of the binary defines, or none and a warning when it cannot be read
 linkedArrays :: FilePath -> [(String, Integer)] -> IO ([(String, Integer)], Maybe String)
@@ -71,21 +57,21 @@ readDumps folder arrays = do
     return (concat <$> sequence found)
 
 -- | The symbol and the size in bytes of each array of the flags
-coverageArrays :: [ModuleMap] -> [(String, Integer)]
+coverageArrays :: [CoverageMap] -> [(String, Integer)]
 coverageArrays maps = concat
     [ [ (statementsArrayName (mapModule m), mapStatements m) | mapStatements m > 0 ]
       ++ [ (witnessesArrayName (mapModule m), 2 * mapWitnesses m) | mapWitnesses m > 0 ]
     | m <- maps ]
 
 -- | Writes the result of a run of a test over the one of its previous run, with the summary of its verdicts as its end
-writeTestResult :: FilePath -> String -> String -> String -> String -> String -> [ModuleMap] -> [(String, BS.ByteString)] -> IO FilePath
+writeTestResult :: FilePath -> String -> String -> String -> String -> String -> [CoverageMap] -> [(String, BS.ByteString)] -> IO FilePath
 writeTestResult outputRoot testName plt started ended end =
     writeResult (outputRoot </> "coverage" </> "runs" </> ("test-" ++ testName ++ "-" ++ plt) <.> "json")
         [ "kind" .= ("test" :: T.Text), "test" .= testName, "platform" .= plt, "started" .= started, "ended" .= ended,
           "end" .= end ]
 
 -- | Writes the result of a campaign of the application, named by its start time, with its reboots when they are known
-writeAppResult :: FilePath -> String -> String -> String -> String -> Maybe Int -> [ModuleMap] -> [(String, BS.ByteString)] -> IO FilePath
+writeAppResult :: FilePath -> String -> String -> String -> String -> Maybe Int -> [CoverageMap] -> [(String, BS.ByteString)] -> IO FilePath
 writeAppResult outputRoot plt started ended end reboots =
     writeResult (outputRoot </> "coverage" </> "runs" </> ("app-" ++ plt ++ "-" ++ map noColon started) <.> "json")
         ([ "kind" .= ("app" :: T.Text), "platform" .= plt, "started" .= started, "ended" .= ended,
@@ -96,7 +82,7 @@ writeAppResult outputRoot plt started ended end reboots =
     noColon c = if c == ':' then '-' else c
 
 -- | Writes a result with its fields and, for each module, its stamp and its flags
-writeResult :: FilePath -> [(Key, Value)] -> [ModuleMap] -> [(String, BS.ByteString)] -> IO FilePath
+writeResult :: FilePath -> [(Key, Value)] -> [CoverageMap] -> [(String, BS.ByteString)] -> IO FilePath
 writeResult file fields maps dumps = do
     let modules = [ object [
                         "module" .= mapModule m,

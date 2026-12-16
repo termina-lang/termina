@@ -141,7 +141,7 @@ withCode :: [SourceCoverage] -> [SourceCoverage]
 withCode = filter (not . M.null . sourceLines)
 
 -- | The .info of the runs: a TN per run, an SF per source, values 0 or 1 and branches named by their text
-infoOf :: M.Map FilePath [String] -> [(RunResult, [(ModuleFlags, ModuleMap)])] -> String
+infoOf :: M.Map FilePath [String] -> [(RunResult, [(ModuleFlags, CoverageMap)])] -> String
 infoOf texts runs = concat [ concatMap (section r) (withCode (gatherSources texts [c])) | c@(r, _) <- runs ]
 
   where

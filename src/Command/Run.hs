@@ -61,23 +61,23 @@ runCmdArgsParser = RunCmdArgs
 -- | Builds the application if needed and runs it until a Ctrl-C, the timeout or its end
 runCommand :: Output -> RunCmdArgs -> IO ()
 runCommand console (RunCmdArgs mProfile offline seconds withGdb mServer gdbPorts mXsdb) =
-    runApplication console NoCoverage mProfile offline seconds withGdb mServer gdbPorts mXsdb
+    runApplication console NoInstrumentation mProfile offline seconds withGdb mServer gdbPorts mXsdb
 
 -- | Runs the application built with its instrumentation
 runApplication :: Output -> Instrumentation -> Maybe ProjectProfile -> Bool -> Maybe Integer -> Bool -> Maybe Server -> [(Platform, Int)] -> Maybe Server -> IO ()
-runApplication console instrumentation mProfile offline seconds withGdb mServer gdbPorts mXsdb = do
+runApplication console instr mProfile offline seconds withGdb mServer gdbPorts mXsdb = do
     ports <- either (dieWithError console)return (checkGdbPorts gdbPorts)
-    let withCoverage = instrumentation /= NoCoverage
     refuseLocalFoldersInRelease console SelectApp Nothing mProfile
     project <- loadProject console (Update (if offline then Offline else Reuse BuildCommand))
     let manifest = loadedManifest project
     plain <- maybe (dieWithError console "termina run needs an application, and the project is a library") return
         (appDeploymentIn mProfile manifest)
-    let deployment = plain { deploymentConfig = coverageConfigFor instrumentation (deploymentConfig plain) }
+    let deployment = plain { deploymentConfig = instrumentationConfigFor instr (deploymentConfig plain) }
         config = deploymentConfig deployment
+        withCoverage = hasCoverage config
         plt = deploymentPlatform deployment
         binary = outputFolder config </> "bin" </> T.unpack (name config)
-        buildArgs = BuildCmdArgs False False Nothing SelectApp Nothing mProfile offline NoCoverage
+        buildArgs = BuildCmdArgs False False Nothing SelectApp Nothing mProfile offline NoInstrumentation
     warnLocalFolders console project [deployment]
     void (buildDeployment console buildArgs project deployment)
     host <- gdbHost mServer
