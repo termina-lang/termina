@@ -75,7 +75,7 @@ everyElement = unlines
   , "    }"
   , ""
   , "    /** Doc method. */"
-  , "    method clamp(&priv self, v : u32) -> u32 {"
+  , "    method clamp(&self, v : u32) -> u32 {"
   , "        /// Doc declaration."
   , "        var r : u32 = v;"
   , "        /// Doc if."

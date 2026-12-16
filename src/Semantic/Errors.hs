@@ -137,6 +137,8 @@ data Error
   | ETestChannelDiscardBox (TerminaType SemanticAnn) -- ^ discard on a TestChannel of boxes (SE-246)
   | ESystemInterfaceNotProvidable Identifier -- ^ A system interface provided or extended by the program (SE-247)
   | EMemberFunctionCallStrongerSelf Identifier AccessKind Location AccessKind -- ^ Call to a member function of the class whose self reference is stronger than the caller's (SE-248)
+  | EMethodOnlyReadsSelf Identifier AccessKind -- ^ Method with &priv self or &mut self that only reads self (SE-249)
+  | EFixedLocationReadFromImmutableSelf Identifier -- ^ Read of a fixed-location field through &self (SE-250)
   | EInvalidArrayType (TerminaType SemanticAnn) -- ^ Invalid array type
   | EInvalidBoxType (TerminaType SemanticAnn) -- ^ Invalid box type
   | ENoTypeFound Identifier -- ^ Type not found
@@ -1166,6 +1168,14 @@ instance Diagnosable Error where
                 <> ", and it is called through " <> emph (selfReference callerAk) <> ".\n"
                 <> "A member function calls only those of its class that take the same self reference or a weaker one: "
                 <> "&self is weaker than &priv self, which is weaker than &mut self.")
+    describe (EMethodOnlyReadsSelf ident ak) =
+        diagnostic "SE-249" "method that only reads self"
+            ("Method " <> emph (T.pack ident) <> " takes " <> emph (selfReference ak) <> ", and it only reads self.\n"
+                <> "Declare it with &self.")
+    describe (EFixedLocationReadFromImmutableSelf field) =
+        diagnostic "SE-250" "read of a fixed-location field through &self"
+            ("Field " <> emph (T.pack field) <> " is a fixed location, and reading it can change the device behind it.\n"
+                <> "Only a member function that takes &priv self or &mut self can read it.")
 
     -- | The two clauses below pick their detail with a case, which the script
     -- that moved the rest of this table does not read, so they were moved by

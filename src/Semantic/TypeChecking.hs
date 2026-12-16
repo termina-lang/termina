@@ -34,7 +34,6 @@ import Semantic.TypeChecking.TypeDefinition
 import Semantic.TypeChecking.Expression
 import Semantic.Modifiers (Declaration(..))
 import Semantic.Environment
-import Utils.Monad
 import qualified Data.Set as S
 
 typeElement :: AnnASTElement ParserAnn

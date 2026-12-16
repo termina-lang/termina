@@ -90,7 +90,7 @@ spec = describe "Variable usage: the value of a &mut parameter" $ do
        "};\n" ++
        "resource class C provides I {\n" ++
        "    n : u32;\n" ++
-       "    method m(&mut self, x : &mut u32) {\n" ++
+       "    method m(&self, x : &mut u32) {\n" ++
        "        *x = self->n;\n" ++
        "        return;\n" ++
        "    }\n" ++

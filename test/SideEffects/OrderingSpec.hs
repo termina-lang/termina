@@ -340,7 +340,7 @@ spec = do
         \};\n\
         \resource class Driver provides DriverInterface {\n\
         \    registers : loc Registers;\n\
-        \    method is_ready(&self) -> bool {\n\
+        \    method is_ready(&priv self) -> bool {\n\
         \        return self->registers.status == 0 : u32;\n\
         \    }\n\
         \    procedure check(&mut self, flag : bool, ret : &mut bool) {\n\

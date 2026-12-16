@@ -1,0 +1,18 @@
+interface Interface0 {
+    procedure proc0(&mut self);
+};
+
+resource class Resource0 provides Interface0 {
+
+    count : u32;
+
+    method get(&priv self) -> u32 {
+        return self->count;
+    }
+
+    procedure proc0(&mut self) {
+        self->count = self->get() + 1;
+        return;
+    }
+
+};

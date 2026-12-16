@@ -32,7 +32,6 @@ import qualified Data.List as L
 import qualified Control.Monad.State as ST
 import Semantic.Environment
 import Configuration.Platform (strictAlignment)
-import Utils.Monad
 import Semantic.Utils
 
 checkObjectNotMoved :: Location -> SAST.Object a -> SemanticMonad (SAST.Object a)
@@ -560,6 +559,7 @@ typeMemberFunctionCall ann ak obj_ty (Ident ident identAnn) args =
                 Just (ak', ps, _, anns) -> do
                   unless (selfReferenceAllows ak ak')
                     (throwError $ annotateError memberLoc (EMemberFunctionCallStrongerSelf ident ak' (getLocation anns) ak))
+                  when (ak' /= Immutable) markSelfWritten
                   let (psLen , asLen ) = (length ps, length args)
                   -- Check that the number of parameters are OK
                   when (psLen < asLen) (throwError $ annotateError (getLocation ann) (EMemberFunctionCallExtraArgs (ident, ps, getLocation anns) (fromIntegral asLen)))
@@ -584,7 +584,7 @@ typeMemberFunctionCall ann ak obj_ty (Ident ident identAnn) args =
                   let loc = getLocation procAnn
                   -- | Check that the access kind is correct.
                   -- If the self reference is immutable, we cannot call a mutable procedure.
-                  when (ak == Immutable && ak' /= Immutable) (throwError $ annotateError memberLoc EInvalidAccessToProcedureFromImmutableSelfReference)
+                  when (ak' /= Immutable) mutableCall
                   let (psLen , asLen) = (length ps, length args)
                   when (psLen < asLen) (throwError $ annotateError (getLocation ann) (EProcedureCallExtraArgs (ident, ps, loc) (fromIntegral asLen)))
                   when (psLen > asLen) (throwError $ annotateError (getLocation ann) (EProcedureCallMissingArgs (ident, ps, loc) (fromIntegral asLen)))
@@ -596,7 +596,7 @@ typeMemberFunctionCall ann ak obj_ty (Ident ident identAnn) args =
             _ -> throwError $ annotateError Internal EExpectedInterfaceType
       }
     TAccessPort (TAllocator ty_pool) -> do
-      when (ak == Immutable) (throwError $ annotateError memberLoc EInvalidAccessToProcedureFromImmutableSelfReference)
+      mutableCall
       case ident of
         "alloc" ->
           case args of
@@ -626,7 +626,7 @@ typeMemberFunctionCall ann ak obj_ty (Ident ident identAnn) args =
             [] -> throwError $ annotateError (getLocation ann) (EProcedureCallMissingArgs ("load", [builtinParameter "p" (TReference Out ty_atomic)], Builtin) 0)
             _ -> throwError $ annotateError (getLocation ann) (EProcedureCallExtraArgs ("load", [builtinParameter "p" (TReference Out ty_atomic)], Builtin) (fromIntegral (length args)))
         "store" -> do
-          when (ak == Immutable) (throwError $ annotateError memberLoc EInvalidAccessToProcedureFromImmutableSelfReference)
+          mutableCall
           case args of
             [value] -> do
               typed_value <- catchMismatch (getLocation ann) (EProcedureCallArgTypeMismatch ("store", builtinParameter "v" ty_atomic, Builtin) 0)
@@ -653,7 +653,7 @@ typeMemberFunctionCall ann ak obj_ty (Ident ident identAnn) args =
               throwError $ annotateError (getLocation ann) (EProcedureCallMissingArgs ("load_index", [builtinParameter "idx" TUSize, builtinParameter "p" (TReference Out ty_atomic)], Builtin) (fromIntegral (length args)))
               else throwError $ annotateError (getLocation ann) (EProcedureCallExtraArgs ("load_index", [builtinParameter "idx" TUSize, builtinParameter "p" (TReference Out ty_atomic)], Builtin) (fromIntegral (length args)))
         "store_index" -> do
-          when (ak == Immutable) (throwError $ annotateError memberLoc EInvalidAccessToProcedureFromImmutableSelfReference)
+          mutableCall
           case args of
             [index, retval] -> do
               typed_idx <- catchMismatch (getLocation ann) (EProcedureCallArgTypeMismatch ("store_index", builtinParameter "idx" TUSize, Builtin) 0)
@@ -670,7 +670,7 @@ typeMemberFunctionCall ann ak obj_ty (Ident ident identAnn) args =
           typeBuiltinArgs "fetch_add_index" [builtinParameter "idx" TUSize, builtinParameter "v" ty_atomic, builtinParameter "p" (TReference Out ty_atomic)]
         _ -> throwError $ annotateError memberLoc (EUnknownProcedure ident)
     TOutPort ty -> do
-      when (ak == Immutable) (throwError $ annotateError memberLoc EInvalidAccessToOutPortFromImmutableSelfReference)
+      mutableSelf EInvalidAccessToOutPortFromImmutableSelfReference
       case ident of
         -- send(T)
         "send" ->
@@ -682,7 +682,7 @@ typeMemberFunctionCall ann ak obj_ty (Ident ident identAnn) args =
             _ -> throwError $ annotateError (getLocation ann) (EOutboundPortSendInvalidNumArgs (fromIntegral $ length args))
         _ -> throwError $ annotateError (getLocation ann) $ EOutboundPortInvalidProcedure ident
     TAccessPort (TDequeAccess ty_deque) -> do
-      when (ak == Immutable) (throwError $ annotateError memberLoc EInvalidAccessToProcedureFromImmutableSelfReference)
+      mutableCall
       let opt = builtinParameter "opt" (TReference Out (TOption (TBoxSubtype ty_deque)))
           box = builtinParameter "element" (TBoxSubtype ty_deque)
       case ident of
@@ -718,7 +718,11 @@ typeMemberFunctionCall ann ak obj_ty (Ident ident identAnn) args =
 
     -- | A procedure that changes the component cannot be called through an
     -- immutable self reference
-    mutableCall = when (ak == Immutable) (throwError $ annotateError memberLoc EInvalidAccessToProcedureFromImmutableSelfReference)
+    mutableCall = mutableSelf EInvalidAccessToProcedureFromImmutableSelfReference
+
+    -- | A call that writes through self, which an immutable self reference
+    -- cannot make
+    mutableSelf err = if ak == Immutable then throwError (annotateError memberLoc err) else markSelfWritten
 
     -- | Whether a self reference can call a member function of its class that
     -- takes the other: &self < &priv self < &mut self
@@ -754,9 +758,24 @@ typeMemberFunctionCall ann ak obj_ty (Ident ident identAnn) args =
 -- tyeGlobalObject looks up only in the global environment
 typeRHSObject, typeLHSObject, typeGlobalObject :: Object ParserAnn
   -> SemanticMonad (SAST.Object SemanticAnn)
-typeRHSObject = typeObject getRHSVarTy
+typeRHSObject obj = do
+  typed_obj <- typeObject getRHSVarTy obj
+  readFixedLocation typed_obj
+  return typed_obj
 typeLHSObject = typeObject getLHSVarTy
 typeGlobalObject = typeObject getGlobalVarTy
+
+-- | The read of a fixed-location field can change the device behind it, so it
+-- is a write through self, which an immutable self reference cannot make.
+readFixedLocation :: SAST.Object SemanticAnn -> SemanticMonad ()
+readFixedLocation obj = do
+  field <- fixedLocationReference obj
+  (ak, _) <- getObjType obj
+  mapM_ (\ident ->
+          if ak == Immutable
+            then throwError $ annotateError (getLocation (getAnnotation obj)) (EFixedLocationReadFromImmutableSelf ident)
+            else markSelfWritten)
+        field
 ----------------------------------------
 
 -- | Types the modifiers of a declaration, which must be among those that it
@@ -1651,7 +1670,7 @@ typeExpression expectedType typeObj (ReferenceExpression refKind rhs_e pann) =
           return (SAST.ReferenceExpression refKind typed_obj (buildExpAnn pann (TReference refKind ty)))
         _ -> do
           -- | Check if the we are allowed to create that kind of reference from the object
-          checkReferenceAccessKind obj_ak
+          checkReferenceAccessKind typed_obj obj_ak
           checkExpectedTy (getLocation pann) expectedType (TReference refKind obj_type)
           return (SAST.ReferenceExpression refKind typed_obj (buildExpAnn pann (TReference refKind obj_type)))
 
@@ -1669,11 +1688,13 @@ typeExpression expectedType typeObj (ReferenceExpression refKind rhs_e pann) =
         _ -> return expr
     evalArraySizeExpr expr = return expr
 
-    checkReferenceAccessKind :: AccessKind -> SemanticMonad ()
-    checkReferenceAccessKind obj_ak =
+    -- | A writable reference to an object writes it.
+    checkReferenceAccessKind :: SAST.Object SemanticAnn -> AccessKind -> SemanticMonad ()
+    checkReferenceAccessKind obj obj_ak =
       case (obj_ak, writable refKind) of
         (Immutable, True) -> throwError $ annotateError (getLocation pann) EMutableReferenceToImmutable
         (Private, True) -> throwError $ annotateError (getLocation pann) EMutableReferenceToPrivate
+        (_, True) -> markWriteOf obj
         _ -> return ()
 
     -- | A reference to the part of an array object with elements of the type.
@@ -1681,7 +1702,7 @@ typeExpression expectedType typeObj (ReferenceExpression refKind rhs_e pann) =
       -> SAST.Expression SemanticAnn -> SAST.Expression SemanticAnn
       -> SemanticMonad (SAST.Expression SemanticAnn)
     sliceOf arrObj obj_ak ty typed_lower typed_upper = do
-      checkReferenceAccessKind obj_ak
+      checkReferenceAccessKind arrObj obj_ak
       case expectedType of
         Just (TReference ak (TArray ts rawSize)) -> do
           unless (sameTy ty ts) (throwError $ annotateError (getLocation pann) $ EMismatch ts ty)

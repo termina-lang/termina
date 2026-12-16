@@ -49,7 +49,13 @@ data Environment
  -- | The modules of the dependencies, which the project cannot change, so a
  -- collision with one of their names is reported in the project
  , dependencyModules :: S.Set QualifiedName
+ -- | How the member function being typed uses self
+ , selfUse :: SelfUse
  }
+
+-- | How a member function uses self: not at all, only to read, or to write.
+data SelfUse = SelfUnused | SelfRead | SelfWritten
+  deriving (Eq, Ord, Show)
 
 -- | Identifiers that a program declares at the top level, each with the
 -- location of its declaration. The constexpr declarations are in, even though
@@ -366,7 +372,7 @@ makeInitialGlobalEnv Nothing plt pltEnvironment =
 -- well: they are as taken as the ones the project declares, and nothing else
 -- fills that map for them.
 makeEnvironment :: [GlobalDecl SemanticAnn] -> Platform -> Bool -> Environment
-makeEnvironment decls plt isTest = ExprST globalEnv M.empty M.empty S.empty (M.map (getLocation . getAnnotation) globalEnv) plt isTest S.empty
+makeEnvironment decls plt isTest = ExprST globalEnv M.empty M.empty S.empty (M.map (getLocation . getAnnotation) globalEnv) plt isTest S.empty SelfUnused
 
   where
 

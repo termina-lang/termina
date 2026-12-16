@@ -20,7 +20,6 @@ import Semantic.Errors
 import Semantic.Monad
 import Data.Maybe
 import Parser.Types
-import Utils.Monad
 import Semantic.TypeChecking.Expression
 import qualified Data.Map.Strict as M
 
@@ -58,6 +57,7 @@ typeStatement _retTy (AssignmentStmt lhs_o rhs_expr anns) = do
   let (lhs_o_typed, lhs_o_ak, lhs_o_type) =
         maybe (lhs_o_typed', lhs_o_ak', lhs_o_type') (unBox lhs_o_typed', Mutable, ) (isBox lhs_o_type')
   unless (lhs_o_ak /= Immutable) (throwError $ annotateError (getLocation anns) EAssignmentToImmutable)
+  markWriteOf lhs_o_typed
   -- | A value assigned to a fixed location has the type of the located object
   let lhs_value_type = case lhs_o_type of
         TFixedLocation ty -> ty

@@ -24,10 +24,10 @@ import Core.Utils
 import Control.Monad
 import Control.Monad.Except
 import qualified Control.Monad.State.Strict as ST
-import Utils.Monad
 
 import Control.Monad.State
 import Semantic.Utils
+import Core.Tree (rootIdentOf)
 import qualified Data.Set as S
 
 type SemanticMonad = ExceptT SemanticErrors (ST.State Environment)
@@ -36,6 +36,37 @@ type SemanticMonad = ExceptT SemanticErrors (ST.State Environment)
 
 ----------------------------------------
 -- Monadic helpers.
+
+-- | Runs a computation in a local scope: the state is restored afterwards,
+-- except for how the member function being typed uses self.
+localScope :: SemanticMonad a -> SemanticMonad a
+localScope comp = do
+  prevst <- get
+  res <- comp
+  use <- gets selfUse
+  put prevst { selfUse = use }
+  return res
+
+-- | Takes note of a use of self by the member function being typed.
+markSelfUse :: SelfUse -> SemanticMonad ()
+markSelfUse use = modify (\st -> st { selfUse = max use (selfUse st) })
+
+-- | Takes note that the member function being typed writes through self.
+markSelfWritten :: SemanticMonad ()
+markSelfWritten = markSelfUse SelfWritten
+
+-- | Runs a computation and tells how it uses self.
+selfUseOf :: SemanticMonad a -> SemanticMonad (a, SelfUse)
+selfUseOf comp = do
+  modify (\st -> st { selfUse = SelfUnused })
+  res <- comp
+  use <- gets selfUse
+  return (res, use)
+
+-- | Takes note of a write to an object, which is a write through self when the
+-- object is part of self.
+markWriteOf :: Object SemanticAnn -> SemanticMonad ()
+markWriteOf obj = when (rootIdentOf semanticTree obj == "self") markSelfWritten
 
 -- | Execute computations in a temporal state wihtout
 -- modifying current state.
@@ -198,13 +229,14 @@ insertLocalVariables loc = mapM_ (\case
 
 -- | Get the type of a local (already) defined object. If it is not defined throw an error.
 getLocalObjTy :: Location -> Identifier -> SemanticMonad (AccessKind, TerminaType SemanticAnn)
-getLocalObjTy loc ident =
-  gets local >>=
+getLocalObjTy loc ident = do
+  when (ident == "self") (markSelfUse SelfRead)
   -- | Get local objects map and check if |ident| is a member of that map
-  (\case {
-      Just ob -> return . element $ ob;
-      Nothing -> throwError $ annotateError loc (ENotNamedObject ident)
-  }) . M.lookup ident
+  gets local >>=
+    (\case {
+        Just ob -> return . element $ ob;
+        Nothing -> throwError $ annotateError loc (ENotNamedObject ident)
+    }) . M.lookup ident
 
 -- | Get the declaration of a global name. If it is not defined throw an error.
 getGlobalEntry :: Location -> Identifier -> SemanticMonad (GlobalDecl SemanticAnn)

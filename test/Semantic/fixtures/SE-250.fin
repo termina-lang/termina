@@ -1,0 +1,23 @@
+struct Registers {
+    status : u32;
+};
+
+interface Interface0 {
+    procedure proc0(&mut self);
+};
+
+resource class Resource0 provides Interface0 {
+
+    registers : loc Registers;
+    count : u32;
+
+    method status(&self) -> u32 {
+        return self->registers.status;
+    }
+
+    procedure proc0(&mut self) {
+        self->count = self->status();
+        return;
+    }
+
+};

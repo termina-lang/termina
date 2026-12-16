@@ -60,6 +60,7 @@ progMethod runBody =
     "resource class R provides IR {\n" ++
     "    counter : u32;\n" ++
     "    method update(&mut self, v : &mut u32) {\n" ++
+    "        self->counter = self->counter + 1;\n" ++
     "        *v = *v + self->counter;\n" ++
     "        return;\n" ++
     "    }\n" ++

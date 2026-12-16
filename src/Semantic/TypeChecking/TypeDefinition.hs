@@ -21,6 +21,7 @@ import Control.Monad.Except
 import Semantic.Errors
 -- Semantic Monad
 import Semantic.Monad
+import Semantic.Environment (SelfUse (..))
 
 import Utils.Graph
 
@@ -31,7 +32,6 @@ import qualified Data.List  (map)
 import Data.Maybe
 
 import Parser.Types
-import Utils.Monad
 import Semantic.TypeChecking.Statement
 import Semantic.TypeChecking.Expression
 import Semantic.Modifiers (Declaration(..))
@@ -354,7 +354,7 @@ typeTypeDefinition ann (Class kind ident members provides mds_ts) =
             ClassMethod ak mIdent ps_ts mts mbody mann -> do
               mty <- mapM (typeTypeSpecifier (getLocation mann) typeGlobalObject >=>
                   (\ty -> checkReturnType (getLocation mann) (SAST.terminaType ty) >> return ty)) mts
-              (ps_ty, typed_bret) <- localScope $ do 
+              ((ps_ty, typed_bret), use) <- selfUseOf $ localScope $ do
                   insertLocalImmutObj (getLocation mann) "self" (TReference ak (TGlobal kind (identName ident)))
                   ps_ty <- forM ps_ts (\param@(Parameter paramId _ pann) -> do
                       typedParam <- typeParameter (getLocation mann) param
@@ -362,6 +362,10 @@ typeTypeDefinition ann (Class kind ident members provides mds_ts) =
                       return typedParam)
                   typed_bret <- typeBlock (SAST.terminaType <$> mty) mbody
                   return (ps_ty, typed_bret)
+              -- | A method that only reads self takes &self; one that does
+              -- not use it is reported by the variable usage check
+              when (ak /= Immutable && use == SelfRead)
+                (throwError $ annotateError (getLocation (identAnnotation mIdent)) (EMethodOnlyReadsSelf (identName mIdent) ak))
               let newMth = SAST.ClassMethod ak (binderIdent mIdent) ps_ty mty typed_bret (buildExpAnn mann (maybe TUnit SAST.terminaType mty))
               return (newMth : prevMembers)
             ClassViewer mIdent ps_ts mts mbody mann -> do
