@@ -9,10 +9,12 @@ module Runner.Trace (
     parseHeader,
     coreItems,
     itemsRead,
+    traceOf,
     writeTraceRun
 ) where
 
 import Data.Aeson (Value, object, (.=))
+import Data.Aeson.Types (Pair)
 import Data.Aeson.Encode.Pretty (Config(..), defConfig, encodePretty', keyOrder)
 import Data.Bits (shiftL, (.&.), (.|.))
 import qualified Data.ByteString as BS
@@ -84,27 +86,36 @@ coreItems header buffers
 itemsRead :: (BS.ByteString, Integer) -> Integer
 itemsRead (bytes, lost) = fromIntegral (BS.length bytes `div` 8) - (if lost > 0 then 1 else 0)
 
--- | Writes the folder of a run of the application: a .bin per core and run.json
-writeTraceRun :: FilePath -> String -> String -> String -> String -> Int -> String -> BS.ByteString -> TraceHeader
-    -> [ModuleMap Value] -> [(BS.ByteString, Integer)] -> IO FilePath
-writeTraceRun outputRoot plt started ended end reboots terminaVersion binary header maps cores = do
-    let folder = outputRoot </> "trace" </> "runs" </> ("app-" ++ plt ++ "-" ++ map noColon started)
-        files = [ ("core" ++ show n) <.> "bin" | n <- [0 .. length cores - 1] ]
-    createDirectoryIfMissing True folder
-    mapM_ (\(file, (bytes, _)) -> BS.writeFile (folder </> file) bytes) (zip files cores)
-    let result = object
-            [ "kind" .= ("app" :: String), "platform" .= plt, "termina" .= terminaVersion
-            , "binary-sha256" .= sha256Hex (BL.fromStrict binary)
-            , "started" .= started, "ended" .= ended, "end" .= end, "reboots" .= reboots
-            , "frequency" .= headerFrequency header, "tick" .= headerTick header, "capacity" .= headerItems header
-            , "cores" .= [ object [ "file" .= file, "sha256" .= sha256Hex (BL.fromStrict bytes)
-                                  , "items" .= itemsRead (bytes, lost), "lost" .= lost ]
-                         | (file, (bytes, lost)) <- zip files cores ]
-            , "modules" .= [ object [ "module" .= mapModule m, "stamp" .= mapStamp m ] | m <- maps ] ]
-        keys = ["kind", "platform", "termina", "binary-sha256", "started", "ended", "end", "reboots",
-                "frequency", "tick", "capacity", "cores", "file", "sha256", "items", "lost", "modules", "module", "stamp"]
-    BL.writeFile (folder </> "run.json") (encodePretty' defConfig { confCompare = keyOrder keys } result)
-    return folder
+-- | The descriptor and the items of each core, from the objects dumped at the end of a run
+traceOf :: [(String, BS.ByteString)] -> Either String (TraceHeader, [(BS.ByteString, Integer)])
+traceOf objects = do
+    header <- maybe (Left "the descriptor of the trace was not dumped") parseHeader (lookup "termina__trace__header" objects)
+    cores <- maybe (Left "the buffers of the trace were not dumped") (coreItems header) (lookup "termina__trace__buffers" objects)
+    return (header, cores)
+
+-- | Writes the folder of a run under the output, named after it without colons, with a .bin per core and run.json,
+-- given the fields that tell the run, the version of termina, the binary, the maps and the objects dumped at its end
+writeTraceRun :: FilePath -> String -> [Pair] -> String -> BS.ByteString -> [ModuleMap Value] -> [(String, BS.ByteString)]
+    -> IO (Either String (FilePath, Integer, Integer))
+writeTraceRun outputRoot runName fields terminaVersion binary maps objects =
+    case traceOf objects of
+        Left err -> return (Left err)
+        Right (header, cores) -> do
+            let folder = outputRoot </> "trace" </> "runs" </> map noColon runName
+                files = [ ("core" ++ show n) <.> "bin" | n <- [0 .. length cores - 1] ]
+            createDirectoryIfMissing True folder
+            mapM_ (\(file, (bytes, _)) -> BS.writeFile (folder </> file) bytes) (zip files cores)
+            let result = object $ fields ++
+                    [ "termina" .= terminaVersion, "binary-sha256" .= sha256Hex (BL.fromStrict binary)
+                    , "frequency" .= headerFrequency header, "tick" .= headerTick header, "capacity" .= headerItems header
+                    , "cores" .= [ object [ "file" .= file, "sha256" .= sha256Hex (BL.fromStrict bytes)
+                                          , "items" .= itemsRead (bytes, lost), "lost" .= lost ]
+                                 | (file, (bytes, lost)) <- zip files cores ]
+                    , "modules" .= [ object [ "module" .= mapModule m, "stamp" .= mapStamp m ] | m <- maps ] ]
+                keys = ["kind", "test", "case", "platform", "termina", "binary-sha256", "started", "ended", "end", "reboots",
+                        "frequency", "tick", "capacity", "cores", "file", "sha256", "items", "lost", "modules", "module", "stamp"]
+            BL.writeFile (folder </> "run.json") (encodePretty' defConfig { confCompare = keyOrder keys } result)
+            return (Right (folder, sum (map itemsRead cores), sum (map snd cores)))
 
   where
 

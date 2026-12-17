@@ -34,6 +34,13 @@ Patch versions on either side are interchangeable.
   termina, the SHA-256 of the binary and of each `.bin`, the frequency of the
   counter, the tick, the items read and lost of each core and the stamps of
   the maps.
+- `termina trace --test <name>` and `--tests`, with `--platform`, `--case`
+  and `--isolated`, run the tests as `termina coverage` does: each test runs
+  first without the trace and then traced, and a warning says when the
+  verdicts differ. Each run of a binary leaves its folder in
+  `output/trace/runs/`, `test-<name>-<platform>-<date>` with every case and
+  with `-case<N>` for each case of `--isolated`, whose `run.json` gives the
+  verdicts of its cases.
 
 ### Changed
 

@@ -37,7 +37,8 @@ data GdbRun = GdbRun {
     gdbEnd :: GdbEnd,
     gdbRecord :: BS.ByteString, -- ^ the header followed by the area
     gdbBacktrace :: [String], -- ^ the frames at termina__exec__reboot
-    gdbCoverage :: [(String, BS.ByteString)] -- ^ the bytes of each array of the coverage, by its symbol
+    gdbCoverage :: [(String, BS.ByteString)], -- ^ the bytes of each array of the coverage, by its symbol
+    gdbObjects :: [(String, BS.ByteString)] -- ^ the bytes of each object dumped at the end, by its symbol
   } deriving (Eq, Show)
 
 -- | The seconds to reach termina__test__init, which include the load of the binary
@@ -54,10 +55,11 @@ data Session = Session Handle Handle Handle
 
 -- | Runs the binary once under GDB, with the folder of the dumps, the file of
 -- the log of GDB, the case to select, the timeout from the stop at
--- termina__test__init and the arrays of the coverage with their sizes
-runGdb :: FilePath -> FilePath -> GdbTarget -> FilePath -> FilePath -> Integer -> Maybe Integer -> [(String, Integer)]
+-- termina__test__init, the arrays of the coverage with their sizes and the
+-- objects to dump at the end
+runGdb :: FilePath -> FilePath -> GdbTarget -> FilePath -> FilePath -> Integer -> Maybe Integer -> [(String, Integer)] -> [String]
        -> IO (Either String GdbRun)
-runGdb gdb binary target folder logFile selectedCase seconds coverageArrays =
+runGdb gdb binary target folder logFile selectedCase seconds coverageArrays objects =
     withSession gdb binary logFile False $ \session -> do
         setup <- start session target ["termina__test__init", "termina__test__end", "termina__exec__reboot"]
         case setup of
@@ -110,7 +112,8 @@ runGdb gdb binary target folder logFile selectedCase seconds coverageArrays =
                     Right () -> do
                         bytes <- BS.append <$> BS.readFile headerFile <*> BS.readFile areaFile
                         covered <- dumpArrays session folder linked
-                        return (GdbRun end bytes frames <$> covered)
+                        dumpedObjects <- dumpObjects session folder objects
+                        return (GdbRun end bytes frames <$> covered <*> dumpedObjects)
 
     isCrash end =
         case end of
