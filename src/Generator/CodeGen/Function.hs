@@ -9,7 +9,6 @@ import Control.Monad
 import Control.Monad.Except
 import Generator.CodeGen.Common
 import Generator.CodeGen.Statement
-import Generator.CodeGen.Coverage (setCoveredFunction)
 import Generator.LanguageC.Embedded
 import Utils.Annotations
 import Generator.CodeGen.Expression
@@ -36,7 +35,7 @@ genFunction (Function (Ident identifier _) parameters rts (Block stmts _) _ ann)
     cParamDecls <- mapM (\(Parameter (Ident pid _) (ResolvedType pty _) _) -> do
         cPty <- genParameterType pty
         return $ genParameterIdentifier pid @: cPty) parameters
-    setCoveredFunction identifier
+    enterUnit Nothing identifier
     cBody <- foldM (\acc x -> do
         cStmt <- genBlocks x
         return $ acc ++ cStmt) [] stmts

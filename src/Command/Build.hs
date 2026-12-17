@@ -36,6 +36,7 @@ import Data.List (intercalate, nub)
 import Generator.CodeGen.Module (runGenSourceFile, runGenHeaderFile)
 import Generator.LanguageC.AST (definesNothing)
 import Generator.CodeGen.Coverage (renderCoverageMap)
+import Generator.CodeGen.Trace (renderTraceMap)
 import Doc.Facts (DocFact, instanceFacts)
 import Semantic.Types (SemanticAnn)
 import Generator.LanguageC.Printer (CPrinterConfig(..), runCPrinter, runCPrinterWith)
@@ -248,7 +249,7 @@ genModules ::
   -- | The modules that have a source file
   -> IO [QualifiedName]
 genModules console params plt instrumented initialMonadicTypes facts loweredProject =
-  snd <$> foldM printModule (initialMonadicTypes, []) (M.elems loweredProject)
+  snd <$> foldM printModule (initialMonadicTypes, []) (zip [1 ..] (M.elems loweredProject))
 
   where
 
@@ -259,31 +260,33 @@ genModules console params plt instrumented initialMonadicTypes facts loweredProj
     -- documentation comments when the configuration asks for them
     moduleConfig config = CPrinterConfig (lineDirectives config) False (docComments config)
 
-    printModule :: (MonadicTypes, [QualifiedName]) -> ElaboratedModule -> IO (MonadicTypes, [QualifiedName])
-    printModule (currentMonadicTypes, withSource) bbModule = do
-      written <- printSource bbModule
+    printModule :: (MonadicTypes, [QualifiedName]) -> (Integer, ElaboratedModule) -> IO (MonadicTypes, [QualifiedName])
+    printModule (currentMonadicTypes, withSource) (mNumber, bbModule) = do
+      written <- printSource mNumber bbModule
       newMonadicTypes <- printHeader currentMonadicTypes bbModule
       return (newMonadicTypes, if written then qualifiedName bbModule : withSource else withSource)
 
     -- | No source file for a module that defines nothing, whose C would only include its header
-    printSource :: ElaboratedModule -> IO Bool
-    printSource bbModule = do
+    printSource :: Integer -> ElaboratedModule -> IO Bool
+    printSource mNumber bbModule = do
       let destinationPath = outputFolder params
           sourceFile = destinationPath </> "src" </> qualifiedName bbModule <.> "c"
           tAST = elaboratedAST . metadata $ bbModule
           moduleParams = params { instrumentation = if instrumented (qualifiedName bbModule) then instrumentation params else NoInstrumentation }
-      case runGenSourceFile moduleParams plt (qualifiedName bbModule) tAST of
+      case runGenSourceFile moduleParams plt mNumber (qualifiedName bbModule) tAST of
         Left err -> dieWithError console $ show err
-        Right (cSourceFile, points)
+        Right (cSourceFile, coveragePoints, tracePoints)
           | definesNothing cSourceFile -> return False
           | otherwise -> do
               checkCNames console files plt cSourceFile
               writeIfChanged sourceFile $ runCPrinterWith (moduleConfig params) cSourceFile
-              -- | The map of the flags of a module with the coverage
-              when (hasCoverage moduleParams) $ do
+              -- | The map of the points of an instrumented module
+              when (isInstrumented moduleParams) $ do
                 let mapFile = destinationPath </> "map" </> qualifiedName bbModule <.> "json"
                 sourceHash <- sha256File (fullPath bbModule)
-                writeIfChanged mapFile $ renderCoverageMap terminaVersion (fullPath bbModule) sourceHash (qualifiedName bbModule) points
+                writeIfChanged mapFile $ if isTraced moduleParams
+                    then renderTraceMap terminaVersion (fullPath bbModule) sourceHash (qualifiedName bbModule) tracePoints
+                    else renderCoverageMap terminaVersion (fullPath bbModule) sourceHash (qualifiedName bbModule) coveragePoints
               return True
 
     printHeader :: MonadicTypes -> ElaboratedModule -> IO MonadicTypes
@@ -610,7 +613,7 @@ generateDeployment console (BuildCmdArgs _ genCmpDiag _ _ _ _ _) project deploym
       removeStaleFiles (out </> "include") [".h"]
         ([out </> "include" </> m <.> "h" | m <- moduleNames] ++ [out </> "include" </> genConfigPathName] ++ monadicHeaders)
       when (isInstrumented outConfig) $
-        removeStaleFiles (out </> "map") [".json"] [out </> "map" </> m <.> "json" | hasCoverage outConfig, m <- withSource, instrumented m]
+        removeStaleFiles (out </> "map") [".json"] [out </> "map" </> m <.> "json" | m <- withSource, instrumented m]
     genChecksReportFile config loweredProject checksReports
     -- | Only the application without instrumentation writes the files of the paths
     when (deploymentKind config == ApplicationBuild && not (isInstrumented config)) $ do

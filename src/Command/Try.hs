@@ -103,9 +103,9 @@ printSourceModule :: Output -> Bool -> ElaboratedModule -> IO ()
 printSourceModule console debugBuild eModule = do
     let tAST = elaboratedAST . metadata $ eModule
         config = defaultConfig "test" TestPlatform
-    case runGenSourceFile config TestPlatform (qualifiedName eModule) tAST of
+    case runGenSourceFile config TestPlatform 1 (qualifiedName eModule) tAST of
         Left err -> dieWithError console $ show err
-        Right (cSourceFile, _) -> TIO.putStrLn $ runCPrinter debugBuild cSourceFile
+        Right (cSourceFile, _, _) ->TIO.putStrLn $ runCPrinter debugBuild cSourceFile
 
 printHeaderModule :: Output -> Bool -> ElaboratedModule -> IO ()
 printHeaderModule console debugBuild eModule = do

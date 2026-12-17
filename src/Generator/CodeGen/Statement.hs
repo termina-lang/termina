@@ -11,6 +11,8 @@ import Control.Monad.Except
 import Generator.CodeGen.Common
 import Generator.CodeGen.Expression
 import Generator.CodeGen.Coverage (statementPoint, newPoint, witness, casePoint, currentStatement)
+import Generator.CodeGen.Trace (branchPoint, exitPoint)
+import EFP.Schedulability.WCEPath.Generator (opensPaths)
 import Utils.Annotations
 import Generator.CodeGen.Types
 import Core.Utils (withoutConst)
@@ -688,13 +690,14 @@ genBasicBlock (SendMessage obj arg ann) = do
                         no_cr mCall
                     ]
                 ]
-genBasicBlock (IfElseBlock (CondIf expr ifBlks _) elifsBlks elseBlk ann) = do
+genBasicBlock ifElse@(IfElseBlock (CondIf expr ifBlks ifAnn) elifsBlks elseBlk ann) = do
     cExpr <- genDecision (Just "if") expr
-    cIfBlk <- concat <$> traverse genBlocks (blockBody ifBlks)
+    cIfBlk <- (++) <$> branchPoint opens (getLocation ifAnn) <*> (concat <$> traverse genBlocks (blockBody ifBlks))
     cElseBlk <- mapM (\elseBlk' -> do
+                    point <- branchPoint opens (getLocation (condElseAnnotation elseBlk'))
                     blks <- concat <$> traverse genBlocks (blockBody . condElseBody $ elseBlk')
                     return $ commentedStatement (statementComment (condElseAnnotation elseBlk'))
-                        (trail_cr . block $ blks) |>> getLocation ann) elseBlk
+                        (trail_cr . block $ point ++ blks) |>> getLocation ann) elseBlk
     mAlts <- genAlternatives cElseBlk elifsBlks
     case mAlts of
         Nothing -> return [pre_cr $ _if cExpr (trail_cr . block $ cIfBlk) |>> getLocation ann]
@@ -702,11 +705,15 @@ genBasicBlock (IfElseBlock (CondIf expr ifBlks _) elifsBlks elseBlk ann) = do
 
     where
 
+        -- | Whether the branches get the points of the trace
+        opens = opensPaths ifElse
+
         genAlternatives :: Maybe CStatement -> [CondElseIf SemanticAnn] -> CGenerator (Maybe CStatement)
         genAlternatives prev [] = return prev
         genAlternatives prev (CondElseIf expr' blk ann' : xs) = do
             cExpr' <- genDecision (Just "if") expr'
-            cBlk <- commentedStatement (statementComment ann') . trail_cr . block . concat
+            point <- branchPoint opens (getLocation ann')
+            cBlk <- commentedStatement (statementComment ann') . trail_cr . block . (point ++) . concat
                 <$> traverse genBlocks (blockBody blk)
             mPrev <- genAlternatives prev xs
             case mPrev of
@@ -918,10 +925,11 @@ genBasicBlock match@(MatchBlock expr matchCases mDefaultCase ann) = do
             CObject -> CType
             -> MatchCase SemanticAnn
             -> CGenerator [CCompoundBlockItem]
-        genMatchCase cObj cParamsStructType c@(MatchCase _ _ blk' _) = do
+        genMatchCase cObj cParamsStructType c@(MatchCase _ _ blk' ann') = do
+            point <- branchPoint opens (getLocation ann')
             decls <- genMatchCaseParams cObj cParamsStructType c
             cBlk <- concat <$> traverse genBlocks (blockBody blk')
-            return $ decls ++ cBlk
+            return $ point ++ decls ++ cBlk
 
         -- | The only case of a match without a default needs no check of the
         -- variant. When it binds no variable either, nothing reads the matched
@@ -932,21 +940,26 @@ genBasicBlock match@(MatchBlock expr matchCases mDefaultCase ann) = do
             -> CGenerator [CCompoundBlockItem]
         genSoleMatchCase cObj cParamsStructType c@(MatchCase _ _ blk' ann') = do
             soleCasePoint ann'
+            point <- branchPoint opens (getLocation ann')
             decls <- genMatchCaseParams cObj cParamsStructType c
             cBlk <- concat <$> traverse genBlocks (blockBody blk')
             let cAnn = internalAnn CGenericAnn
                 discard = CBlockStmt $ CSDo
                     (CExprCast (CExprValOf cObj (getCObjType cObj) cAnn) (CTVoid noqual) cAnn)
                     (internalAnn (CStatementAnn True False Nothing))
-            return $ (if null decls then [discard] else decls) ++ cBlk
+            return $ point ++ (if null decls then [discard] else decls) ++ cBlk
 
         -- | The block of the default case, with its comment, entered when the
         -- test of the case before it is false
         genDefaultCase :: Maybe Integer -> DefaultCase SemanticAnn -> CGenerator CStatement
         genDefaultCase previous (DefaultCase blk' ann') = do
             mapM_ (\p -> casePoint (AfterCase p) (getLocation ann')) previous
+            point <- branchPoint opens (getLocation ann')
             items <- concat <$> traverse genBlocks (blockBody blk')
-            return $ commentedStatement (statementComment ann') (trail_cr . block $ items) |>> getLocation ann'
+            return $ commentedStatement (statementComment ann') (trail_cr . block $ point ++ items) |>> getLocation ann'
+
+        -- | Whether the cases get the points of the trace
+        opens = opensPaths match
 
         -- | The block of a case with its comment.
         caseBlock :: MatchCase SemanticAnn -> CStatement -> CStatement
@@ -978,18 +991,20 @@ genBasicBlock match@(MatchBlock expr matchCases mDefaultCase ann) = do
                 (d : ds) -> return $ (pre_cr d |>> loc') : map (\d' -> no_cr d' |>> loc') ds
 
 
-genBasicBlock (ReturnBlock mExpr ann) =
+genBasicBlock (ReturnBlock mExpr ann) = do
+    exit <- exitPoint (getLocation ann)
     case mExpr of
         Nothing ->
-            return [pre_cr (_return Nothing) |>> getLocation ann]
+            return $ exit ++ [pre_cr (_return Nothing) |>> getLocation ann]
         Just expr -> do
             cExpr <- genExpression expr
-            return [pre_cr (_return (Just cExpr)) |>> getLocation ann]
+            return $ exit ++ [pre_cr (_return (Just cExpr)) |>> getLocation ann]
 -- | The continued action runs in place of the rest of the current one, which
 -- then returns, since actions return nothing.
 genBasicBlock (ContinueBlock expr ann) = do
+    exit <- exitPoint (getLocation ann)
     cExpr <- genExpression expr
-    return [
+    return $ exit ++ [
             pre_cr cExpr |>> getLocation ann,
             no_cr (_return Nothing) |>> getLocation ann
         ]

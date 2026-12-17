@@ -186,8 +186,8 @@ generatedFilesOn plt result target = do
   (cHeaderFile, _) <- either (Left . generatorError) Right
     (runGenHeaderFile configParams plt target deps (moduleComment eModule) program (pipelineMonadicTypes result)
       (instanceFacts plt (programArch result)))
-  (cSourceFile, _) <- either (Left . generatorError) Right
-    (runGenSourceFile configParams plt target program)
+  (cSourceFile, _, _) <- either (Left . generatorError) Right
+    (runGenSourceFile configParams plt 1 target program)
   return (cHeaderFile, cSourceFile)
 
 -- | The full pipeline up to (and including) the architecture checks, shared by
@@ -387,9 +387,9 @@ runCoverageBuild target sources =
         Nothing ->
           let msg = pack $ "Module not found in project: " ++ target in (msg, msg)
         Just eModule ->
-          case runGenSourceFile cfg TestPlatform target (elaboratedAST . metadata $ eModule) of
+          case runGenSourceFile cfg TestPlatform 1 target (elaboratedAST . metadata $ eModule) of
             Left err -> let msg = T.pack (show err) in (msg, msg)
-            Right (cSourceFile, points) ->
+            Right (cSourceFile, points, _) ->
               (runCPrinter False cSourceFile, renderCoverageMap "0.0.0" target "source-hash" target points)
 
 -- | Build a project and return the rendered C of @target@, collapsing a
@@ -436,10 +436,10 @@ orderModules parsedProject =
 
 renderModule :: TerminaConfig -> ElaboratedModule -> Either Failure Text
 renderModule cfg eModule =
-  case runGenSourceFile cfg TestPlatform (qualifiedName eModule)
+  case runGenSourceFile cfg TestPlatform 1 (qualifiedName eModule)
          (elaboratedAST . metadata $ eModule) of
     Left err -> Left (Failure (T.pack (show err)) (T.pack (show err)) (T.pack (show err)))
-    Right (cSourceFile, _) -> Right $ runCPrinter False cSourceFile
+    Right (cSourceFile, _, _) ->Right $ runCPrinter False cSourceFile
 
 -- Shared configuration ------------------------------------------------------
 

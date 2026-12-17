@@ -17,8 +17,15 @@ Patch versions on either side are interchangeable.
 
 - `termina trace --build-only` builds the application in `output/trace/app`,
   always in the release profile, with `TERMINA_TRACE=1` in its Makefile, so
-  the OSAL compiles its trace recorder. Running the traced application is not
-  available yet.
+  the OSAL compiles its trace recorder. Every member of every module, those
+  of the dependencies included, records a point at its entry and before each
+  return or continue, a procedure four around its lock, the branches of an
+  `if` or a `match` that open paths one each, and the loop of a task one
+  before each reception, the emitter of the event and one after it. The ID of
+  a point carries the number of its module in its upper 16 bits, and the map
+  of each module in `output/trace/app/map/` gives the kind, the class, the
+  member and, for a branch or an exit, the position of each point. Running
+  the traced application is not available yet.
 
 ### Changed
 

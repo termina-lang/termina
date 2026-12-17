@@ -112,18 +112,24 @@ genSourceFile mName program = do
     checkIdentifierLengths (maxIdentifierLength plt) file
     return file
 
--- | The C of a module and the points of its coverage, if any.
+-- | The C of a module, given its number among the modules of the build, and the points of its coverage or of its trace, if any.
 runGenSourceFile ::
     TerminaConfig
     -> Platform
+    -> Integer
     -> QualifiedName
     -> AnnotatedProgram SemanticAnn
-    -> Either CGeneratorError (CFile, [CoveragePoint])
-runGenSourceFile config plt mName program =
-    let cov = if hasCoverage config then Just emptyCoverageState else Nothing in
-    case runState (runExceptT (genSourceFile mName program)) (CGeneratorEnv mName S.empty emptyMonadicTypes config plt False cov M.empty) of
+    -> Either CGeneratorError (CFile, [CoveragePoint], [TracePoint])
+runGenSourceFile config plt mNumber mName program =
+    let instr
+            | hasCoverage config = Just (CoverageInstrumentation emptyCoverageState)
+            | isTraced config = Just (TraceInstrumentation (emptyTraceState mNumber))
+            | otherwise = Nothing in
+    case runState (runExceptT (genSourceFile mName program)) (CGeneratorEnv mName S.empty emptyMonadicTypes config plt False instr M.empty) of
     (Left err, _) -> Left err
-    (Right file, env) -> Right (file, maybe [] (reverse . coveragePoints) (coverageState env))
+    (Right file, env) -> Right (file,
+        maybe [] (reverse . coveragePoints) (coverageState env),
+        maybe [] (reverse . tracePoints) (traceState env))
 
 runGenHeaderFile :: 
     TerminaConfig 

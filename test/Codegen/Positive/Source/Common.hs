@@ -71,9 +71,9 @@ renderSourceWith configParams input = case runP (contents topLevel) "test" "" in
         case runLowerModule tast of
           Left err -> pack $ "Basic blocks error: " ++ show err
           Right bbAST -> 
-            case runGenSourceFile configParams TestPlatform "test" (fst (elaborateProgram (foldingProofs (mapM foldElement bbAST)) bbAST)) of
+            case runGenSourceFile configParams TestPlatform 1 "test" (fst (elaborateProgram (foldingProofs (mapM foldElement bbAST)) bbAST)) of
               Left err -> pack $ show err
-              Right (cSourceFile, _) -> runCPrinter False cSourceFile
+              Right (cSourceFile, _, _) ->runCPrinter False cSourceFile
 
 renderOption :: MonadicTypes -> Text
 renderOption monadicTypes =

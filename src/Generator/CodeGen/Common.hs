@@ -26,8 +26,8 @@ data CGeneratorEnv = CGeneratorEnv {
     configParams :: TerminaConfig,
     targetPlatform :: Platform,
     eventParamUsed :: Bool,
-    -- | The points of the coverage of the module, when its C is instrumented
-    coverageState :: Maybe CoverageState,
+    -- | The points of the instrumentation of the module, when its C is instrumented
+    instrumentationState :: Maybe InstrumentationState,
     -- | The facts of each instance of the deployment, for the documentation
     -- comments of their declarations
     deploymentFacts :: M.Map Identifier [DocFact SemanticAnn]
@@ -72,6 +72,73 @@ data CoverageState = CoverageState {
 
 emptyCoverageState :: CoverageState
 emptyCoverageState = CoverageState 0 0 [] ""
+
+-- | What a point of the trace marks.
+data TracePointKind =
+    TraceEntry | TraceExit | TraceBranch
+    -- | Before the lock, after it, before the unlock and after it, in a procedure
+    | TraceE0 | TraceE1 | TraceX1 | TraceX0
+    -- | In the loop of a task, after a message is received and before the next one
+    | TraceReception | TraceNextReception
+  deriving (Show, Eq)
+
+data TracePoint = TracePoint {
+    tracePointId :: Integer,
+    tracePointKind :: TracePointKind,
+    tracePointClass :: Identifier,
+    -- | The member, none in the loop of a task
+    tracePointMember :: Maybe Identifier,
+    -- | Where the branch or the exit is in the source
+    tracePointLocation :: Maybe Location
+  } deriving Show
+
+data TraceState = TraceState {
+    -- | The number of the module, the upper 16 bits of the identifiers of its points
+    traceModule :: Integer,
+    -- | The index of the next point of the module
+    nextTracePoint :: Integer,
+    -- | The points of the module, the last one first
+    tracePoints :: [TracePoint],
+    -- | The member whose body is being generated, none in a function
+    tracedMember :: Maybe (Identifier, Identifier),
+    -- | The kind of the point before a return: an exit, or X0 in a procedure
+    traceExitKind :: TracePointKind
+  } deriving Show
+
+-- | A trace state for the module of the given number.
+emptyTraceState :: Integer -> TraceState
+emptyTraceState mNumber = TraceState mNumber 1 [] Nothing TraceExit
+
+data InstrumentationState = CoverageInstrumentation CoverageState | TraceInstrumentation TraceState
+  deriving Show
+
+coverageState :: CGeneratorEnv -> Maybe CoverageState
+coverageState env = case instrumentationState env of
+    Just (CoverageInstrumentation cov) -> Just cov
+    _ -> Nothing
+
+traceState :: CGeneratorEnv -> Maybe TraceState
+traceState env = case instrumentationState env of
+    Just (TraceInstrumentation st) -> Just st
+    _ -> Nothing
+
+-- | Changes the coverage state, if the module has the coverage.
+modifyCoverageState :: (CoverageState -> CoverageState) -> CGenerator ()
+modifyCoverageState f = ST.modify $ \env -> case instrumentationState env of
+    Just (CoverageInstrumentation cov) -> env { instrumentationState = Just (CoverageInstrumentation (f cov)) }
+    _ -> env
+
+-- | Changes the trace state, if the module has the trace.
+modifyTraceState :: (TraceState -> TraceState) -> CGenerator ()
+modifyTraceState f = ST.modify $ \env -> case instrumentationState env of
+    Just (TraceInstrumentation st) -> env { instrumentationState = Just (TraceInstrumentation (f st)) }
+    _ -> env
+
+-- | Starts the body of a function, or of a member of the given class, for the points of its instrumentation.
+enterUnit :: Maybe Identifier -> Identifier -> CGenerator ()
+enterUnit cls unit = do
+    modifyCoverageState (\cov -> cov { coveredFunction = maybe unit (\c -> c ++ "::" ++ unit) cls })
+    modifyTraceState (\st -> st { tracedMember = (\c -> (c, unit)) <$> cls, traceExitKind = TraceExit })
 
 type CGenerator = ExceptT CGeneratorError (ST.State CGeneratorEnv)
 

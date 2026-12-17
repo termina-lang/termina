@@ -10,7 +10,6 @@ module Generator.CodeGen.Coverage (
     newPoint,
     casePoint,
     currentStatement,
-    setCoveredFunction,
     coverageItems,
     renderCoverageMap
 ) where
@@ -58,23 +57,18 @@ newPoint kind loc = do
                     StatementPoint _ -> (nextStatement cov, cov { nextStatement = nextStatement cov + 1 })
                     _ -> (nextWitness cov, cov { nextWitness = nextWitness cov + 1 })
                 point = CoveragePoint index kind loc (coveredFunction cov)
-            ST.modify (\env -> env { coverageState = Just cov' { coveragePoints = point : coveragePoints cov' } })
+            modifyCoverageState (const cov' { coveragePoints = point : coveragePoints cov' })
             return index
 
 -- | Notes a case of a match without a test, which has no flag of its own.
 casePoint :: CaseEntry -> Location -> CGenerator ()
 casePoint entry loc =
-    ST.modify (\env -> env { coverageState = (\cov -> cov { coveragePoints =
-        CoveragePoint (-1) (CasePoint entry) loc (coveredFunction cov) : coveragePoints cov }) <$> coverageState env })
+    modifyCoverageState (\cov -> cov { coveragePoints =
+        CoveragePoint (-1) (CasePoint entry) loc (coveredFunction cov) : coveragePoints cov })
 
 -- | The index of the last statement point, the one of the statement being generated.
 currentStatement :: CGenerator (Maybe Integer)
 currentStatement = ST.gets (fmap (subtract 1 . nextStatement) . coverageState)
-
--- | The C function whose body is being generated, for the map.
-setCoveredFunction :: String -> CGenerator ()
-setCoveredFunction fname =
-    ST.modify (\env -> env { coverageState = (\cov -> cov { coveredFunction = fname }) <$> coverageState env })
 
 -- | The flag before a statement, or nothing when the module has no coverage.
 statementPoint :: Maybe String -> Location -> CGenerator [CCompoundBlockItem]
