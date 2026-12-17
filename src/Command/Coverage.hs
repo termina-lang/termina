@@ -130,7 +130,7 @@ coverageCommand console (CoverageCmdArgs target mPlatform mProfile mCase isolate
 
     -- | Builds the selected deployments with coverage and says where the GDB scripts of each are
     buildWithScripts = do
-        let args = BuildCmdArgs False False Nothing (selection target) mPlatform mProfile offline instr
+        let args = BuildCmdArgs False Nothing (selection target) mPlatform mProfile offline instr
         (project, deployments) <- selectedDeployments console args
         forM_ deployments $ \deployment -> do
             announce console deployments ("Building " ++ deploymentLabel deployment)

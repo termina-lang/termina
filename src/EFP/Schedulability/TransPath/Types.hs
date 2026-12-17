@@ -3,9 +3,8 @@ import EFP.Schedulability.TransPath.AST
 import qualified Data.Map.Strict as M
 import qualified Data.Set as S
 
-data TRPSemAnn = 
-    TRPExprTy ConstExprType
-    | TRPBlockTy
+data TRPSemAnn =
+    TRPBlockTy
     | TRPOperationTy (S.Set (Identifier, Identifier, Identifier))
     | TRPTransactionsPathTy
     deriving Show

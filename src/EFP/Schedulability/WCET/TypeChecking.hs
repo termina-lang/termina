@@ -17,17 +17,10 @@ import Configuration.Platform
 import ControlFlow.Architecture.Utils
 import EFP.Schedulability.Core.Types
 
-----------------------------------------
--- Termina Programs definitions
-
-
-type TPGlobalConstsEnv = M.Map Identifier Location
-
 data TransPathState = TransPathState
     {
         progArch :: TerminaProgArch SemanticAnn
-        , transPathMap :: WCEPathMap WCEPSemAnn 
-        , globalConsts :: TPGlobalConstsEnv
+        , transPathMap :: WCEPathMap WCEPSemAnn
         , transWCETs :: WCETimesMap WCETSemAnn
     } deriving Show
 
@@ -48,29 +41,8 @@ getTPClass loc classId = do
                         Just resourceCls -> return resourceCls
                         Nothing -> throwError . annotateError loc $ EUnknownClass classId
 
-typeConstExpression :: ConstExpression ParserAnn -> TransPathMonad (ConstExpression WCETSemAnn)
-typeConstExpression (ConstInt i ann) = 
-    return $ ConstInt i (WCETExprTy TConstInt (getLocation ann))
-typeConstExpression (ConstDouble d ann) = 
-    return $ ConstDouble d (WCETExprTy TConstDouble (getLocation ann))
-typeConstExpression (ConstObject ident ann) = do
-    isGlobalConst <- ST.gets (M.member ident . globalConsts)
-    unless isGlobalConst $
-        throwError . annotateError (getLocation ann) $ EUnknownVariable ident
-    -- | For now, all constants are of integer type: Termina does not support other constant types yet.
-    return $ ConstObject ident (WCETExprTy TConstInt (getLocation ann))
-typeConstExpression (ConstBinOp op left right ann) = do
-    left' <- typeConstExpression left
-    right' <- typeConstExpression right
-    case (getAnnotation left', getAnnotation right') of
-        (WCETExprTy t1 _, WCETExprTy t2 _) -> do
-            unless (t1 == t2) $ 
-                throwError . annotateError (getLocation ann) $ EConstExpressionTypeMismatch t1 t2
-            return $ ConstBinOp op left' right' (WCETExprTy t1 (getLocation ann))
-        _ -> throwError . annotateError Internal $ EInvalidConstExpressionOperandTypes
-
-typeWCET :: Identifier -> TransactionalWCET ParserAnn -> TransPathMonad (TransactionalWCET WCETSemAnn)
-typeWCET plt (TransactionalWCET classId functionId pathName wcet ann) = do
+typeWCET :: TransactionalWCET ParserAnn -> TransPathMonad (TransactionalWCET WCETSemAnn)
+typeWCET (TransactionalWCET classId functionId pathName wcet hash ann) = do
     tpClass <- getTPClass (getLocation ann) classId
     let clsLoc = getLocation . classAnns $ tpClass
     if sameSource clsLoc (getLocation ann) then
@@ -86,46 +58,32 @@ typeWCET plt (TransactionalWCET classId functionId pathName wcet ann) = do
                 Just funcPaths ->
                     unless (M.member pathName funcPaths) $
                         throwError . annotateError (getLocation ann) $ EUnknownTransactionalPath functionId classId pathName
-            trWCETs <- ST.gets transWCETs
-            pltMap <- case M.lookup plt trWCETs of
-                Nothing -> return M.empty
-                Just pm -> return pm
-            functionWCETs <- case M.lookup (classId, functionId) pltMap of
-                Nothing -> return M.empty
-                Just fps -> return fps
-            -- | Check that there is no other worst-case execution time defined for the same path and platform
-            case M.lookup pathName functionWCETs of
-                Nothing -> return ()
-                Just (TransactionalWCET _ _ _ _ ann') ->
-                    throwError . annotateError (getLocation ann) $ EDuplicatedWCETAssignment pathName plt (classId, functionId, getLocation ann')
-            tyWCET <- typeConstExpression wcet
-            return $ TransactionalWCET classId functionId pathName tyWCET (WCETTy (getLocation ann))
+            return $ TransactionalWCET classId functionId pathName wcet hash (WCETTy (getLocation ann))
 
 typeWCETPlatformAssignment :: WCETPlatformAssignment ParserAnn -> TransPathMonad ()
 typeWCETPlatformAssignment (WCETPlatformAssignment plt wcets ann) = do
     case checkPlatform plt of
         Nothing -> throwError . annotateError (getLocation ann) $ EInvalidPlatform plt
         Just _ -> return ()
-    ty_wcets <- mapM (typeWCET plt) wcets
+    ty_wcets <- mapM typeWCET wcets
     mapM_ insertPathWCET ty_wcets
 
-    where 
+    where
 
-    insertPathWCET path@(TransactionalWCET classId functionId pathName _ _) =
+    insertPathWCET path@(TransactionalWCET classId functionId pathName _ _ _) =
         ST.modify $ \s ->
             let newPath = M.singleton (classId, functionId)
                     (M.singleton pathName path) in
-            s { 
+            s {
                 transWCETs = M.insertWith (M.unionWith M.union) plt newPath (transWCETs s) }
-    
+
 runWCETTypeChecking :: TerminaProgArch SemanticAnn
     -> WCEPathMap WCEPSemAnn
     -> WCETimesMap WCETSemAnn
     -> [WCETPlatformAssignment ParserAnn]
     -> Either WCEPathErrors (WCETimesMap WCETSemAnn)
 runWCETTypeChecking arch trPathMap prevMap wcetPltAssig =
-    let gConsts = getLocation . constantAnn <$> globalConstants arch
-        initialState = TransPathState arch trPathMap gConsts prevMap in
+    let initialState = TransPathState arch trPathMap prevMap in
     case ST.runState (runExceptT (mapM_ typeWCETPlatformAssignment wcetPltAssig)) initialState of
         (Left err, _) -> Left err
         (_, st) -> Right (transWCETs st)

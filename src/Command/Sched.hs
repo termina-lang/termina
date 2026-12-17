@@ -33,12 +33,12 @@ import Command.Dependencies (Fetching(..), FetchingCommand(..))
 import Command.Project (Dependencies(..), loadProject)
 import Command.Sources (LoadedProject(..))
 import Configuration.Manifest (Deployment(..), appDeployment)
-import EFP.Schedulability.WCEPath.Parsing
-import EFP.Schedulability.WCEPath.TypeChecking
+import EFP.Schedulability.WCEPath.Model (MemberPaths(..), pathsMap, projectPaths)
 import Semantic.Types
 import EFP.Schedulability.WCEPath.Types
 import ControlFlow.Architecture.Types
-import EFP.Schedulability.WCET.Parsing (terminaWCETParser)
+import EFP.Schedulability.WCET.AST (TransactionalWCET(..))
+import EFP.Schedulability.WCET.Parsing (readWCETFile, wcetFileName)
 import EFP.Schedulability.WCET.TypeChecking
 import EFP.Schedulability.WCET.Types
 import Options.Applicative
@@ -134,9 +134,8 @@ typeRTModule :: Output
   -> TerminaProgArch SemanticAnn
   -> WCEPathMap WCEPSemAnn
   -> LoweredProject
-  -> WCEPProject
   -> ParsedRTModule -> IO TypedRTModule
-typeRTModule console arch trPathMap loweredProject pathProject rtModule = do
+typeRTModule console arch trPathMap loweredProject rtModule = do
   let result = runRTTypeChecking arch trPathMap (parsedRTAST . metadata $ rtModule)
   case result of
     (Left err) ->
@@ -146,11 +145,8 @@ typeRTModule console arch trPathMap loweredProject pathProject rtModule = do
       let fileMap = M.singleton (fullPath rtModule) (sourcecode rtModule)
           sourceFilesMap =
             M.foldrWithKey (\_ item prevmap -> M.insert (fullPath item) (sourcecode item) prevmap)
-                fileMap loweredProject
-          pathFilesMap =
-            M.foldrWithKey (\_ item prevmap -> M.insert (fullPath item) (sourcecode item) prevmap)
-                sourceFilesMap pathProject in
-      dieWithReport (toText (outputColor console) err pathFilesMap)
+                fileMap loweredProject in
+      dieWithReport (toText (outputColor console) err sourceFilesMap)
     (Right tyElems) -> return $ TerminaModuleData
         (qualifiedName rtModule)
         (fullPath rtModule)
@@ -177,13 +173,13 @@ flattenRTModule console arch wcepMap rtModule = do
 
 genTransPath :: Output
   -> TypedRTModule
-  -> WCEPProject
+  -> LoweredProject
   -> TerminaProgArch SemanticAnn
   -> TerminaConfig
   -> WCEPathMap WCEPSemAnn
   -> WCETimesMap WCETSemAnn
   -> RTElement RTSemAnn -> IO (TransactionPath TRPSemAnn)
-genTransPath console rtModule pathProject arch config wcepMap wcetMap transaction = do
+genTransPath console rtModule loweredProject arch config wcepMap wcetMap transaction = do
     let transPathResult = runTransPathGenerator arch config wcepMap wcetMap transaction
     case transPathResult of
         Left err ->
@@ -191,13 +187,13 @@ genTransPath console rtModule pathProject arch config wcepMap wcetMap transactio
             -- will be feed to the error pretty printer. The source files map must use as key the
             -- path of the source file and as element the text of the source file.
             let fileMap = M.singleton (fullPath rtModule) (sourcecode rtModule)
-                pathFilesMap =
+                sourceFilesMap =
                   M.foldrWithKey (\_ item prevmap -> M.insert (fullPath item) (sourcecode item) prevmap)
-                      fileMap pathProject in
-            dieWithReport (toText (outputColor console) err pathFilesMap)
+                      fileMap loweredProject in
+            dieWithReport (toText (outputColor console) err sourceFilesMap)
         Right trPaths -> return trPaths
 
--- | Load the files containing the transactional worst-case execution paths
+-- | Loads the file of the worst-case execution times of each module that has one.
 loadWCETModules
   :: Output
   -> LoweredProject
@@ -209,37 +205,20 @@ loadWCETModules console loweredProject efpPath = do
   where
 
   loadWCETModules' :: WCETProject
-    -- Module whose transactional worst-case execution paths are being loaded
+    -- Module whose worst-case execution times are being loaded
     -> BasicBlocksModule
     -> IO WCETProject
   loadWCETModules' fsLoaded bbModule = do
-    let fullP = efpPath </> (qualifiedName bbModule <.> "wcet")
+    let fullP = wcetFileName efpPath (qualifiedName bbModule)
         filePath = qualifiedName bbModule
     sourceFileExists <- doesFileExist fullP
-    -- If the file containing the transactional worst-case execution paths
-    -- for the module does not exist, skip it
     if not sourceFileExists
       then return fsLoaded
       else do
-        loadedModule <- loadWCETModule fullP filePath
-        pure $ M.insert (qualifiedName loadedModule) loadedModule fsLoaded
-
-  -- | Load file containing transactional worst-case execution paths
-  loadWCETModule ::
-    FilePath
-    -> FilePath
-    -> IO WCETModule
-  loadWCETModule fullP filePath = do
-    -- read it
-    src_code <- TE.decodeUtf8 <$> BS.readFile fullP
-    -- parse it
-    case runParser terminaWCETParser filePath fullP (T.unpack src_code) of
-      Left err ->
-        let pErr = annotateError (Position filePath (errorPos err) (errorPos err)) (EParseError err)
-            fileMap = M.singleton fullP src_code
-        in
-        dieWithReport (toText (outputColor console) pErr fileMap)
-      Right term -> return $ TerminaModuleData filePath fullP [] [] src_code Nothing (WCETData term)
+        src_code <- TE.decodeUtf8 <$> BS.readFile fullP
+        case readWCETFile filePath fullP src_code of
+          Left err -> dieWithError console err
+          Right term -> pure $ M.insert filePath (TerminaModuleData filePath fullP [] [] src_code Nothing (WCETData term)) fsLoaded
 
 -- | Type check the transactional worst-case execution paths of the project modules
 typeWCETModules :: Output
@@ -270,77 +249,29 @@ typeWCETModules console arch wcepMap loweredProject wcetProject =
           dieWithReport (toText (outputColor console) err pathFilesMap)
         (Right newMap) -> return newMap
 
--- | Load the files containing the transactional worst-case execution paths
-loadWCEPathModules
-  :: Output
-  -> LoweredProject
-    -> FilePath
-  -> IO WCEPProject
-loadWCEPathModules console loweredProject efpPath = do
-  foldM loadWCEPathModules' M.empty (M.elems loweredProject)
+-- | The paths of the project, named after its files of paths, and the hash of each member.
+loadWCEPaths :: Output -> LoweredProject -> FilePath -> IO (WCEPathMap WCEPSemAnn, M.Map (Identifier, Identifier) String)
+loadWCEPaths console loweredProject efpPath = do
+  result <- projectPaths efpPath [ (qualifiedName m, loweredAST (metadata m)) | m <- M.elems loweredProject ]
+  case result of
+    Left err -> dieWithError console err
+    Right named -> return (pathsMap named,
+      M.fromList [ ((memberClass m, memberName m), memberHash m) | (_, members) <- named, m <- members ])
 
-  where
-
-  loadWCEPathModules' :: WCEPProject
-    -- Module whose transactional worst-case execution paths are being loaded
-    -> BasicBlocksModule
-    -> IO WCEPProject
-  loadWCEPathModules' fsLoaded bbModule = do
-    let fullP = efpPath </> (qualifiedName bbModule <.> "twcep")
-        filePath = qualifiedName bbModule
-    sourceFileExists <- doesFileExist fullP
-    -- If the file containing the transactional worst-case execution paths
-    -- for the module does not exist, skip it
-    if not sourceFileExists
-      then return fsLoaded
-      else do
-        loadedModule <- loadPathModule fullP filePath
-        pure $ M.insert (qualifiedName loadedModule) loadedModule fsLoaded
-
-  -- | Load file containing transactional worst-case execution paths
-  loadPathModule ::
-    FilePath
-    -> FilePath
-    -> IO TransPathModule
-  loadPathModule fullP filePath = do
-    -- read it
-    src_code <- TE.decodeUtf8 <$> BS.readFile fullP
-    -- parse it
-    case runParser terminaTransPathsParser filePath fullP (T.unpack src_code) of
-      Left err ->
-        let pErr = annotateError (Position filePath (errorPos err) (errorPos err)) (EParseError err)
-            fileMap = M.singleton fullP src_code
-        in
-        dieWithReport (toText (outputColor console) pErr fileMap)
-      Right term -> return $ TerminaModuleData filePath fullP [] [] src_code Nothing (TransPathData term)
-
--- | Type check the transactional worst-case execution paths of the project modules
-typeWCEPathModules :: Output
-  -> TerminaProgArch SemanticAnn
-  -> LoweredProject
-  -> WCEPProject
-  -> IO (WCEPathMap WCEPSemAnn)
-typeWCEPathModules console arch loweredProject pathProject =
-  foldM typeWCEPathModules' M.empty (M.elems pathProject)
-
-  where
-
-    typeWCEPathModules' :: WCEPathMap WCEPSemAnn -> TransPathModule -> IO (WCEPathMap WCEPSemAnn)
-    typeWCEPathModules' wcePathMap transPathModule = do
-      let result = runWCEPathTypeChecking arch wcePathMap (transPathAST . metadata $ transPathModule)
-      case result of
-        (Left err) ->
-          -- | Create the source files map. This map will be used to obtain the source files that
-          -- will be feed to the error pretty printer. The source files map must use as key the
-          -- path of the source file and as element the text of the source file.
-          let sourceFilesMap =
-                M.foldrWithKey (\_ item prevmap -> M.insert (fullPath item) (sourcecode item) prevmap)
-                    M.empty loweredProject
-              pathFilesMap =
-                M.foldrWithKey (\_ item prevmap -> M.insert (fullPath item) (sourcecode item) prevmap)
-                    sourceFilesMap pathProject in
-          dieWithReport (toText (outputColor console) err pathFilesMap)
-        (Right newMap) -> return newMap
+-- | Warns of each time taken on other code, and counts the times with no hash.
+warnStaleTimes :: Output -> M.Map (Identifier, Identifier) String -> WCETimesMap WCETSemAnn -> IO ()
+warnStaleTimes console hashes wcetMap = do
+  let times = [ (plt, t) | (plt, members) <- M.toList wcetMap, paths <- M.elems members, t <- M.elems paths ]
+      unknown = length [ () | (_, TransactionalWCET _ _ _ _ Nothing _) <- times ]
+  forM_ times $ \(plt, TransactionalWCET cls member path _ hash _) ->
+    case hash of
+      Just h | Just h /= M.lookup (cls, member) hashes ->
+        putStrLn . warnMessage console $ "the time of " ++ cls ++ "::" ++ member ++ "::" ++ path ++
+          " on " ++ plt ++ " was taken on another version of the code of the member"
+      _ -> return ()
+  when (unknown > 0) $
+    putStrLn . warnMessage console $ show unknown ++ " of " ++ show (length times) ++
+      " times have no hash of the code they were taken on"
 
 genPlantUMLModels :: Output -> MASTModelReduction -> TerminaConfig -> RTSituationMap RTSemAnn -> TransPathMap TRPSemAnn -> IO ()
 genPlantUMLModels console reduction config sitMap trPathMap = do
@@ -673,24 +604,23 @@ schedCommand base (SchedCmdArgs rtModelFile chatty plantUML writeIntermediateRT 
         programArchitecture = checkedArchitecture (checkedResult checked)
     -- | Load the transactional worst-case execution paths
     logDebug console $ "Loading transactional worst-case execution paths"
-    pathProject <- loadWCEPathModules console loweredProject (efpFolder config)
-    wcepMap <- typeWCEPathModules console programArchitecture loweredProject pathProject
-    logDebug console $ "Transactional worst-case execution paths type checked successfully"
+    (wcepMap, hashes) <- loadWCEPaths console loweredProject (efpFolder config)
     -- | Load the transactional worst-case execution times
     logDebug console $ "Loading transactional worst-case execution times"
     wcetProject <- loadWCETModules console loweredProject (efpFolder config)
     wcetMap <- typeWCETModules console programArchitecture wcepMap loweredProject wcetProject
     logDebug console $ "Transactional worst-case execution times type checked successfully"
+    warnStaleTimes console hashes wcetMap
     logDebug console $ "Loading RT model"
     rtModule <- loadRTModule console rtModelFile
-    typedRTModule <- typeRTModule console programArchitecture wcepMap loweredProject pathProject rtModule
+    typedRTModule <- typeRTModule console programArchitecture wcepMap loweredProject rtModule
     logDebug console $ "RT model type checked successfully"
     logDebug console $ "Flattening RT model transactions"
     (flatTrMap, sitMap) <- flattenRTModule console programArchitecture wcepMap typedRTModule
     logDebug console $ "RT model flattened successfully"
     when writeIntermediateRT $ writeIntermediateRTModel rtModelFile config flatTrMap sitMap
     logDebug console $ "Generating transactional paths"
-    trPathMap <- mapM (genTransPath console typedRTModule pathProject programArchitecture config wcepMap wcetMap) flatTrMap
+    trPathMap <- mapM (genTransPath console typedRTModule loweredProject programArchitecture config wcepMap wcetMap) flatTrMap
     when plantUML (genPlantUMLModels console reduction config sitMap trPathMap)
     if writeMAST then (do
       logDebug console $ "Writing MAST models"

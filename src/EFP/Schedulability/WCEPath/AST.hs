@@ -26,8 +26,8 @@ data WCEPathBlock a
         a
     -- | For-loop basic block
     | WCEPathForLoop
-        (ConstExpression a) -- ^ initial value of the iterator
-        (ConstExpression a) -- ^ final value of the iterator
+        Integer -- ^ initial value of the iterator
+        Integer -- ^ final value of the iterator
         [WCEPathBlock a] -- ^ blocks in the for loop body.
         BlockPosition
         a

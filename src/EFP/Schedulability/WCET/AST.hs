@@ -1,4 +1,4 @@
-module EFP.Schedulability.WCET.AST 
+module EFP.Schedulability.WCET.AST
     (module EFP.Schedulability.WCET.AST
     , module EFP.Schedulability.Core.AST) where
 
@@ -9,7 +9,8 @@ data TransactionalWCET a
         Identifier -- ^ class name
         Identifier -- ^ action/procedure name
         Identifier -- ^ path name
-        (ConstExpression a) -- ^ WCET expression
+        Double -- ^ WCET, in seconds
+        (Maybe String) -- ^ hash of the code of the member the value was taken on
         a -- ^ annotation
     deriving Show
 

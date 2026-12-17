@@ -200,7 +200,7 @@ runTests console mName mPlatform mProfile withGdb mServer gdbPorts mXsdb offline
     project <- either (const (exitWith (ExitFailure 2))) return loaded
     let manifest = loadedManifest project
         selection = maybe SelectTests SelectTest mName
-        buildArgs = BuildCmdArgs False False Nothing selection mPlatform mProfile offline NoInstrumentation
+        buildArgs = BuildCmdArgs False Nothing selection mPlatform mProfile offline NoInstrumentation
     deployments <- either (cannotRun console) return (selectDeployments manifest selection mPlatform mProfile)
     when (null deployments) $
         putStrLn (infoMessage console (nothingSelected manifest selection mPlatform)) >> exitSuccess
@@ -246,7 +246,7 @@ runCovered console project servers mode instr deployment plainResult = do
     let covered = deployment { deploymentConfig = instrumentationConfigFor instr (deploymentConfig deployment) }
         config = deploymentConfig covered
         label = labelOf config
-        buildArgs = BuildCmdArgs False False Nothing SelectTests Nothing Nothing False NoInstrumentation
+        buildArgs = BuildCmdArgs False Nothing SelectTests Nothing Nothing False NoInstrumentation
     built <- try (void (buildDeployment console buildArgs project covered)) :: IO (Either ExitCode ())
     case built of
         Left _ -> putStrLn (warnMessage console (label ++ " does not build with coverage"))

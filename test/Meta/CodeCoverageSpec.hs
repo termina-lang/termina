@@ -95,14 +95,9 @@ families =
   , Family "Transactional paths (TPE)" "TPE"
       "src/EFP/Schedulability/TransPath/Errors.hs" [] []
       ["TPE-001", "TPE-002"]
-  , Family "Worst-case paths (WCEPE)" "WCEPE"
-      "src/EFP/Schedulability/WCEPath/Errors.hs" [] []
-      [ "WCEPE-001", "WCEPE-002", "WCEPE-003", "WCEPE-004", "WCEPE-005"
-      , "WCEPE-006", "WCEPE-007", "WCEPE-008", "WCEPE-009", "WCEPE-010" ]
   , Family "Worst-case times (WTE)" "WTE"
       "src/EFP/Schedulability/WCET/Errors.hs" [] []
-      [ "WTE-001", "WTE-002", "WTE-003", "WTE-004", "WTE-005", "WTE-006"
-      , "WTE-007", "WTE-008" ]
+      [ "WTE-001", "WTE-002", "WTE-005", "WTE-006", "WTE-007" ]
   , Family "Real-time model (RTE)" "RTE"
       "src/EFP/Schedulability/RT/Errors.hs" [] []
       [ "RTE-" ++ pad n | n <- [1 .. 44 :: Int] ]

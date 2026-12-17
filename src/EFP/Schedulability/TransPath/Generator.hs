@@ -152,21 +152,13 @@ getWCETForPath loc platformId componentClass memberName pathId = do
                 Just pathWCETs -> do
                     case M.lookup pathId pathWCETs of
                         Nothing -> throwError . annotateError loc $ ENoWCETForPath componentClass memberName pathId platformId
-                        Just (TransactionalWCET _ _ _ expr _) -> do
-                            evalExpr <- evalConstExpression expr
-                            case evalExpr of
-                                ConstInt (TInteger val _) _ -> return (fromIntegral val)
-                                ConstDouble val _ -> return val
-                                _ -> throwError . annotateError Internal $ EInvalidWCETExpression
+                        Just (TransactionalWCET _ _ _ wcet _ _) -> return wcet
 
 genPaths :: Identifier
     -> WCEPathBlock WCEPSemAnn
     -> TRPGenMonad [(WCETime, TransPathBlock TRPSemAnn)]
-genPaths componentName (WCEPathForLoop initExpr finalExpr innerBlocks pos _ann) = do
-    let iterations = ConstBinOp Subtraction finalExpr initExpr (WCEPExprTy TConstInt Internal)
-    iterationCount <- evalConstExpression iterations >>= \case
-        ConstInt (TInteger val _) _ -> return val
-        _ -> throwError . annotateError Internal $ EInvalidForLoop
+genPaths componentName (WCEPathForLoop from to innerBlocks pos _ann) = do
+    let iterationCount = to - from
     innerPaths <- genTPaths componentName [(0, [])] innerBlocks
     return $ map (\(wcet, blocks) -> (wcet * fromIntegral iterationCount, TPBlockForLoop iterationCount (reverse blocks) pos TRPBlockTy)) innerPaths
 genPaths componentName (WCEPathMemberFunctionCall memberName pos ann) = do

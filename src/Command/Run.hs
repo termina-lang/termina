@@ -77,7 +77,7 @@ runApplication console instr mProfile offline seconds withGdb mServer gdbPorts m
         withCoverage = hasCoverage config
         plt = deploymentPlatform deployment
         binary = outputFolder config </> "bin" </> T.unpack (name config)
-        buildArgs = BuildCmdArgs False False Nothing SelectApp Nothing mProfile offline NoInstrumentation
+        buildArgs = BuildCmdArgs False Nothing SelectApp Nothing mProfile offline NoInstrumentation
     warnLocalFolders console project [deployment]
     void (buildDeployment console buildArgs project deployment)
     host <- gdbHost mServer

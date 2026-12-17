@@ -51,8 +51,7 @@ import Utils.Hash (sha256File)
 import qualified Data.Set as S
 import Generator.CodeGen.Application.Status (runGenStatusHeaderFile, genStatusPathName)
 import Generator.CodeGen.Application.Result (runGenResultHeaderFile, genResultPathName)
-import EFP.Schedulability.WCEPath.Generator (genTransactionalWCEPS)
-import EFP.Schedulability.WCEPath.Printer
+import EFP.Schedulability.WCEPath.Model (pathsFileName, projectPaths, renderPathsFile)
 import Command.Common
 import Command.Pipeline (CheckedModules(..), checkModules)
 import Command.Provenance (buildInfo, provenanceFields, readHashes, terminaVersion, writeProvenanceFile)
@@ -86,7 +85,6 @@ data Selection =
 data BuildCmdArgs =
     BuildCmdArgs
         Bool -- ^ Verbose mode
-        Bool -- ^ Generate transactional worst-case execution paths
         (Maybe CmpDiagramParam)
         Selection
         (Maybe Platform) -- ^ Only the tests on this platform
@@ -101,8 +99,6 @@ buildCmdArgsParser = BuildCmdArgs
     <$> O.switch (O.long "verbose"
         <> O.short 'v'
         <> O.help "Enable verbose mode")
-    <*> O.switch (O.long "gen-transactional-wceps"
-        <> O.help "Generate transactional worst-case execution paths")
     <*> O.optional paramParser
     <*> selectionParser
     <*> O.optional (O.option (O.maybeReader checkPlatform)
@@ -190,24 +186,21 @@ buildCmdArgsParser = BuildCmdArgs
     trim = f . f
       where f = reverse . dropWhile isSpace
 
+-- | Writes the file of the paths of each module that has members with a body.
 genTWCEPFiles ::
-  TerminaConfig
+  Output
+  -> TerminaConfig
   -> LoweredProject
   -> IO ()
-genTWCEPFiles params loweredProject = do
-  mapM_ printWCEPModule (M.elems loweredProject)
-
-  where
-
-    printWCEPModule :: BasicBlocksModule -> IO ()
-    printWCEPModule bbModule =
-      let bbAST = loweredAST . metadata $ bbModule
-          wceps = genTransactionalWCEPS bbAST in
-      (unless (null wceps) $ do
-        let destinationPath = efpFolder params
-            twcepFile = destinationPath </> qualifiedName bbModule <.> "twcep"
+genTWCEPFiles console params loweredProject = do
+  result <- projectPaths (efpFolder params) [ (qualifiedName m, loweredAST (metadata m)) | m <- M.elems loweredProject ]
+  case result of
+    Left err -> dieWithError console err
+    Right modules -> forM_ modules $ \(mName, members) ->
+      unless (null members) $ do
+        let twcepFile = pathsFileName (efpFolder params) mName
         createDirectoryIfMissing True (takeDirectory twcepFile)
-        TIO.writeFile twcepFile $ runWCEPathPrinter wceps)
+        writeIfChanged twcepFile (renderPathsFile mName members)
 
 genComponentDiagramFile ::
   Output
@@ -345,7 +338,7 @@ genMonadicHeaderFiles console params plt monadicTypes = do
 
 -- | Load the project and give the deployments that the arguments select.
 selectedDeployments :: Output -> BuildCmdArgs -> IO (LoadedProject, [Deployment])
-selectedDeployments console (BuildCmdArgs _ _ _ selection mPlatform mProfile offline instr) = do
+selectedDeployments console (BuildCmdArgs _ _ selection mPlatform mProfile offline instr) = do
     logDebug console $ "Reading project configuration from \"termina.yaml\""
     refuseLocalFoldersInRelease console selection mPlatform mProfile
     project <- loadProject console (Update (if offline then Offline else Reuse BuildCommand))
@@ -444,7 +437,7 @@ nothingSelected manifest selection mPlatform =
 
 -- | Command handler for the "generate" command
 generateCommand :: Output -> BuildCmdArgs -> IO ()
-generateCommand base args@(BuildCmdArgs chatty _ _ _ _ _ _ _) = do
+generateCommand base args@(BuildCmdArgs chatty _ _ _ _ _ _) = do
     let console = chattyWhen chatty base
     (project, deployments) <- selectedDeployments console args
     forEachDeployment console deployments "Generating" (void . generateDeployment console args project)
@@ -452,7 +445,7 @@ generateCommand base args@(BuildCmdArgs chatty _ _ _ _ _ _ _) = do
 -- | Command handler for the "build" command: it generates each deployment
 -- and runs make on the folder of its C with the #line pragmas
 buildCommand :: Output -> BuildCmdArgs -> IO ()
-buildCommand base args@(BuildCmdArgs chatty _ _ _ _ _ _ _) = do
+buildCommand base args@(BuildCmdArgs chatty _ _ _ _ _ _) = do
     let console = chattyWhen chatty base
     (project, deployments) <- selectedDeployments console args
     forEachDeployment console deployments "Building" (void . buildDeployment console args project)
@@ -586,7 +579,7 @@ checkExportedModules console project = do
 -- | Generate the C and the Makefile of a deployment of a project. It gives the
 -- modules of the deployment with their source files, and its groups of C.
 generateDeployment :: Output -> BuildCmdArgs -> LoadedProject -> Deployment -> IO ([(QualifiedName, FilePath)], [ExternGroup])
-generateDeployment console (BuildCmdArgs _ genTransactionalWCEPs genCmpDiag _ _ _ _ _) project deployment = do
+generateDeployment console (BuildCmdArgs _ genCmpDiag _ _ _ _ _) project deployment = do
     CheckedDeployment sources parsedProject _ (CheckedModules monadicTypes loweredProject elaboratedProject checksReports programArchitecture) _
         <- checkDeployment console project deployment
     let config = deploymentConfig deployment
@@ -617,9 +610,10 @@ generateDeployment console (BuildCmdArgs _ genTransactionalWCEPs genCmpDiag _ _ 
       when (isInstrumented outConfig) $
         removeStaleFiles (out </> "map") [".json"] [out </> "map" </> m <.> "json" | m <- withSource, instrumented m]
     genChecksReportFile config loweredProject checksReports
-    when genTransactionalWCEPs $ do
+    -- | Only the application without instrumentation writes the files of the paths
+    when (deploymentKind config == ApplicationBuild && not (isInstrumented config)) $ do
       logDebug console "Generating transactional worst-case execution paths"
-      genTWCEPFiles config loweredProject
+      genTWCEPFiles console config loweredProject
     case genCmpDiag of
       Nothing -> return ()
       Just param -> do

@@ -1,197 +1,74 @@
-module EFP.Schedulability.WCET.Parsing 
-  (terminaWCETParser) where
+{-# LANGUAGE OverloadedStrings #-}
 
--- Importing parser combinators
-import Text.Parsec hiding (Error, Ok)
+-- | The file of the worst-case execution times of a module, <module>.wcet.json.
+module EFP.Schedulability.WCET.Parsing (
+    wcetFileName,
+    readWCETFile
+) where
 
--- Importing tokenizer
-import qualified Text.Parsec.Language as Lang
-import qualified Text.Parsec.Token    as Tok
+import Control.Monad (forM, unless)
+import Data.Aeson (Object, Value(..), eitherDecodeStrict, withObject, (.:), (.:?))
+import qualified Data.Aeson.Key as K
+import qualified Data.Aeson.KeyMap as KM
+import Data.Aeson.Types (Parser, parseEither)
+import qualified Data.Text as T
+import qualified Data.Text.Encoding as TE
+import System.FilePath ((</>), (<.>))
+import Text.Parsec.Pos (newPos)
 
 import EFP.Schedulability.WCET.AST
-import qualified Text.Parsec.Expr as Ex
-import Data.Char
 import Utils.Annotations
-import EFP.Schedulability.Core.Types
 
-type WCETParser = Parsec String FilePath
+-- | The file of the times of a module under the folder given
+wcetFileName :: FilePath -> QualifiedName -> FilePath
+wcetFileName folder mName = folder </> mName <.> "wcet.json"
 
-lexer :: Tok.TokenParser FilePath
-lexer = Tok.makeTokenParser langDef
-  where
-    reservedNames = []
-    langDef =
-      Lang.emptyDef{ Tok.commentStart = "/*"
-                   , Tok.commentEnd = "*/"
-                   , Tok.commentLine = "//"
-                   , Tok.nestedComments = False
-                   -- | Here we define that identifiers being with a letter
-                   , Tok.identStart = letter
-                   -- | Rest of identifiers accepted characters
-                   , Tok.identLetter = alphaNum <|> char '_' <|> char '-'
-                   -- | Operators begin with
-                   , Tok.opStart = oneOf "="
-                   , Tok.reservedNames = reservedNames
-                   , Tok.reservedOpNames = [
-                      "::" -- Scoping
-                      ,"=" -- Assignment
-                      ,"(" -- Parens
-                      ,")" -- Parens
-                      ,"*" -- Multiplication
-                      ,"/" -- Division
-                      ,"+" -- Addition
-                      ,"-" -- Substraction
-                      ,"%" -- Modulo
-                      ,"<<" -- BitwiseLeftShift
-                      ,">>" -- BitwiseRightShift
-                      ,"<" -- RelationalLT
-                      ,"<=" -- RelationalLTE
-                      ,">" -- RelationalGT
-                      ,">=" -- RelationalGTE
-                      ,"==" -- RelationalEqual
-                      ,"!=" -- RelationalNotEqual
-                      ,"&" -- BitwiseAnd / reference creation
-                      ,"|" -- BitwiseOr
-                      ,"^" -- BitwiseXor
-                      ,"&&" -- LogicalAnd
-                      ,"||" -- LogicalOr
-                    ]
-                   -- | Is the language case sensitive? It should be
-                   , Tok.caseSensitive = True
-                   }
+-- | The times of a module, each located at its key in the file.
+readWCETFile :: QualifiedName -> FilePath -> T.Text -> Either String [WCETPlatformAssignment Location]
+readWCETFile mName file content =
+    either (\e -> Left (file ++ ": " ++ e)) Right $
+        eitherDecodeStrict (TE.encodeUtf8 content) >>= parseEither top
 
-reserved :: String -> WCETParser ()
-reserved = Tok.reserved lexer
+    where
 
-reservedOp :: String -> WCETParser ()
-reservedOp = Tok.reservedOp lexer
+        top :: Value -> Parser [WCETPlatformAssignment Location]
+        top = withObject "times" $ \o -> do
+            format <- o .: "format"
+            unless (format == (1 :: Int)) (fail ("unsupported format " ++ show format))
+            fileModule <- o .: "module"
+            unless (fileModule == mName) (fail ("the file is of module " ++ fileModule))
+            forM (entries (KM.delete "format" (KM.delete "module" o))) $ \(plt, v) -> do
+                classes <- objectOf v
+                times <- forM (entries classes) $ \(cls, cv) -> do
+                    members <- objectOf cv
+                    fmap concat . forM (entries members) $ \(member, mv) -> do
+                        paths <- objectOf mv
+                        forM (entries paths) $ \(path, pv) -> do
+                            (value, hash) <- withObject "time" (\t -> (,) <$> t .: "value" <*> t .:? "hash") pv
+                            return (TransactionalWCET cls member path value hash (located [plt, cls, member, path]))
+                return (WCETPlatformAssignment plt (concat times) (located [plt]))
 
-identifierParser :: WCETParser String
-identifierParser = Tok.identifier lexer
+        objectOf :: Value -> Parser Object
+        objectOf = withObject "object" return
 
-parens :: WCETParser a -> WCETParser a
-parens = Tok.parens lexer
+        entries o = [ (K.toString k, v) | (k, v) <- KM.toList o ]
 
-wspcs :: WCETParser ()
-wspcs = Tok.whiteSpace lexer
+        -- | The position of the last key, each key looked up after the previous one
+        located keys =
+            case lineOf 0 keys of
+                Just (line, column) ->
+                    let pos = newPos file line column
+                    in Position mName pos (newPos file line (column + length (last keys) + 2))
+                Nothing -> Position mName (newPos file 1 1) (newPos file 1 1)
 
-comma :: WCETParser String
-comma = Tok.comma lexer
+        fileLines = zip [1 ..] (T.lines content)
 
-semi :: WCETParser String
-semi = Tok.semi lexer
+        lineOf _ [] = Nothing
+        lineOf from [key] = find' from key
+        lineOf from (key : rest) = find' from key >>= \(line, _) -> lineOf line rest
 
-braces :: WCETParser a -> WCETParser a
-braces = Tok.braces lexer
-
-number :: Integer -> WCETParser Char -> WCETParser Integer
-number base baseDigit = do
-    digits <- many1 baseDigit
-    let n = foldl (\x d -> base*x + toInteger (digitToInt d)) 0 digits
-    seq n (return n)
-
-sign :: WCETParser (Integer -> Integer)
-sign = (char '-' >> return negate)
-  <|> (char '+' >> return id)
-  <|> return id
-
-hexadecimal :: WCETParser Integer
-hexadecimal = Tok.lexeme lexer $
-  char '0' >> oneOf "xX" >> number 16 hexDigit
-
-parensConstExprParser :: WCETParser (ConstExpression ParserAnn)
-parensConstExprParser = parens constExpressionParser
-
-constNumberParser :: WCETParser (ConstExpression ParserAnn)
-constNumberParser = Tok.lexeme lexer $ do
-  current <- getState
-  pos <- getPosition
-  try (do i <- hexadecimal
-          ConstInt (TInteger i HexRepr) . Position current pos <$> getPosition)
-    <|> do
-          f <- sign
-          x <- Tok.naturalOrFloat lexer
-          case x of
-            Left  i -> ConstInt (TInteger (f i) DecRepr) . Position current pos <$> getPosition
-            Right d -> ConstDouble (applySign f d) . Position current pos <$> getPosition
-  where
-    applySign g d =
-      -- g is either id or negate; apply to Double without pattern matching
-      if g 1 == (-1) then negate d else d
-
-constObjectParser :: WCETParser (ConstExpression ParserAnn)
-constObjectParser = do
-  current <- getState
-  pos <- getPosition
-  ident <- identifierParser
-  ConstObject ident . Position current pos <$> getPosition
-
-constExpressionTermParser :: WCETParser (ConstExpression ParserAnn)
-constExpressionTermParser =
-  try constNumberParser
-  <|> try constObjectParser
-  <|> parensConstExprParser
-
--- Expression TerminaParser
-constExpressionParser :: WCETParser (ConstExpression ParserAnn)
-constExpressionParser = Ex.buildExpressionParser  -- New parser
-    [[binaryInfix "*" Multiplication Ex.AssocLeft,
-      binaryInfix "/" Division Ex.AssocLeft,
-      binaryInfix "%" Modulo Ex.AssocLeft]
-    ,[binaryInfix "+" Addition Ex.AssocLeft,
-      binaryInfix "-" Subtraction Ex.AssocLeft]
-    ,[binaryInfix "<<" BitwiseLeftShift Ex.AssocLeft,
-      binaryInfix ">>" BitwiseRightShift Ex.AssocLeft]
-    ,[binaryInfix "&" BitwiseAnd Ex.AssocLeft]
-    ,[binaryInfix "|" BitwiseOr Ex.AssocLeft]
-    ,[binaryInfix "^" BitwiseXor Ex.AssocLeft]
-    ]
-    constExpressionTermParser
-  where
-    binaryInfix s f = Ex.Infix (do
-          current <- getState
-          _ <- reservedOp s
-          return $ \l r -> ConstBinOp f l r (Position current (getStartPosition (getAnnotation l)) (getEndPosition (getAnnotation r))))
-
-    getStartPosition :: ParserAnn -> SourcePos
-    getStartPosition (Position _ startPos _) = startPos
-    getStartPosition _ = error "Internal error: expected Position annotation (this should not happen)"
-
-    getEndPosition :: ParserAnn -> SourcePos
-    getEndPosition (Position _ _ endPos) = endPos
-    getEndPosition _ = error "Internal error: expected Position annotation (this should not happen)"
-
-transactionalWCETParser :: WCETParser (TransactionalWCET ParserAnn)
-transactionalWCETParser = do
-    current <- getState
-    startPos <- getPosition
-    clsName <- identifierParser
-    _ <- reservedOp "::"
-    elementName <- identifierParser
-    _ <- reservedOp "::"
-    memberFunction <- identifierParser
-    _ <- reservedOp "="
-    wcet <- constExpressionParser
-    TransactionalWCET clsName elementName memberFunction wcet . Position current startPos <$> getPosition
-
-platformAssignmentParser :: WCETParser (WCETPlatformAssignment ParserAnn)
-platformAssignmentParser = do
-    current <- getState
-    startPos <- getPosition
-    _ <- reserved "wcet"
-    platformName <- identifierParser
-    _ <- reservedOp "="
-    wcets <- braces (sepBy transactionalWCETParser comma)
-    _ <- semi
-    WCETPlatformAssignment platformName wcets . Position current startPos <$> getPosition
-
--- | Top Level parser
-topLevel :: WCETParser [WCETPlatformAssignment ParserAnn]
-topLevel = many $
-  try platformAssignmentParser
-
-contents :: WCETParser a -> WCETParser a
-contents p = wspcs *> p <* eof
-
-terminaWCETParser :: WCETParser [WCETPlatformAssignment ParserAnn]
-terminaWCETParser = contents topLevel
+        find' from key =
+            case [ (line, T.length before + 1) | (line, text) <- fileLines, line > from
+                 , let (before, after) = T.breakOn (T.pack ("\"" ++ key ++ "\"")) text, not (T.null after) ] of
+                (hit : _) -> Just hit
+                [] -> Nothing

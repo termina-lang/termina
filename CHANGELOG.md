@@ -15,6 +15,26 @@ Patch versions on either side are interchangeable.
 
 ### Changed
 
+- **BREAKING**: the worst-case paths of a module and their times are JSON
+  files, `efp/<module>.twcep.json` and `efp/<module>.wcet.json`, with
+  `"format": 1` and the module. Every build of the application writes the
+  paths, each block with its start and end in the source as `[line, column]`,
+  and the option `--gen-transactional-wceps` is gone. The `.wcet.json` nests
+  platform, class, member and path, and each time holds its value in seconds
+  and, if known, the hash of the code it was taken on; a value is a number,
+  with no constant expressions.
+- A path takes the name of the path of the same structure in the previous
+  `.twcep.json` of its module, so a path renamed in the file keeps its name,
+  and its time, when the code moves or other paths appear.
+- Each member in the `.twcep.json` carries the SHA-256 of its tree and of the
+  trees of the functions it calls, without positions or comments.
+  `termina sched` warns of each time taken on another version of the code of
+  its member, and counts the times with no hash.
+- `termina sched` computes the paths from the code and reads only their names
+  from the `.twcep.json`. The errors of the paths, `WCEPE-001` to
+  `WCEPE-010`, and the errors of the constant expressions of the times,
+  `WTE-003`, `WTE-004` and `WTE-008`, are gone; an error about a time points
+  at its key in the `.wcet.json`, and a missing time at the call in the source.
 - The constant folding replaces each use of a `constexpr` by its value, so
   an error found while folding it, such as an overflow, points at the use
   instead of at the declaration. The initializer of a `constexpr` is folded
