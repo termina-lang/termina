@@ -31,7 +31,7 @@ import Utils.Hash (sha256File)
 
 import qualified Codec.Archive.Tar as Tar
 import qualified Codec.Archive.Tar.Entry as Tar
-import qualified Codec.Compression.GZip as GZip
+import Utils.Compression (gzip)
 import Control.Monad
 import Data.Aeson (object, (.=))
 import qualified Data.ByteString as BS
@@ -757,4 +757,4 @@ writeArchive console archiveFile root contents = do
         Tar.entryPermissions = if isExecutable then Tar.executableFilePermissions else Tar.ordinaryFilePermissions
       }
     createDirectoryIfMissing True (takeDirectory archiveFile)
-    BL.writeFile archiveFile . GZip.compress . Tar.write $ entries
+    BL.writeFile archiveFile . gzip . Tar.write $ entries

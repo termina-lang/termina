@@ -29,9 +29,10 @@ Patch versions on either side are interchangeable.
   a Ctrl-C, `--timeout` or its end, with the options of `termina run` for the
   servers of a board. When it stops, GDB dumps the descriptor and the buffers
   of the recorder, and `output/trace/runs/app-<platform>-<date>/` keeps the
-  items of each core in order in `core<N>.bin`, with a gap record before them
-  when the ring overwrote older ones, and `run.json` with the version of
-  termina, the SHA-256 of the binary and of each `.bin`, the frequency of the
+  items of each core in order in `core<N>.bin.gz`, compressed with gzip, with
+  a gap record before them when the ring overwrote older ones, and `run.json`
+  with the version of termina, the SHA-256 of the binary and of the items of
+  each core before compressing them, the frequency of the
   counter, the tick, the items read and lost of each core and the stamps of
   the maps.
 - On the PYNQ-Z2, `termina trace` reads the trace while the application
@@ -51,6 +52,8 @@ Patch versions on either side are interchangeable.
 
 ### Changed
 
+- The archive of `termina deliver --archive` is compressed at the best level
+  of gzip, as the traces of `termina trace` are.
 - **BREAKING**: the worst-case paths of a module and their times are JSON
   files, `efp/<module>.twcep.json` and `efp/<module>.wcet.json`, with
   `"format": 1` and the module. Every build of the application writes the

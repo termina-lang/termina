@@ -29,6 +29,7 @@ import Control.Monad.IO.Class (liftIO)
 import Data.IORef (IORef, readIORef)
 
 import Runner.Xsdb (XsdbSession, readMemoryWords)
+import Utils.Compression (gzip)
 import Utils.Hash (sha256Hex)
 import Utils.InstrumentationMap (ModuleMap(..))
 
@@ -148,9 +149,9 @@ writeTraceRun :: FilePath -> String -> [Pair] -> String -> BS.ByteString -> [Mod
     -> IO (FilePath, Integer, Integer)
 writeTraceRun outputRoot runName fields terminaVersion binary maps header cores = do
     let folder = outputRoot </> "trace" </> "runs" </> map noColon runName
-        files = [ ("core" ++ show n) <.> "bin" | n <- [0 .. length cores - 1] ]
+        files = [ ("core" ++ show n) <.> "bin" <.> "gz" | n <- [0 .. length cores - 1] ]
     createDirectoryIfMissing True folder
-    mapM_ (\(file, (bytes, _)) -> BS.writeFile (folder </> file) bytes) (zip files cores)
+    mapM_ (\(file, (bytes, _)) -> BL.writeFile (folder </> file) (gzip (BL.fromStrict bytes))) (zip files cores)
     let result = object $ fields ++
             [ "termina" .= terminaVersion, "binary-sha256" .= sha256Hex (BL.fromStrict binary)
             , "frequency" .= headerFrequency header, "tick" .= headerTick header, "capacity" .= headerItems header
