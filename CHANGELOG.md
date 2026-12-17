@@ -27,7 +27,9 @@ Patch versions on either side are interchangeable.
   `.twcep.json` of its module, so a path renamed in the file keeps its name,
   and its time, when the code moves or other paths appear.
 - Each member in the `.twcep.json` carries the SHA-256 of its tree and of the
-  trees of the functions it calls, without positions or comments.
+  trees of the functions it calls, without positions or comments, as they are
+  once the run-time checks are decided, so that a check removed or kept also
+  changes it.
   `termina sched` warns of each time taken on another version of the code of
   its member, and counts the times with no hash.
 - `termina sched` computes the paths from the code and reads only their names

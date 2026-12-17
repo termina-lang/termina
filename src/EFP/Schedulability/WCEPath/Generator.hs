@@ -1,8 +1,9 @@
 module EFP.Schedulability.WCEPath.Generator (
+    opensPaths,
     genTransactionalWCEPS
 ) where
 
-import Lowering.AST
+import Elaboration.AST
 import qualified Semantic.Types as STYPES
 import EFP.Schedulability.WCEPath.AST
 import EFP.Schedulability.WCEPath.Types
@@ -53,10 +54,10 @@ genExpressionPath (MemberFunctionCall _obj ident _args ann) acc =
     at ann (WCEPathMemberFunctionCall (identName ident)) : acc
 genExpressionPath (DerefMemberFunctionCall _obj ident _args ann) acc =
     at ann (WCEPathMemberFunctionCall (identName ident)) : acc
-genExpressionPath (BinOp _op left right _) acc =
-    let leftPath = genExpressionPath left acc
-        rightPath = genExpressionPath right leftPath
-    in rightPath
+genExpressionPath (CheckedBinOp _op left right _) acc =
+    genExpressionPath right (genExpressionPath left acc)
+genExpressionPath (UncheckedBinOp _op left right _) acc =
+    genExpressionPath right (genExpressionPath left acc)
 genExpressionPath (Casting expr _ _) acc =
     genExpressionPath expr acc
 genExpressionPath (FunctionCall _f args _) acc =
@@ -110,37 +111,47 @@ uniqueRegularBlocks (WCEPRegularBlock loc ann : xs) =
     WCEPRegularBlock loc ann : filter (\case WCEPRegularBlock _ _ -> False; _ -> True) xs
 uniqueRegularBlocks (x : xs) = x : uniqueRegularBlocks xs
 
+-- | The block of a path that runs through a branch, given its inner blocks
+type BranchKind = [WCEPathBlock WCEPSemAnn] -> BlockPosition -> WCEPSemAnn -> WCEPathBlock WCEPSemAnn
+
+-- | The branches of an if or a match, each with its kind, its annotation and its body.
+branchesOf :: BasicBlock STYPES.SemanticAnn -> [(BranchKind, STYPES.SemanticAnn, Block STYPES.SemanticAnn)]
+branchesOf (IfElseBlock ifBlk elifs mElse _) =
+    (WCEPathCondIf, condIfAnnotation ifBlk, condIfBody ifBlk)
+    : [ (WCEPathCondElseIf, ann, blk) | CondElseIf _ blk ann <- elifs ]
+    ++ [ (WCEPathCondElse, condElseAnnotation elseBlk, condElseBody elseBlk) | Just elseBlk <- [mElse] ]
+branchesOf (MatchBlock _ cases mDefaultCase _) =
+    [ (WCEPathMatchCase, ann, blk) | MatchCase _ _ blk ann <- cases ]
+    ++ [ (WCEPathMatchCase, ann, blk) | Just (DefaultCase blk ann) <- [mDefaultCase] ]
+branchesOf _ = []
+
+-- | Whether a path holds an interaction, which keeps it apart from the regular blocks around it.
+interacts :: [WCEPathBlock WCEPSemAnn] -> Bool
+interacts [WCEPRegularBlock {}] = False
+interacts _ = True
+
+-- | Whether the branches of an if or a match open paths of their own.
+opensPaths :: BasicBlock STYPES.SemanticAnn -> Bool
+opensPaths blk = or [ any interacts (genWCEPaths [] (blockBody body)) | (_, _, body) <- branchesOf blk ]
+
 -- | The paths of a branch, or a regular block for the construct when the branch has no interaction.
-branchPaths :: STYPES.SemanticAnn
-    -> ([WCEPathBlock WCEPSemAnn] -> BlockPosition -> WCEPSemAnn -> WCEPathBlock WCEPSemAnn)
-    -> STYPES.SemanticAnn
-    -> Block STYPES.SemanticAnn
-    -> [WCEPathBlock WCEPSemAnn]
+branchPaths :: STYPES.SemanticAnn -> BranchKind -> STYPES.SemanticAnn -> Block STYPES.SemanticAnn -> [WCEPathBlock WCEPSemAnn]
 branchPaths constructAnn kind branchAnn blk =
-    map (\p -> case p of
-            [WCEPRegularBlock {}] -> regularAt constructAnn
-            _ -> at branchAnn (kind (reverse p)))
+    map (\p -> if interacts p then at branchAnn (kind (reverse p)) else regularAt constructAnn)
         (genWCEPaths [] (blockBody blk))
 
 genPaths :: BasicBlock STYPES.SemanticAnn -> [WCEPathBlock WCEPSemAnn]
 genPaths (RegularBlock stmts) =
     genRegularBlockPath [] stmts
 
-genPaths (IfElseBlock ifBlk elifs mElse ann) =
-    let ifPaths = branchPaths ann WCEPathCondIf (condIfAnnotation ifBlk) (condIfBody ifBlk)
-        elifPaths = concatMap (\(CondElseIf _ elifBlk ann') -> branchPaths ann WCEPathCondElseIf ann' elifBlk) elifs
-        elsePaths = maybe [] (\elseBlk -> branchPaths ann WCEPathCondElse (condElseAnnotation elseBlk) (condElseBody elseBlk)) mElse
-    in
-        uniqueRegularBlocks (ifPaths ++ elifPaths ++ elsePaths)
+genPaths blk@(IfElseBlock _ _ _ ann) =
+    uniqueRegularBlocks (concat [ branchPaths ann kind branchAnn body | (kind, branchAnn, body) <- branchesOf blk ])
+
+genPaths blk@(MatchBlock _ _ _ ann) =
+    uniqueRegularBlocks (concat [ branchPaths ann kind branchAnn body | (kind, branchAnn, body) <- branchesOf blk ])
 
 genPaths (ForLoopBlock _ _ lower upper _ blk ann) =
     uniqueRegularBlocks (branchPaths ann (WCEPathForLoop (loopBound lower) (loopBound upper)) ann blk)
-
-genPaths (MatchBlock _ cases mDefaultCase ann) =
-    let casePaths = concatMap (\(MatchCase _ _ caseBlk ann') -> branchPaths ann WCEPathMatchCase ann' caseBlk) cases
-        defaultPaths = maybe [] (\(DefaultCase defBlk ann') -> branchPaths ann WCEPathMatchCase ann' defBlk) mDefaultCase
-    in
-        uniqueRegularBlocks (casePaths ++ defaultPaths)
 
 genPaths (SendMessage obj _ ann) =
     [at ann (WCEPSendMessage (portOf "SendMessage" obj))]

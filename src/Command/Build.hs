@@ -190,10 +190,10 @@ buildCmdArgsParser = BuildCmdArgs
 genTWCEPFiles ::
   Output
   -> TerminaConfig
-  -> LoweredProject
+  -> ElaboratedProject
   -> IO ()
-genTWCEPFiles console params loweredProject = do
-  result <- projectPaths (efpFolder params) [ (qualifiedName m, loweredAST (metadata m)) | m <- M.elems loweredProject ]
+genTWCEPFiles console params elaboratedProject = do
+  result <- projectPaths (efpFolder params) [ (qualifiedName m, elaboratedAST (metadata m)) | m <- M.elems elaboratedProject ]
   case result of
     Left err -> dieWithError console err
     Right modules -> forM_ modules $ \(mName, members) ->
@@ -613,7 +613,7 @@ generateDeployment console (BuildCmdArgs _ genCmpDiag _ _ _ _ _) project deploym
     -- | Only the application without instrumentation writes the files of the paths
     when (deploymentKind config == ApplicationBuild && not (isInstrumented config)) $ do
       logDebug console "Generating transactional worst-case execution paths"
-      genTWCEPFiles console config loweredProject
+      genTWCEPFiles console config elaboratedProject
     case genCmpDiag of
       Nothing -> return ()
       Just param -> do

@@ -32,8 +32,8 @@ import System.FilePath ((</>), (<.>))
 import EFP.Schedulability.WCEPath.AST
 import EFP.Schedulability.WCEPath.Generator (genTransactionalWCEPS)
 import EFP.Schedulability.WCEPath.Types
-import Lowering.AST (AnnotatedProgram)
-import Metrics.Coupling (Target(..), UnitKey, unitCalls)
+import Core.Tree (Child'(..), childExpressionsOf, indexExpressionsOf)
+import Elaboration.AST
 import Semantic.Types (SemanticAnn)
 import Utils.Annotations (QualifiedName)
 import Utils.Hash (sha256Hex)
@@ -68,44 +68,85 @@ instance FromJSON PathsFile where
 -- | The SHA-256 of each member and of the functions it calls, on their trees without annotations.
 memberHashes :: [AnnotatedProgram a] -> M.Map (Identifier, Identifier) String
 memberHashes programs =
-    M.fromList [ ((cls, member), hashOf key) | key@(Just cls, member) <- M.keys texts ]
+    M.fromList [ ((cls, member), hashOf key) | key@(Just cls, member) <- M.keys table ]
 
     where
 
-        texts = unitTexts programs
-        calls = unitCalls Nothing programs
+        table = units programs
 
         reach seen [] = seen
         reach seen (key : rest)
             | S.member key seen = reach seen rest
-            | otherwise = reach (S.insert key seen) (functionsCalled key ++ rest)
-
-        functionsCalled key = [ (Nothing, f) | UnitTarget Nothing f <- maybe [] M.keys (M.lookup key calls) ]
+            | otherwise = reach (S.insert key seen) ([ (Nothing, f) | f <- maybe [] snd (M.lookup key table) ] ++ rest)
 
         hashOf key = "sha256:" ++ sha256Hex (BL.fromStrict (TE.encodeUtf8 (T.pack
-            (unlines [ text | k <- S.toAscList (reach S.empty [key]), Just text <- [M.lookup k texts] ]))))
+            (unlines [ text | k <- S.toAscList (reach S.empty [key]), Just (text, _) <- [M.lookup k table] ]))))
 
--- | The text of the tree of each function and of each member of a class
-unitTexts :: [AnnotatedProgram a] -> M.Map UnitKey String
-unitTexts = M.fromList . concatMap topLevel . concat
+-- | The function or the member of a class, by its class, if any, and its name
+type UnitKey = (Maybe Identifier, Identifier)
+
+-- | The text of the tree of each function and member of a class, and the functions its body calls.
+units :: [AnnotatedProgram a] -> M.Map UnitKey (String, [Identifier])
+units = M.fromList . concatMap topLevel . concat
 
     where
 
         topLevel el =
             case el of
-                Function name _ _ _ _ _ -> [((Nothing, identName name), show (fmap (const ()) el))]
+                Function name _ _ body _ _ -> [((Nothing, identName name), (textOf el, functionsCalledIn body))]
                 TypeDefinition (Class _ cls members _ _) _ ->
-                    [ ((Just (identName cls), name), show (fmap (const ()) m)) | m <- members, Just name <- [nameOf m] ]
+                    [ ((Just (identName cls), name), (textOf m, functionsCalledIn body)) | m <- members, Just (name, body) <- [bodyOf m] ]
                 _ -> []
 
-        nameOf m =
+        textOf :: (Functor f, Show (f ())) => f b -> String
+        textOf = show . fmap (const ())
+
+        bodyOf m =
             case m of
                 ClassField _ -> Nothing
-                ClassMethod _ name _ _ _ _ -> Just (identName name)
-                ClassProcedure _ name _ _ _ -> Just (identName name)
-                ClassViewer name _ _ _ _ -> Just (identName name)
-                ClassAction _ name _ _ _ -> Just (identName name)
-                ClassCase _ name _ _ _ -> Just (identName name)
+                ClassMethod _ name _ _ body _ -> Just (identName name, body)
+                ClassProcedure _ name _ body _ -> Just (identName name, body)
+                ClassViewer name _ _ body _ -> Just (identName name, body)
+                ClassAction _ name _ body _ -> Just (identName name, body)
+                ClassCase _ name _ body _ -> Just (identName name, body)
+
+-- | The functions that a block calls, at any depth.
+functionsCalledIn :: Block a -> [Identifier]
+functionsCalledIn = concatMap basicBlock . blockBody
+
+    where
+
+        basicBlock bb =
+            case simpleBlockChildren bb of
+                Just children -> concatMap child children
+                Nothing -> case bb of
+                    RegularBlock stmts -> concatMap statement stmts
+                    IfElseBlock ifc elifs els _ ->
+                        concatMap expression (condIfCond ifc : map condElseIfCond elifs)
+                        ++ concatMap functionsCalledIn (condIfBody ifc : map condElseIfBody elifs ++ [ condElseBody e | Just e <- [els] ])
+                    ForLoopBlock _ _ from to cond body _ ->
+                        concatMap expression (from : to : maybe [] (: []) cond) ++ functionsCalledIn body
+                    MatchBlock e cases dflt _ ->
+                        expression e ++ concatMap functionsCalledIn (map matchBody cases ++ [ b | Just (DefaultCase b _) <- [dflt] ])
+                    _ -> []
+
+        statement stmt =
+            case stmt of
+                DeclarationStmt _ _ _ initial _ -> concatMap expression (maybe [] (: []) initial)
+                AssignmentStmt obj e _ -> concatMap expression (indexExpressionsOf elaboratedTree obj ++ [e])
+                SingleExpStmt e _ -> expression e
+                DiscardStmt e _ -> expression e
+
+        child c =
+            case c of
+                ChildExpr e -> expression e
+                ChildArg e -> expression e
+                ChildConstExpr e -> expression e
+                ChildObject obj -> concatMap expression (indexExpressionsOf elaboratedTree obj)
+                ChildReference _ obj -> concatMap expression (indexExpressionsOf elaboratedTree obj)
+
+        expression e =
+            [ identName name | FunctionCall name _ _ <- [e] ] ++ concatMap expression (childExpressionsOf elaboratedTree e)
 
 -- | The file of the paths of a module under the folder given
 pathsFileName :: FilePath -> QualifiedName -> FilePath

@@ -250,9 +250,9 @@ typeWCETModules console arch wcepMap loweredProject wcetProject =
         (Right newMap) -> return newMap
 
 -- | The paths of the project, named after its files of paths, and the hash of each member.
-loadWCEPaths :: Output -> LoweredProject -> FilePath -> IO (WCEPathMap WCEPSemAnn, M.Map (Identifier, Identifier) String)
-loadWCEPaths console loweredProject efpPath = do
-  result <- projectPaths efpPath [ (qualifiedName m, loweredAST (metadata m)) | m <- M.elems loweredProject ]
+loadWCEPaths :: Output -> ElaboratedProject -> FilePath -> IO (WCEPathMap WCEPSemAnn, M.Map (Identifier, Identifier) String)
+loadWCEPaths console elaboratedProject efpPath = do
+  result <- projectPaths efpPath [ (qualifiedName m, elaboratedAST (metadata m)) | m <- M.elems elaboratedProject ]
   case result of
     Left err -> dieWithError console err
     Right named -> return (pathsMap named,
@@ -601,10 +601,11 @@ schedCommand base (SchedCmdArgs rtModelFile chatty plantUML writeIntermediateRT 
     createDirectoryIfMissing True outputIncludeFolder
     checked <- checkDeployment console project deployment
     let loweredProject = checkedLowered (checkedResult checked)
+        elaboratedProject = checkedElaborated (checkedResult checked)
         programArchitecture = checkedArchitecture (checkedResult checked)
     -- | Load the transactional worst-case execution paths
     logDebug console $ "Loading transactional worst-case execution paths"
-    (wcepMap, hashes) <- loadWCEPaths console loweredProject (efpFolder config)
+    (wcepMap, hashes) <- loadWCEPaths console elaboratedProject (efpFolder config)
     -- | Load the transactional worst-case execution times
     logDebug console $ "Loading transactional worst-case execution times"
     wcetProject <- loadWCETModules console loweredProject (efpFolder config)
