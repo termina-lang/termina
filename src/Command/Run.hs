@@ -15,6 +15,9 @@ import Configuration.Manifest
 import Configuration.Platform (Platform)
 import Runner.Coverage (readMaps, coverageArrays, linkedArrays, writeAppResult)
 import Runner.Gdb (AppRun(..), runAppGdb)
+import Runner.Trace (coreItems, itemsRead, parseHeader, traceObjects, writeTraceRun)
+import Utils.InstrumentationMap (readModuleMaps)
+import qualified Data.ByteString as BS
 import Runner.Posix (waitFor)
 import Runner.Servers (Server(..), readServer, gdbPortsParser, checkGdbPorts, gdbHost, xsdbHost)
 
@@ -75,6 +78,7 @@ runApplication console instr mProfile offline seconds withGdb mServer gdbPorts m
     let deployment = plain { deploymentConfig = instrumentationConfigFor instr (deploymentConfig plain) }
         config = deploymentConfig deployment
         withCoverage = hasCoverage config
+        traced = isTraced config
         plt = deploymentPlatform deployment
         binary = outputFolder config </> "bin" </> T.unpack (name config)
         buildArgs = BuildCmdArgs False Nothing SelectApp Nothing mProfile offline NoInstrumentation
@@ -83,7 +87,7 @@ runApplication console instr mProfile offline seconds withGdb mServer gdbPorts m
     host <- gdbHost mServer
     let servers = Servers (host, mServer >>= \(Server _ port) -> port) ports
                           (xsdbHost host mXsdb, mXsdb >>= \(Server _ port) -> port)
-        target = targetOf plt (xsdbInit config) (withGdb || withCoverage) servers
+        target = targetOf plt (xsdbInit config) (withGdb || withCoverage || traced) servers
     prepared <- targetPrepare target
     either (dieWithError console)return prepared
     arrays <- if withCoverage
@@ -99,6 +103,7 @@ runApplication console instr mProfile offline seconds withGdb mServer gdbPorts m
             let folder = outputFolder config </> "run"
             createDirectoryIfMissing True folder
             ran <- runAppGdb gdb binary gdbTarget folder (folder </> "gdb.log") seconds linked
+                (if traced then traceObjects else [])
             ended <- timestamp
             case ran of
                 Left err -> dieWithError console err
@@ -111,8 +116,22 @@ runApplication console instr mProfile offline seconds withGdb mServer gdbPorts m
                             maps (appCoverage run)
                         putStrLn (infoMessage console ("The coverage of the run is in " ++ file))
                         writeCoverageReport console terminaVersion
+                    when traced $ writeTrace config plt started ended run
 
   where
+
+    -- | The folder of the run with the items of each core, from the descriptor and the buffers dumped at the end
+    writeTrace config plt started ended run = do
+        let objects = appObjects run
+        header <- either (dieWithError console) return
+            (maybe (Left "the descriptor of the trace was not dumped") parseHeader (lookup "termina__trace__header" objects))
+        cores <- either (dieWithError console) return
+            (maybe (Left "the buffers of the trace were not dumped") (coreItems header) (lookup "termina__trace__buffers" objects))
+        maps <- either (dieWithError console) return =<< readModuleMaps "trace" (outputFolder config)
+        binary <- BS.readFile (outputFolder config </> "bin" </> T.unpack (name config))
+        folder <- writeTraceRun outputFolderName (show plt) started ended (appEnd run) (appReboots run) terminaVersion binary header maps cores
+        putStrLn (infoMessage console ("The trace of the run is in " ++ folder ++ ": "
+            ++ show (sum (map itemsRead cores)) ++ " items, " ++ show (sum (map snd cores)) ++ " lost"))
 
     -- | A posix binary without gdb, which a Ctrl-C or the timeout stops
     runProcess binary = do

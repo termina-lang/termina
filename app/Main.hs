@@ -134,7 +134,7 @@ commandParser = subparser
  <> withHelp "test" testCommandParser "Build and run the tests of the project, or list them"
  <> withHelp "run" runCommandParser "Build the application if needed and run it on its platform"
  <> withHelp "coverage" coverageCommandParser "Run the application or the tests with coverage, and write the report"
- <> withHelp "trace" traceCommandParser "Build the application with the points of the trace"
+ <> withHelp "trace" traceCommandParser "Build the application with the points of the trace and run it, keeping the trace of the run"
  <> withHelp "metrics" metricsCommandParser "Measure the lines, the complexity and the coupling of the source, and write the report"
  <> withHelp "try" tryCommandParser "Translate a single file"
  <> withHelp "lsp" lspCommandParser "Start language server"

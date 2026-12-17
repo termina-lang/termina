@@ -24,8 +24,16 @@ Patch versions on either side are interchangeable.
   before each reception, the emitter of the event and one after it. The ID of
   a point carries the number of its module in its upper 16 bits, and the map
   of each module in `output/trace/app/map/` gives the kind, the class, the
-  member and, for a branch or an exit, the position of each point. Running
-  the traced application is not available yet.
+  member and, for a branch or an exit, the position of each point.
+- `termina trace` builds the traced application and runs it under GDB until
+  a Ctrl-C, `--timeout` or its end, with the options of `termina run` for the
+  servers of a board. When it stops, GDB dumps the descriptor and the buffers
+  of the recorder, and `output/trace/runs/app-<platform>-<date>/` keeps the
+  items of each core in order in `core<N>.bin`, with a gap record before them
+  when the ring overwrote older ones, and `run.json` with the version of
+  termina, the SHA-256 of the binary and of each `.bin`, the frequency of the
+  counter, the tick, the items read and lost of each core and the stamps of
+  the maps.
 
 ### Changed
 

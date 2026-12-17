@@ -133,17 +133,19 @@ runGdb gdb binary target folder logFile selectedCase seconds coverageArrays =
                 _ -> ""
         in "#" ++ level ++ " " ++ function ++ place
 
--- | The end of a run of the application, its reboots and the flags of the coverage of all its stretches
+-- | The end of a run of the application, its reboots, the flags of the coverage of all its stretches and the objects dumped at its end
 data AppRun = AppRun {
     appEnd :: String,
     appReboots :: Int,
-    appCoverage :: [(String, BS.ByteString)]
+    appCoverage :: [(String, BS.ByteString)],
+    appObjects :: [(String, BS.ByteString)]
   } deriving (Eq, Show)
 
--- | Runs the application under GDB up to a Ctrl-C, the timeout or its end, and dumps and clears the flags at each reboot
-runAppGdb :: FilePath -> FilePath -> GdbTarget -> FilePath -> FilePath -> Maybe Integer -> [(String, Integer)]
+-- | Runs the application under GDB up to a Ctrl-C, the timeout or its end,
+-- dumps and clears the flags at each reboot, and dumps the objects given when it stops
+runAppGdb :: FilePath -> FilePath -> GdbTarget -> FilePath -> FilePath -> Maybe Integer -> [(String, Integer)] -> [String]
           -> IO (Either String AppRun)
-runAppGdb gdb binary target folder logFile seconds coverageArrays =
+runAppGdb gdb binary target folder logFile seconds coverageArrays objects =
     withSession gdb binary logFile True $ \session -> do
         setup <- start session target [appStart, "termina__exec__reboot"]
         case setup of
@@ -191,16 +193,20 @@ runAppGdb gdb binary target folder logFile seconds coverageArrays =
                 ("signal-received", _) | rebooting && miText "signal-name" (stopResults stop) == Just "SIGTRAP" -> do
                     continued <- command session "-exec-continue"
                     either (return . Left) (const (watch session deadline linked False reboots gathered)) continued
-                ("signal-received", _) -> do
-                    dumped <- dumpArrays session folder linked
-                    return (AppRun ("signal " ++ maybe "" id (miText "signal-name" (stopResults stop))) reboots . merge gathered <$> dumped)
-                _ -> return (Right (AppRun (describeStop stop) reboots gathered))
+                ("signal-received", _) -> afterStop session linked reboots gathered
+                    ("signal " ++ maybe "" id (miText "signal-name" (stopResults stop)))
+                _ -> return (Right (AppRun (describeStop stop) reboots gathered []))
 
     interrupted session linked reboots gathered why = do
         _ <- command session "-exec-interrupt"
         _ <- awaitStop session (Just answerLimit)
+        afterStop session linked reboots gathered why
+
+    -- | The flags and the objects of the application once it has stopped
+    afterStop session linked reboots gathered why = do
         dumped <- dumpArrays session folder linked
-        return (AppRun why reboots . merge gathered <$> dumped)
+        dumpedObjects <- dumpObjects session folder objects
+        return (AppRun why reboots . merge gathered <$> dumped <*> dumpedObjects)
 
     -- | A flag is set when it was set in any stretch
     merge gathered flags =
@@ -252,13 +258,26 @@ clearArrays session arrays = concat <$> mapM (\array@(symbol, size) -> do
 
 -- | The bytes of the arrays of the coverage, dumped to the folder by their symbols
 dumpArrays :: Session -> FilePath -> [(String, Integer)] -> IO (Either String [(String, BS.ByteString)])
-dumpArrays session folder arrays = do
+dumpArrays session folder arrays =
+    either (\err -> Left ("the coverage flags could not be dumped: " ++ err)) Right
+        <$> dumpMemory session folder [ (symbol, show size) | (symbol, size) <- arrays ]
+
+-- | The bytes of the objects, each of the size of its type, dumped to the folder by their symbols
+dumpObjects :: Session -> FilePath -> [String] -> IO (Either String [(String, BS.ByteString)])
+dumpObjects session folder symbols =
+    either (\err -> Left ("the objects " ++ unwords symbols ++ " could not be dumped: " ++ err)) Right
+        <$> dumpMemory session folder [ (symbol, "sizeof(" ++ symbol ++ ")") | symbol <- symbols ]
+
+-- | The bytes of each symbol, as many as the expression of its size gives, dumped to the folder by their symbols
+dumpMemory :: Session -> FilePath -> [(String, String)] -> IO (Either String [(String, BS.ByteString)])
+dumpMemory _ _ [] = return (Right [])
+dumpMemory session folder regions = do
     dumped <- sequenceAll session
-        [ console ("dump binary memory " ++ file symbol ++ " (char*)&" ++ symbol ++ " (char*)&" ++ symbol ++ "+" ++ show size)
-        | (symbol, size) <- arrays ]
+        [ console ("dump binary memory " ++ file symbol ++ " (char*)&" ++ symbol ++ " (char*)&" ++ symbol ++ "+" ++ size)
+        | (symbol, size) <- regions ]
     case dumped of
-        Left err -> return (Left ("the coverage flags could not be dumped: " ++ err))
-        Right () -> Right <$> mapM (\(symbol, _) -> (,) symbol <$> BS.readFile (file symbol)) arrays
+        Left err -> return (Left err)
+        Right () -> Right <$> mapM (\(symbol, _) -> (,) symbol <$> BS.readFile (file symbol)) regions
 
   where
 
