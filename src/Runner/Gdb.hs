@@ -144,11 +144,10 @@ data AppRun = AppRun {
     appObjects :: [(String, BS.ByteString)]
   } deriving (Eq, Show)
 
--- | Runs the application under GDB up to a Ctrl-C, the timeout or its end,
--- dumps and clears the flags at each reboot, and dumps the objects given when it stops
-runAppGdb :: FilePath -> FilePath -> GdbTarget -> FilePath -> FilePath -> Maybe Integer -> [(String, Integer)] -> [String]
+-- | Runs the application under GDB up to a Ctrl-C, the timeout or its end, running the action at its first start.
+runAppGdb :: FilePath -> FilePath -> GdbTarget -> FilePath -> FilePath -> Maybe Integer -> [(String, Integer)] -> [String] -> IO ()
           -> IO (Either String AppRun)
-runAppGdb gdb binary target folder logFile seconds coverageArrays objects =
+runAppGdb gdb binary target folder logFile seconds coverageArrays objects atStart =
     withSession gdb binary logFile True $ \session -> do
         setup <- start session target [appStart, "termina__exec__reboot"]
         case setup of
@@ -158,6 +157,7 @@ runAppGdb gdb binary target folder logFile seconds coverageArrays objects =
                 case first of
                     Just stop | stopFunction stop == Just appStart -> do
                         linked <- clearArrays session coverageArrays
+                        atStart
                         now <- getMonotonicTime
                         let deadline = (\s -> now + fromIntegral s) <$> seconds
                         continued <- command session "-exec-continue"

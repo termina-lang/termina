@@ -14,11 +14,18 @@ import Command.Provenance (terminaVersion)
 import Command.Utils
 import Configuration.Configuration
 import Configuration.Manifest
-import Configuration.Platform (Platform)
+import Configuration.Platform (Platform, xsdbServerPort)
 import Runner.Coverage (readMaps, coverageArrays, linkedArrays, writeAppResult)
 import Runner.Gdb (AppRun(..), runAppGdb)
-import Runner.Trace (traceObjects)
+import Runner.Elf (readObjects)
+import Runner.Trace (readLive, traceObjects, traceOf)
+import Runner.Xsdb (attachToProcessor, withXsdbSession)
+import Control.Concurrent.Async (async, wait)
+import Control.Monad.Except (ExceptT(..), runExceptT)
 import Data.Aeson ((.=))
+import Data.IORef (newIORef, readIORef, writeIORef)
+import qualified Data.Map.Strict as M
+import Data.Maybe (fromMaybe)
 import Runner.Posix (waitFor)
 import Runner.Servers (Server(..), readServer, gdbPortsParser, checkGdbPorts, gdbHost, xsdbHost)
 
@@ -102,9 +109,19 @@ runApplication console instr mProfile offline seconds withGdb mServer gdbPorts m
         AsProcess -> runProcess binary
         UnderGdb gdb gdbTarget -> do
             let folder = outputFolder config </> "run"
+                -- | The XSDB command server that reads the trace while the board runs
+                liveServer = (\defaultPort -> (xsdbHost host mXsdb, fromMaybe defaultPort (mXsdb >>= \(Server _ port) -> port)))
+                    <$> (if traced then xsdbServerPort plt else Nothing)
             createDirectoryIfMissing True folder
+            stop <- newIORef False
+            reader <- newIORef Nothing
             ran <- runAppGdb gdb binary gdbTarget folder (folder </> "gdb.log") seconds linked
                 (if traced then traceObjects else [])
+                (maybe (return ()) (\(xsdbHostName, xsdbPort) -> do
+                    started' <- async (readTraceLive xsdbHostName xsdbPort binary stop)
+                    writeIORef reader (Just started')) liveServer)
+            writeIORef stop True
+            live <- readIORef reader >>= maybe (return Nothing) (fmap Just . wait)
             ended <- timestamp
             case ran of
                 Left err -> dieWithError console err
@@ -117,16 +134,31 @@ runApplication console instr mProfile offline seconds withGdb mServer gdbPorts m
                             maps (appCoverage run)
                         putStrLn (infoMessage console ("The coverage of the run is in " ++ file))
                         writeCoverageReport console terminaVersion
-                    when traced $ writeTrace config plt started ended run
+                    when traced $ writeTrace config plt started ended run live
 
   where
 
-    -- | The folder of the run with the items of each core, from the descriptor and the buffers dumped at the end
-    writeTrace config plt started ended run =
+    -- | Keeps the trace of the run, read live or from the buffers dumped at the end.
+    writeTrace config plt started ended run live = do
+        (reading, trace) <- case live of
+            Just (Right readLiveTrace) -> return ("live" :: String, Right readLiveTrace)
+            Just (Left err) -> do
+                putStrLn (warnMessage console ("the trace could not be read live, and the buffers dumped at the end are kept: " ++ err))
+                return ("dump", traceOf (appObjects run))
+            Nothing -> return ("dump", traceOf (appObjects run))
         keepTrace console config ("app-" ++ show plt ++ "-" ++ started)
-            [ "kind" .= ("app" :: String), "platform" .= show plt, "started" .= started, "ended" .= ended
-            , "end" .= appEnd run, "reboots" .= appReboots run ]
-            (appObjects run)
+            [ "kind" .= ("app" :: String), "platform" .= show plt, "reading" .= reading, "started" .= started
+            , "ended" .= ended, "end" .= appEnd run, "reboots" .= appReboots run ]
+            trace
+
+    -- | Reads the trace through the XSDB command server, from the address of the descriptor in the binary.
+    readTraceLive xsdbHostName xsdbPort binary stop = do
+        objects <- readObjects binary
+        case objects >>= maybe (Left (binary ++ " has no termina__trace__header")) Right . M.lookup "termina__trace__header" of
+            Left err -> return (Left err)
+            Right address -> withXsdbSession xsdbHostName xsdbPort $ \session -> runExceptT $ do
+                ExceptT (attachToProcessor session)
+                ExceptT (readLive session address stop)
 
     -- | A posix binary without gdb, which a Ctrl-C or the timeout stops
     runProcess binary = do

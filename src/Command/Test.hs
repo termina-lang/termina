@@ -24,7 +24,7 @@ import Runner.Coverage (readMaps, coverageArrays, linkedArrays, writeTestResult)
 import Runner.Descriptor (Descriptor(..), DescriptorCase, Symbols(..), readDescriptor)
 import qualified Runner.Descriptor as D
 import Runner.Gdb (GdbTarget(..), GdbEnd(..), GdbRun(..), runGdb)
-import Runner.Trace (traceObjects, writeTraceRun)
+import Runner.Trace (TraceHeader, traceObjects, traceOf, writeTraceRun)
 import Utils.InstrumentationMap (readModuleMaps)
 import Runner.Posix (PosixRun(..), runPosix)
 import Runner.Record (Header(..), Layout, decodeHeader, decodeRecords, headerSize, platformLayout, relocate)
@@ -274,9 +274,10 @@ runInstrumented console project servers mode instr deployment plainResult = do
                                     ++ (if selected == 0 then "" else "-case" ++ show selected))
                                 ([ "kind" .= ("test" :: String), "test" .= T.unpack (name config) ]
                                     ++ [ "case" .= selected | selected /= 0 ]
-                                    ++ [ "platform" .= T.unpack (platform config), "started" .= started, "ended" .= ended
+                                    ++ [ "platform" .= T.unpack (platform config), "reading" .= ("dump" :: String)
+                                       , "started" .= started, "ended" .= ended
                                        , "end" .= maybe "not read" (A.verdictSummary . casesOf selected . A.testCases) (runResult run) ])
-                                objects
+                                (traceOf objects)
                         else do
                             file <- writeTestResult outputFolderName (T.unpack (name config)) (T.unpack (platform config))
                                 started ended (maybe "not read" (A.verdictSummary . A.testCases) (runResult run)) moduleMaps (runDumps run)
@@ -291,17 +292,17 @@ runInstrumented console project servers mode instr deployment plainResult = do
     -- | The results of the case of a run, or every result for a run of all the cases
     casesOf selected results = if selected == 0 then results else [ c | c <- results, D.caseNumber (resultCase c) == selected ]
 
--- | Writes the folder of a traced run of the binary of the configuration, given the name and the fields of the run
--- and the objects dumped at its end, and says where it is
-keepTrace :: Output -> TerminaConfig -> String -> [(Key, Value)] -> [(String, BS.ByteString)] -> IO ()
-keepTrace console config runName fields objects = do
+-- | Keeps the trace of a run in its folder, and says where it is and how many items were read and lost.
+keepTrace :: Output -> TerminaConfig -> String -> [(Key, Value)] -> Either String (TraceHeader, [(BS.ByteString, Integer)]) -> IO ()
+keepTrace console config runName fields trace = do
     maps <- readModuleMaps "trace" (outputFolder config)
     binary <- BS.readFile (outputFolder config </> "bin" </> T.unpack (name config))
-    written <- either (return . Left) (\ms -> writeTraceRun outputFolderName runName fields terminaVersion binary ms objects) maps
-    case written of
+    case (,) <$> maps <*> trace of
         Left err -> putStrLn (warnMessage console (labelOf config ++ ": the trace of the run was not kept: " ++ err))
-        Right (folder, items, lost) -> putStrLn (infoMessage console ("The trace of " ++ labelOf config ++ " is in "
-            ++ folder ++ ": " ++ show items ++ " items, " ++ show lost ++ " lost"))
+        Right (moduleMaps, (header, cores)) -> do
+            (folder, items, lost) <- writeTraceRun outputFolderName runName fields terminaVersion binary moduleMaps header cores
+            putStrLn (infoMessage console ("The trace of " ++ labelOf config ++ " is in "
+                ++ folder ++ ": " ++ show items ++ " items, " ++ show lost ++ " lost"))
 
 -- | The label of a test in the reports
 labelOf :: TerminaConfig -> String

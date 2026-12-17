@@ -50,5 +50,5 @@ spec = do
         `shouldBe` Right [(items [7], 0), (items [8, 9], 0)]
     it "rejects buffers of another size than the descriptor gives" $
       coreItems header (buffer 1 [0, 0]) `shouldSatisfy` either (const True) (const False)
-    it "counts the items read without the gap record" $
-      itemsRead (bytesOf (BB.word32LE 15 <> BB.word32LE 2) <> items [2, 3, 4, 5], 2) `shouldBe` 4
+    it "counts the items read without the gap records" $
+      itemsRead (bytesOf (BB.word32LE 15 <> BB.word32LE 2) <> items [2, 3] <> bytesOf (BB.word32LE 15 <> BB.word32LE 1) <> items [5]) `shouldBe` 3

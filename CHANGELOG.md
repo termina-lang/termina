@@ -34,6 +34,13 @@ Patch versions on either side are interchangeable.
   termina, the SHA-256 of the binary and of each `.bin`, the frequency of the
   counter, the tick, the items read and lost of each core and the stamps of
   the maps.
+- On the PYNQ-Z2, `termina trace` reads the trace while the application
+  runs, through the XSDB command server that prepares the board, from the
+  moment the application reaches `termina__app__init`; the reader marks the
+  items it falls behind on with a gap record, and a reboot with a gap record
+  of no items. If the server stops answering, a command fails after 10 s and
+  the buffers that GDB dumps at the end are kept instead, with a warning.
+  `run.json` says how the trace was read, `live` or `dump`.
 - `termina trace --test <name>` and `--tests`, with `--platform`, `--case`
   and `--isolated`, run the tests as `termina coverage` does: each test runs
   first without the trace and then traced, and a warning says when the
