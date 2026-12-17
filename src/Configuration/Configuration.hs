@@ -22,6 +22,7 @@ module Configuration.Configuration (
     isInstrumented,
     hasCoverage,
     instrumentsDependencies,
+    isTraced,
     instrumentationFolderName,
     defaultSysPrintOutputBufferSize,
     defaultSysReadInputBufferSize,
@@ -210,10 +211,10 @@ isTestBuild config = case deploymentKind config of
   TestBuild _ -> True
   ApplicationBuild -> False
 
--- | What the generated C of a deployment is instrumented with: nothing, or the
+-- | What the generated C of a deployment is instrumented with: nothing, the
 -- flags of the coverage, in the modules of the project or in those of its
--- dependencies too.
-data Instrumentation = NoInstrumentation | Coverage | CoverageWithDeps
+-- dependencies too, or the points of the trace, in every module.
+data Instrumentation = NoInstrumentation | Coverage | CoverageWithDeps | Trace
   deriving (Eq, Show)
 
 -- | Whether the generated C is instrumented.
@@ -226,7 +227,11 @@ hasCoverage config = instrumentation config `elem` [Coverage, CoverageWithDeps]
 
 -- | Whether the modules of the dependencies are instrumented too.
 instrumentsDependencies :: TerminaConfig -> Bool
-instrumentsDependencies config = instrumentation config == CoverageWithDeps
+instrumentsDependencies config = instrumentation config `elem` [CoverageWithDeps, Trace]
+
+-- | Whether the generated C carries the points of the trace.
+isTraced :: TerminaConfig -> Bool
+isTraced config = instrumentation config == Trace
 
 -- | The folder under the output where an instrumented deployment is built.
 instrumentationFolderName :: Instrumentation -> Maybe FilePath
@@ -234,6 +239,7 @@ instrumentationFolderName instr = case instr of
   NoInstrumentation -> Nothing
   Coverage -> Just "coverage"
   CoverageWithDeps -> Just "coverage"
+  Trace -> Just "trace"
 
 defaultConfig :: String -> Platform -> TerminaConfig
 defaultConfig projectName plt = TerminaConfig {

@@ -29,7 +29,7 @@ genMakefile params loweredProject externs unitTest =
             MVariable MConditional "TERMINA_OSAL_DIR" [MFragment "/opt/termina/osal"],
             MVariable MSimple "TERMINA_PROFILE"
                 [MFragment (case profile params of { Debug -> "debug"; Release -> "release" })]
-        ]] ++ testFlags ++ bufferSizeFlags ++ linkerScriptFlags ++ [
+        ]] ++ testFlags ++ traceFlags ++ bufferSizeFlags ++ linkerScriptFlags ++ [
         MakeBlock [
             MInclude True $ "$(TERMINA_OSAL_DIR)" </> "platform" </> "$(PLATFORM)" </> "platform" <.> "mk"
         ],
@@ -186,6 +186,9 @@ genMakefile params loweredProject externs unitTest =
                     MVariable MSimple "TERMINA_TEST" [MFragment "1"]
                     : [MVariable MAppend "CFLAGS" [MFragment "-DTERMINA__TEST__CLOCK"] | unitTest]
             | isTestBuild params ]
+
+        -- | A traced build compiles the trace recorder of the OSAL, which platform.mk adds
+        traceFlags = [ MakeBlock [MVariable MSimple "TERMINA_TRACE" [MFragment "1"]] | isTraced params ]
 
         -- | The linker script of the project, which platform.mk passes to
         -- the linker in place of its own

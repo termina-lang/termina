@@ -11,6 +11,7 @@ import Command.Deliver
 import Command.Test
 import Command.Run
 import Command.Coverage
+import Command.Trace
 import Command.Try
 import Command.LSP
 import Command.Sched
@@ -30,6 +31,7 @@ data Command =
     | Test TestCmdArgs
     | Run RunCmdArgs
     | Coverage CoverageCmdArgs
+    | Trace TraceCmdArgs
     | Try TryCmdArgs
     | LSP LSPCmdArgs
     | Sched SchedCmdArgs
@@ -103,6 +105,10 @@ coverageCommandParser :: Parser Command
 coverageCommandParser = Coverage
     <$> coverageCmdArgsParser
 
+traceCommandParser :: Parser Command
+traceCommandParser = Trace
+    <$> traceCmdArgsParser
+
 schedCommandParser :: Parser Command
 schedCommandParser = Sched
     <$> schedCmdArgsParser
@@ -128,6 +134,7 @@ commandParser = subparser
  <> withHelp "test" testCommandParser "Build and run the tests of the project, or list them"
  <> withHelp "run" runCommandParser "Build the application if needed and run it on its platform"
  <> withHelp "coverage" coverageCommandParser "Run the application or the tests with coverage, and write the report"
+ <> withHelp "trace" traceCommandParser "Build the application with the points of the trace"
  <> withHelp "metrics" metricsCommandParser "Measure the lines, the complexity and the coupling of the source, and write the report"
  <> withHelp "try" tryCommandParser "Translate a single file"
  <> withHelp "lsp" lspCommandParser "Start language server"
@@ -165,6 +172,7 @@ main = do
         Test cmdargs -> enterProject console >> testCommand console cmdargs
         Run cmdargs -> enterProject console >> runCommand console cmdargs
         Coverage cmdargs -> enterProject console >> coverageCommand console cmdargs
+        Trace cmdargs -> enterProject console >> traceCommand console cmdargs
         Try cmdargs -> tryCommand console cmdargs
         LSP cmdargs -> lspCommand console cmdargs
         Sched cmdargs -> enterProject console >> schedCommand console cmdargs

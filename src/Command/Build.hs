@@ -186,18 +186,20 @@ buildCmdArgsParser = BuildCmdArgs
     trim = f . f
       where f = reverse . dropWhile isSpace
 
--- | Writes the file of the paths of each module that has members with a body.
+-- | Writes the file of the paths of each module of the project, not of its dependencies, that has members with a body.
 genTWCEPFiles ::
   Output
   -> TerminaConfig
+  -- | The modules of the dependencies
+  -> S.Set QualifiedName
   -> ElaboratedProject
   -> IO ()
-genTWCEPFiles console params elaboratedProject = do
+genTWCEPFiles console params dependencies elaboratedProject = do
   result <- projectPaths (efpFolder params) [ (qualifiedName m, elaboratedAST (metadata m)) | m <- M.elems elaboratedProject ]
   case result of
     Left err -> dieWithError console err
     Right modules -> forM_ modules $ \(mName, members) ->
-      unless (null members) $ do
+      unless (null members || S.member mName dependencies) $ do
         let twcepFile = pathsFileName (efpFolder params) mName
         createDirectoryIfMissing True (takeDirectory twcepFile)
         writeIfChanged twcepFile (renderPathsFile mName members)
@@ -269,16 +271,16 @@ genModules console params plt instrumented initialMonadicTypes facts loweredProj
       let destinationPath = outputFolder params
           sourceFile = destinationPath </> "src" </> qualifiedName bbModule <.> "c"
           tAST = elaboratedAST . metadata $ bbModule
-          covered = instrumented (qualifiedName bbModule)
-      case runGenSourceFile params { instrumentation = if covered then instrumentation params else NoInstrumentation } plt (qualifiedName bbModule) tAST of
+          moduleParams = params { instrumentation = if instrumented (qualifiedName bbModule) then instrumentation params else NoInstrumentation }
+      case runGenSourceFile moduleParams plt (qualifiedName bbModule) tAST of
         Left err -> dieWithError console $ show err
         Right (cSourceFile, points)
           | definesNothing cSourceFile -> return False
           | otherwise -> do
               checkCNames console files plt cSourceFile
               writeIfChanged sourceFile $ runCPrinterWith (moduleConfig params) cSourceFile
-              -- | The map of the flags of an instrumented module
-              when covered $ do
+              -- | The map of the flags of a module with the coverage
+              when (hasCoverage moduleParams) $ do
                 let mapFile = destinationPath </> "map" </> qualifiedName bbModule <.> "json"
                 sourceHash <- sha256File (fullPath bbModule)
                 writeIfChanged mapFile $ renderCoverageMap terminaVersion (fullPath bbModule) sourceHash (qualifiedName bbModule) points
@@ -608,12 +610,12 @@ generateDeployment console (BuildCmdArgs _ genCmpDiag _ _ _ _ _) project deploym
       removeStaleFiles (out </> "include") [".h"]
         ([out </> "include" </> m <.> "h" | m <- moduleNames] ++ [out </> "include" </> genConfigPathName] ++ monadicHeaders)
       when (isInstrumented outConfig) $
-        removeStaleFiles (out </> "map") [".json"] [out </> "map" </> m <.> "json" | m <- withSource, instrumented m]
+        removeStaleFiles (out </> "map") [".json"] [out </> "map" </> m <.> "json" | hasCoverage outConfig, m <- withSource, instrumented m]
     genChecksReportFile config loweredProject checksReports
     -- | Only the application without instrumentation writes the files of the paths
     when (deploymentKind config == ApplicationBuild && not (isInstrumented config)) $ do
       logDebug console "Generating transactional worst-case execution paths"
-      genTWCEPFiles console config elaboratedProject
+      genTWCEPFiles console config (dependencyModulesOf sources) elaboratedProject
     case genCmpDiag of
       Nothing -> return ()
       Just param -> do

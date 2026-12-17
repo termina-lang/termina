@@ -13,12 +13,19 @@ Patch versions on either side are interchangeable.
 
 ## [Unreleased]
 
+### Added
+
+- `termina trace --build-only` builds the application in `output/trace/app`,
+  always in the release profile, with `TERMINA_TRACE=1` in its Makefile, so
+  the OSAL compiles its trace recorder. Running the traced application is not
+  available yet.
+
 ### Changed
 
 - **BREAKING**: the worst-case paths of a module and their times are JSON
   files, `efp/<module>.twcep.json` and `efp/<module>.wcet.json`, with
   `"format": 1` and the module. Every build of the application writes the
-  paths, each block with its start and end in the source as `[line, column]`,
+  paths of the modules of the project, not of its dependencies, each block with its start and end in the source as `[line, column]`,
   and the option `--gen-transactional-wceps` is gone. The `.wcet.json` nests
   platform, class, member and path, and each time holds its value in seconds
   and, if known, the hash of the code it was taken on; a value is a number,
