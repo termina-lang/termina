@@ -33,6 +33,10 @@ points = M.fromList
 point :: Integer -> Word32 -> Item
 point t = Item t 0
 
+-- | The vector of the routines of the clock.
+clock :: Word32
+clock = 0xFFFFFFFF
+
 -- | An activation of work on the thread 7, with a tick that hands the processor to the thread 8 and a handler.
 activation :: [Item]
 activation =
@@ -41,11 +45,12 @@ activation =
     , Item 110 1 3, point 120 1                  -- the event of the task and its reception
     , point 150 2                                -- entry of work: a dispatch of 150 - 120 - 10 = 20
     , point 160 3                                -- branch of the if
-    , Item 1000 5 0                              -- the tick opens a window
-    , Item 1010 2 8                              -- which ends handing the processor to the thread 8: 10 cycles
+    , Item 1000 3 clock, Item 1002 5 0, Item 1010 4 clock   -- the routine of the tick that writes the UPTIME: 10 cycles
+    , Item 1010 2 8                              -- the tick hands the processor to the thread 8
     , Item 1500 2 7                              -- and the thread 7 comes back after 490
     , point 2000 4, point 2020 5, point 2050 6, point 2080 7   -- add: lock 10, body 20, unlock 20, 80 in all
-    , Item 2500 1 2, point 2510 9, point 2530 10 -- the event of a handler and its activation: 30 cycles
+    , Item 2500 3 5, Item 2505 1 2               -- the interrupt 5 and the event of its handler
+    , point 2510 9, point 2530 10, Item 2530 4 5 -- the activation of the handler, and the exit: 30 cycles
     , point 3000 8                               -- exit of work
     , point 3050 13                              -- the return to the loop of the task: 50 - 10 of the dispatch
     ]
@@ -106,6 +111,20 @@ spec = do
       let interrupted = decodeCore points 10 [Item 0 2 7, point 120 1, Item 130 3 0, Item 230 4 0, point 250 2, point 300 8, point 340 13]
       [ (dispatchAction d, dispatchCost d) | d <- decodedDispatches interrupted ]
         `shouldBe` [(("CWorker", "work"), (250 - 120 - 100 - 10) + (340 - 300 - 10))]
+    it "takes an interrupt nested in a handler from the handler and not twice from the thread" $ do
+      -- work from 0; the interrupt 5 from 100 to 200 runs tick from 110 to 190, interrupted from 130 to 160
+      let nested = decodeCore points 10 [ point 0 2, Item 100 3 5, Item 105 1 2, point 110 9
+                                        , Item 130 3 6, Item 160 4 6, point 190 10, Item 200 4 5, point 300 8 ]
+      [ (sampleMember s, sampleSelf s) | s <- decodedSamples nested ]
+        `shouldBe` [(("CTick", "tick"), 80 - 30 - 10)]
+      decodedDiscarded nested `shouldBe` 1
+      -- work is still pending, so it is checked once its activation ends
+      [ sampleSelf s | s <- decodedSamples (decodeCore points 10 [ point 0 2, Item 100 3 5, Item 105 1 2, point 110 9
+                                                                  , Item 130 3 6, Item 160 4 6, point 190 10, Item 200 4 5
+                                                                  , point 300 8, point 320 13 ]), sampleMember s == ("CWorker", "work") ]
+        `shouldBe` [300 - 100 - 10]
+    it "discards a point inside a window with no handler open" $
+      decodedDiscarded (decodeCore points 10 [Item 0 3 clock, point 5 3, Item 10 4 clock]) `shouldBe` 1
     it "keeps an action that ended out of the samples until its activation ends" $
       decodedDiscarded (decodeCore points 10 [point 0 2, point 100 8]) `shouldBe` 1
     it "discards the activations that a gap leaves open" $

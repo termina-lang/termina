@@ -166,10 +166,9 @@ data Thread = Thread {
 emptyThread :: Thread
 emptyThread = Thread [] Nothing Nothing Nothing Nothing
 
--- | The window of an interrupt or of the tick, which the activation it interrupts does not count.
+-- | The window of an interrupt, from its entry to its exit, which the activation it interrupts does not count.
 data Window = Window {
     windowStart :: Integer,
-    windowLast :: Integer,
     -- | The activations of the handlers that run in it
     windowFrames :: [Frame],
     -- | Whether the last item was the event of a handler, whose entry comes next
@@ -180,7 +179,8 @@ data Window = Window {
 data State = State {
     stateThreads :: M.Map Word32 Thread,
     stateCurrent :: Word32,
-    stateInterrupt :: Maybe Window,
+    -- | The windows of the interrupts open, innermost first
+    stateInterrupts :: [Window],
     stateSamples :: [Sample],
     stateLocks :: [LockSample],
     stateCalls :: [CallSample],
@@ -191,38 +191,40 @@ data State = State {
 -- | Decodes the items of a core with the map of the points and the cost of a point.
 decodeCore :: M.Map Word32 PointInfo -> Integer -> [Item] -> Decoded
 decodeCore points cost items =
-    let final = foldl' step (State M.empty 0 Nothing [] [] [] [] 0) (zip items (drop 1 items ++ [Gap]))
+    let final = foldl' step (State M.empty 0 [] [] [] [] [] 0) items
     in Decoded (reverse (stateSamples final)) (reverse (stateLocks final)) (reverse (stateCalls final))
                (reverse (stateDispatches final)) (stateDiscarded final + openIn final)
 
   where
 
-    -- | The activations still open in the threads, and the actions that ended without the end of their activation
+    -- | The activations still open in the threads and in the windows, and the actions that ended without the end of
+    -- their activation
     openIn st = sum [ length (threadStack t) + maybe 0 (const 1) (threadPending t) | t <- M.elems (stateThreads st) ]
+                + sum (map (length . windowFrames) (stateInterrupts st))
 
-    step st (Gap, _) =
-        st { stateThreads = M.empty, stateInterrupt = Nothing, stateDiscarded = stateDiscarded st + openIn st }
-    step st (Item t kind value, next)
-        | kind == kindUptime = extendInterrupt t False st
-        | kind == kindIrqEntry = extendInterrupt t False st
+    step st Gap =
+        st { stateThreads = M.empty, stateInterrupts = [], stateDiscarded = stateDiscarded st + openIn st }
+    step st (Item t kind value)
+        | kind == kindIrqEntry = st { stateInterrupts = Window t [] False : stateInterrupts st }
         | kind == kindIrqExit = closeInterrupt t st
-        | kind == kindEvent = if followedByReception next then st else extendInterrupt t True st
-        | kind == kindSwitch = switchTo t value (closeInterrupt t st)
+        | kind == kindEvent = case stateInterrupts st of
+            -- | The event of a handler; the one of a task is followed by its reception, which marks the activation
+            w : outer -> st { stateInterrupts = w { windowEvent = True } : outer }
+            [] -> st
+        | kind == kindSwitch = switchTo t value st
         | kind == kindPoint && value /= 0 = maybe st (pointAt t st) (M.lookup value points)
         | otherwise = st
 
-    followedByReception (Item _ kind value) = kind == kindPoint && (pointKind <$> M.lookup value points) == Just Reception
-    followedByReception Gap = False
-
-    -- | An item of an interrupt or of the tick opens its window, or extends the one open
-    extendInterrupt t event st = st { stateInterrupt = Just (case stateInterrupt st of
-        Nothing -> Window t t [] event
-        Just w -> w { windowLast = t, windowEvent = event }) }
-
-    -- | The window of the interrupt ends at the given instant, and the activation that ran under it does not count it
-    closeInterrupt t st = case stateInterrupt st of
-        Nothing -> st
-        Just w -> excludeInCurrent (t - windowStart w) st { stateInterrupt = Nothing }
+    -- | The innermost window ends: the activations of handlers left open in it are discarded, and the activation it
+    -- interrupted does not count its cycles, be it a handler in the window around it or the thread
+    closeInterrupt t st = case stateInterrupts st of
+        w : outer ->
+            let cycles = t - windowStart w
+                closed = st { stateInterrupts = outer, stateDiscarded = stateDiscarded st + length (windowFrames w) }
+            in case outer of
+                o : rest -> closed { stateInterrupts = o { windowFrames = excludeTop cycles (windowFrames o) } : rest }
+                [] -> excludeInCurrent cycles closed
+        [] -> st
 
     excludeInCurrent cycles st = onThread (stateCurrent st) (excludeThread cycles) st
 
@@ -246,16 +248,15 @@ decodeCore points cost items =
                 Nothing -> th
         in onThread heir back away { stateCurrent = heir }
 
-    -- | A point inside the window of an interrupt belongs to the activation of a handler, if one is open or its event came last
-    pointAt t st info = case stateInterrupt st of
-        Just w
+    -- | A point inside the window of an interrupt belongs to the activation of a handler, which is open or whose event
+    -- came last; any other is discarded
+    pointAt t st info = case stateInterrupts st of
+        w : outer
             | not (null (windowFrames w)) || (pointKind info == Entry && windowEvent w) ->
                 let (frames', st', ended) = applyPoint t info (windowFrames w) st
-                in (maybe id emit ended st') { stateInterrupt = Just w { windowLast = t, windowFrames = frames', windowEvent = False } }
-            | otherwise ->
-                -- | The window ended at its last item: this point is of the thread again
-                threadPoint t info (excludeInCurrent (windowLast w - windowStart w) st { stateInterrupt = Nothing })
-        Nothing -> threadPoint t info st
+                in (maybe id emit ended st') { stateInterrupts = w { windowFrames = frames', windowEvent = False } : outer }
+            | otherwise -> st { stateDiscarded = stateDiscarded st + 1 }
+        [] -> threadPoint t info st
 
     emit sample st = st { stateSamples = sample : stateSamples st }
 
