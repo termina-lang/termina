@@ -56,8 +56,14 @@ Patch versions on either side are interchangeable.
   `event-reception`, and `lock`, `alloc` and `free` with the type of lock, as
   `lock-irq`. `termina trace` merges those values of each run into
   `efp/<platform>.timing.json` of the project: with the same versions of
-  termina and of the OSAL the greater worst value stays, with the run it
-  comes from, and otherwise the new value replaces it.
+  termina and of the OSAL the worst value is the greatest of all the runs,
+  with the run it comes from, the best the least, and the samples and the
+  mean those of all the runs; otherwise the new value replaces it.
+- `termina trace` takes the head and the tail of the tick, the best value of
+  the timing of the platform of the project or else of the OSAL the binary
+  was built with, from each activation that a tick interrupts, together with
+  the routines of the clock and the work of the kernel between them;
+  `decoded.json` says what it took and from which file.
 - `termina trace --test <name>` and `--tests`, with `--platform`, `--case`
   and `--isolated`, run the tests as `termina coverage` does: each test runs
   first without the trace and then traced, and a warning says when the

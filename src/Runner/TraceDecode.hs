@@ -233,13 +233,16 @@ data State = State {
     stateLocks :: [LockSample],
     stateCalls :: [CallSample],
     stateDispatches :: [DispatchSample],
-    stateDiscarded :: Int
+    stateDiscarded :: Int,
+    -- | The exit of the last routine of the clock, when no other item came after it
+    stateClockExit :: Maybe Integer
   }
 
--- | Decodes the items of a core with the map of the points and the cost of a point.
-decodeCore :: M.Map Word32 PointInfo -> Integer -> [Item] -> Decoded
-decodeCore points cost items =
-    let final = foldl' step (State M.empty 0 [] [] [] [] [] 0) items
+-- | Decodes the items of a core with the map of the points, the cost of a point and the head and the tail of the tick,
+-- in cycles.
+decodeCore :: M.Map Word32 PointInfo -> Integer -> Integer -> [Item] -> Decoded
+decodeCore points cost tickCost items =
+    let final = foldl' step (State M.empty 0 [] [] [] [] [] 0 Nothing) items
     in Decoded (reverse (stateSamples final)) (reverse (stateLocks final)) (reverse (stateCalls final))
                (reverse (stateDispatches final)) (stateDiscarded final + openIn final)
 
@@ -251,27 +254,42 @@ decodeCore points cost items =
                 + sum (map (length . windowFrames) (stateInterrupts st))
 
     step st Gap =
-        st { stateThreads = M.empty, stateInterrupts = [], stateDiscarded = stateDiscarded st + openIn st }
+        st { stateThreads = M.empty, stateInterrupts = [], stateDiscarded = stateDiscarded st + openIn st, stateClockExit = Nothing }
     step st (Item t kind value)
+        -- | The work of the kernel between two routines of the clock of the same tick is not of the activation it interrupts
+        | kind == kindIrqEntry && value == clockVector =
+            let between = maybe st (\exit -> excludeOutside (t - exit) st) (stateClockExit st)
+            in between { stateInterrupts = Window t [] False : stateInterrupts between, stateClockExit = Nothing }
+        | kind == kindIrqExit = (closeInterrupt t st) { stateClockExit = if value == clockVector then Just t else Nothing }
+        | otherwise = itemStep st { stateClockExit = Nothing } t kind value
+
+    itemStep st t kind value
         | kind == kindIrqEntry = st { stateInterrupts = Window t [] False : stateInterrupts st }
-        | kind == kindIrqExit = closeInterrupt t st
         | kind == kindEvent = case stateInterrupts st of
             -- | The event of a handler; the one of a task is followed by its reception, which marks the activation
             w : outer -> st { stateInterrupts = w { windowEvent = True } : outer }
             [] -> st
         | kind == kindSwitch = switchTo t value st
         | kind == kindPoint && value /= 0 = maybe st (pointAt t st) (M.lookup value points)
+        | kind == kindUptime = tick st
         | otherwise = st
+
+    -- | The UPTIME of each tick, inside the window of its routine: the activation that the tick interrupts does not
+    -- count its head and its tail, which fall outside the windows of its routines
+    tick st = case stateInterrupts st of
+        w : outer -> let st' = excludeOutside tickCost st { stateInterrupts = outer } in st' { stateInterrupts = w : stateInterrupts st' }
+        [] -> excludeOutside tickCost st
+
+    -- | The activation outside the windows open does not count the cycles: the handler of the innermost window, or the thread
+    excludeOutside cycles st = case stateInterrupts st of
+        o : rest -> st { stateInterrupts = o { windowFrames = excludeTop cycles (windowFrames o) } : rest }
+        [] -> excludeInCurrent cycles st
 
     -- | The innermost window ends: the activations of handlers left open in it are discarded, and the activation it
     -- interrupted does not count its cycles, be it a handler in the window around it or the thread
     closeInterrupt t st = case stateInterrupts st of
-        w : outer ->
-            let cycles = t - windowStart w
-                closed = st { stateInterrupts = outer, stateDiscarded = stateDiscarded st + length (windowFrames w) }
-            in case outer of
-                o : rest -> closed { stateInterrupts = o { windowFrames = excludeTop cycles (windowFrames o) } : rest }
-                [] -> excludeInCurrent cycles closed
+        w : outer -> excludeOutside (t - windowStart w)
+            st { stateInterrupts = outer, stateDiscarded = stateDiscarded st + length (windowFrames w) }
         [] -> st
 
     excludeInCurrent cycles st = onThread (stateCurrent st) (excludeThread cycles) st

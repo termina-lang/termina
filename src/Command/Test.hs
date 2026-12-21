@@ -24,7 +24,7 @@ import Runner.Coverage (readMaps, coverageArrays, linkedArrays, writeTestResult)
 import Runner.Descriptor (Descriptor(..), DescriptorCase, Symbols(..), readDescriptor)
 import qualified Runner.Descriptor as D
 import Runner.Gdb (GdbTarget(..), GdbEnd(..), GdbRun(..), runGdb)
-import Runner.Trace (Trace, chosenTrace, decodeTrace, mergePlatformTiming, traceObjects, tracePoints, withLiveTrace, writeDecoded, writeTraceRun)
+import Runner.Trace (Trace, chosenTrace, decodeTrace, mergePlatformTiming, platformTick, traceObjects, tracePoints, withLiveTrace, writeDecoded, writeTraceRun)
 import Utils.InstrumentationMap (readModuleMaps)
 import Runner.Posix (PosixRun(..), runPosix)
 import Runner.Record (Header(..), Layout, decodeHeader, decodeRecords, headerSize, platformLayout, relocate)
@@ -315,11 +315,17 @@ keepTrace console config runName fields trace = do
             case tracePoints moduleMaps of
                 Left err -> putStrLn (warnMessage console (labelOf config ++ ": the trace was not decoded: " ++ err))
                 Right points -> do
-                    let run = decodeTrace points (header, cores)
-                        osal = case KM.lookup "osal" provenance of
+                    let osal = case KM.lookup "osal" provenance of
                             Just (String v) -> T.unpack v
                             _ -> "unknown"
-                        timingFile = efpFolder config </> T.unpack (platform config) <.> "timing" <.> "json"
+                        timingName = T.unpack (platform config) <.> "timing" <.> "json"
+                        timingFile = efpFolder config </> timingName
+                    -- | The timing of the platform of the project, or else that of the OSAL the binary was built with
+                    osalDir <- M.findWithDefault "" "TERMINA_OSAL_DIR" <$> buildInfo console (labelOf config) (outputFolder config)
+                    tick <- platformTick [timingFile, osalDir </> "tests" </> "costs" </> efpFolderName </> timingName]
+                    when (tick == Nothing) $ putStrLn (warnMessage console (labelOf config
+                        ++ ": no timing of the platform gives the head and the tail of the tick, which stay in the activations it interrupts"))
+                    let run = decodeTrace points tick (header, cores)
                     file <- writeDecoded folder run
                     putStrLn (infoMessage console ("The trace decoded is in " ++ file))
                     unless (null (platformTiming config)) $ do

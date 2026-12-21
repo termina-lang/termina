@@ -84,7 +84,7 @@ spec = do
         `shouldBe` []
 
   describe "decodeCore" $ do
-    let decoded = decodeCore points 10 activation
+    let decoded = decodeCore points 10 0activation
         sampleOf member = [ (sampleSelf s, sampleBranches s) | s <- decodedSamples decoded, sampleMember s == member ]
     it "takes from work its children, the window of the tick, the time away, the handler and its points" $
       -- (3000 - 150) - (10 + 490 + 80 + 30) - 3 * 10: its entry and exit, its branch and its call to add are 3 points
@@ -102,44 +102,58 @@ spec = do
       decodedDiscarded decoded `shouldBe` 0
     it "takes the time away during the lock from the lock and not from the body" $ do
       -- E0 at 0, the thread 7 leaves the processor at 20 and comes back at 520, E1 at 540, X1 at 600, X0 at 630
-      let locked = decodeCore points 10 [Item 0 2 7, point 0 4, Item 20 2 8, Item 520 2 7, point 540 5, point 600 6, point 630 7]
+      let locked = decodeCore points 10 0[Item 0 2 7, point 0 4, Item 20 2 8, Item 520 2 7, point 540 5, point 600 6, point 630 7]
       [ (lockCost l, unlockCost l) | l <- decodedLocks locked ] `shouldBe` [(540 - 500 - 10, 30 - 10)]
       [ sampleSelf s | s <- decodedSamples locked ] `shouldBe` [60 - 10]
     it "takes a call to the platform from the member that makes it and gives its cost" $ do
       -- entry at 0, alloc from 100 to 160, exit at 300 and back to the loop at 320: the alloc costs 160 - 100 - 10
-      let calls = decodeCore points 10 [point 0 2, point 100 11, point 160 12, point 300 8, point 320 13]
+      let calls = decodeCore points 10 0[point 0 2, point 100 11, point 160 12, point 300 8, point 320 13]
       [ sampleSelf s | s <- decodedSamples calls ] `shouldBe` [300 - 60 - 2 * 10]
       [ (callOperation c, callTarget c, callCost c) | c <- decodedCalls calls ] `shouldBe` [("alloc", "pool", 50)]
     it "gives the call to the action that continues, and the return to the loop to the dispatch of the first one" $ do
       -- reception at 0, work from 30 to 100, continues to next from 130 to 200, back to the loop at 230
-      let chain = decodeCore points 10 [point 0 1, point 30 2, point 100 8, point 130 14, point 200 15, point 230 13]
+      let chain = decodeCore points 10 0[point 0 1, point 30 2, point 100 8, point 130 14, point 200 15, point 230 13]
       [ (sampleMember s, sampleSelf s) | s <- decodedSamples chain ]
         `shouldBe` [(("CWorker", "work"), 70 - 10 + 20), (("CWorker", "next"), 70 - 10)]
       [ (dispatchAction d, dispatchCost d) | d <- decodedDispatches chain ] `shouldBe` [(("CWorker", "work"), 20 + 20)]
       decodedDiscarded chain `shouldBe` 0
     it "takes an interrupt from the dispatch between the reception and the entry of the action" $ do
       -- reception at 120, an interrupt from 130 to 230, work from 250 to 300, back to the loop at 340
-      let interrupted = decodeCore points 10 [Item 0 2 7, point 120 1, Item 130 3 0, Item 230 4 0, point 250 2, point 300 8, point 340 13]
+      let interrupted = decodeCore points 10 0[Item 0 2 7, point 120 1, Item 130 3 0, Item 230 4 0, point 250 2, point 300 8, point 340 13]
       [ (dispatchAction d, dispatchCost d) | d <- decodedDispatches interrupted ]
         `shouldBe` [(("CWorker", "work"), (250 - 120 - 100 - 10) + (340 - 300 - 10))]
     it "takes an interrupt nested in a handler from the handler and not twice from the thread" $ do
       -- work from 0; the interrupt 5 from 100 to 200 runs tick from 110 to 190, interrupted from 130 to 160
-      let nested = decodeCore points 10 [ point 0 2, Item 100 3 5, Item 105 1 2, point 110 9
+      let nested = decodeCore points 10 0[ point 0 2, Item 100 3 5, Item 105 1 2, point 110 9
                                         , Item 130 3 6, Item 160 4 6, point 190 10, Item 200 4 5, point 300 8 ]
       [ (sampleMember s, sampleSelf s) | s <- decodedSamples nested ]
         `shouldBe` [(("CTick", "tick"), 80 - 30 - 10)]
       decodedDiscarded nested `shouldBe` 1
       -- work is still pending, so it is checked once its activation ends
-      [ sampleSelf s | s <- decodedSamples (decodeCore points 10 [ point 0 2, Item 100 3 5, Item 105 1 2, point 110 9
+      [ sampleSelf s | s <- decodedSamples (decodeCore points 10 0[ point 0 2, Item 100 3 5, Item 105 1 2, point 110 9
                                                                   , Item 130 3 6, Item 160 4 6, point 190 10, Item 200 4 5
                                                                   , point 300 8, point 320 13 ]), sampleMember s == ("CWorker", "work") ]
         `shouldBe` [300 - 100 - 10]
+    it "takes from the activation that a tick interrupts the head and the tail of the tick" $ do
+      -- work from 0 to 300 with a tick whose routine spans from 100 to 120, and a head and tail of 15
+      let ticked = decodeCore points 10 15 [ point 0 2, Item 100 3 clock, Item 105 5 0, Item 120 4 clock, point 300 8, point 320 13 ]
+      [ sampleSelf s | s <- decodedSamples ticked ] `shouldBe` [300 - 20 - 15 - 10]
+    it "takes from the activation the work of the kernel between two routines of the clock of the same tick" $ do
+      -- work from 0 to 300, a tick with routines from 100 to 110 and from 114 to 120, and a head and tail of 15
+      let ticked = decodeCore points 10 15 [ point 0 2, Item 100 3 clock, Item 105 5 0, Item 110 4 clock
+                                           , Item 114 3 clock, Item 120 4 clock, point 300 8, point 320 13 ]
+      [ sampleSelf s | s <- decodedSamples ticked ] `shouldBe` [300 - 20 - 15 - 10]
+    it "takes the head and the tail of a tick from the handler it interrupts" $ do
+      -- the interrupt 5 from 100 to 200 runs tick from 110 to 190, and a tick falls inside it from 130 to 150
+      let nested = decodeCore points 10 15 [ Item 100 3 5, Item 105 1 2, point 110 9, Item 130 3 clock, Item 140 5 0
+                                           , Item 150 4 clock, point 190 10, Item 200 4 5 ]
+      [ sampleSelf s | s <- decodedSamples nested ] `shouldBe` [80 - 20 - 15 - 10]
     it "discards a point inside a window with no handler open" $
-      decodedDiscarded (decodeCore points 10 [Item 0 3 clock, point 5 3, Item 10 4 clock]) `shouldBe` 1
+      decodedDiscarded (decodeCore points 10 0[Item 0 3 clock, point 5 3, Item 10 4 clock]) `shouldBe` 1
     it "keeps an action that ended out of the samples until its activation ends" $
-      decodedDiscarded (decodeCore points 10 [point 0 2, point 100 8]) `shouldBe` 1
+      decodedDiscarded (decodeCore points 10 0[point 0 2, point 100 8]) `shouldBe` 1
     it "discards the activations that a gap leaves open" $
-      decodedDiscarded (decodeCore points 10 (take 6 activation ++ [Gap])) `shouldBe` 1
+      decodedDiscarded (decodeCore points 10 0(take 6 activation ++ [Gap])) `shouldBe` 1
 
   describe "pathsOf" $ do
     let ifElse = [("path0", S.fromList [(27, 9)]), ("path1", S.fromList [(33, 11)])]
