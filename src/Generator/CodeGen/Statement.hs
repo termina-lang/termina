@@ -11,7 +11,7 @@ import Control.Monad.Except
 import Generator.CodeGen.Common
 import Generator.CodeGen.Expression
 import Generator.CodeGen.Coverage (statementPoint, newPoint, witness, casePoint, currentStatement)
-import Generator.CodeGen.Trace (branchPoint, exitPoint)
+import Generator.CodeGen.Trace (aroundCall, branchPoint, exitPoint)
 import EFP.Schedulability.WCEPath.Generator (opensPaths)
 import Utils.Annotations
 import Generator.CodeGen.Types
@@ -587,14 +587,14 @@ genBasicBlock :: BasicBlock SemanticAnn -> CGenerator [CCompoundBlockItem]
 genBasicBlock (RegularBlock stmts) = concat <$> traverse genStatement stmts
 genBasicBlock (ProcedureInvoke obj ident args ann) = genAccessPortCall obj ident args ann
 
-genBasicBlock (AllocBox obj arg ann) = do
+genBasicBlock (AllocBox obj arg ann) = aroundCall "alloc" (portName obj) (getLocation ann) $ do
     -- Generate the C code for the object
     cObj <- genObject obj
     -- Generate the C code for the parameters
     cArg <- genExpression arg
     methodCallExpr <- genPoolMethodCallExpr "alloc" cObj cArg (buildGenericAnn ann)
     return [pre_cr methodCallExpr |>> getLocation ann]
-genBasicBlock (FreeBox obj arg ann) = do
+genBasicBlock (FreeBox obj arg ann) = aroundCall "free" (portName obj) (getLocation ann) $ do
     -- Generate the C code for the object
     cObj <- genObject obj
     -- Generate the C code for the parameters
@@ -1018,7 +1018,7 @@ genBasicBlock (NoReturnCall expr ann) = do
         ]
 -- | A system call is generated as any other call through an access port: the
 -- block only tells the schedulability analysis that it calls the platform.
-genBasicBlock (SystemCall obj ident args ann) = genAccessPortCall obj ident args ann
+genBasicBlock (SystemCall obj ident args ann) = aroundCall "syscall" ident (getLocation ann) (genAccessPortCall obj ident args ann)
 
 -- | The test of a case of a match, with its witness and its index when the module has coverage.
 matchTest :: Location -> CExpression -> CGenerator (CExpression, Maybe Integer)
@@ -1040,6 +1040,13 @@ genAccessPortCall obj ident args ann = do
         TAccessPort (TTestEmitterAccess _) -> genTestComponentCall obj ident args ann
         TAccessPort (TTestChannelAccess _) -> genTestComponentCall obj ident args ann
         _ -> genInterfaceCall obj ident args ann
+
+-- | The port of an object of the form self->port, for the map of the trace.
+portName :: Object SemanticAnn -> Identifier
+portName obj = case obj of
+    MemberAccess _ ident _ -> identName ident
+    DereferenceMemberAccess _ ident _ -> identName ident
+    _ -> ""
 
 -- | A call through an access port to a TestEmitter or a TestChannel
 genTestComponentCall :: Object SemanticAnn -> Identifier -> [Expression SemanticAnn] -> SemanticAnn -> CGenerator [CCompoundBlockItem]

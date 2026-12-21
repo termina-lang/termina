@@ -5,6 +5,7 @@ module Generator.CodeGen.Trace (
     memberPoint,
     exitPoint,
     branchPoint,
+    aroundCall,
     taskPoint,
     traceEvent,
     setTraceExitKind,
@@ -68,6 +69,14 @@ exitPoint loc = do
     kind <- ST.gets (fmap traceExitKind . traceState)
     maybe (return []) (`memberPoint` loc) kind
 
+-- | The items of a call to an operation of the platform, between a point before it and one after it.
+aroundCall :: String -> String -> Location -> CGenerator [CCompoundBlockItem] -> CGenerator [CCompoundBlockItem]
+aroundCall operation target loc genCall = do
+    before <- memberPoint (TraceCallStart operation target) loc
+    items <- genCall
+    after <- memberPoint (TraceCallEnd operation target) loc
+    return (before ++ items ++ after)
+
 -- | The point at the start of a branch, when the branches of its construct open paths.
 branchPoint :: Bool -> Location -> CGenerator [CCompoundBlockItem]
 branchPoint opens loc = if opens then memberPoint TraceBranch loc else return []
@@ -92,14 +101,20 @@ setTraceExitKind kind = modifyTraceState (\st -> st { traceExitKind = kind })
 renderTraceMap :: String -> FilePath -> String -> QualifiedName -> [TracePoint] -> T.Text
 renderTraceMap terminaVersion source sourceHash mName points =
     renderModuleMap terminaVersion source sourceHash mName ["points" .= map point points]
-        ["points", "id", "kind", "class", "member", "start", "end"]
+        ["points", "id", "kind", "class", "member", "operation", "target", "start", "end"]
 
     where
 
         point (TracePoint pid kind cls member loc) = object $
             [ "id" .= pid, "kind" .= kindName kind, "class" .= cls ]
             ++ maybe [] (\m -> ["member" .= m]) member
+            ++ call kind
             ++ maybe [] position loc
+
+        call kind = case kind of
+            TraceCallStart operation target -> ["operation" .= operation, "target" .= target]
+            TraceCallEnd operation target -> ["operation" .= operation, "target" .= target]
+            _ -> []
 
         position (Position _ start end) =
             [ "start" .= [sourceLine start, sourceColumn start]
@@ -117,3 +132,5 @@ renderTraceMap terminaVersion source sourceHash mName points =
             TraceX0 -> "X0"
             TraceReception -> "reception"
             TraceNextReception -> "next-reception"
+            TraceCallStart _ _ -> "call-start"
+            TraceCallEnd _ _ -> "call-end"

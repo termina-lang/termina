@@ -80,6 +80,8 @@ data TracePointKind =
     | TraceE0 | TraceE1 | TraceX1 | TraceX0
     -- | In the loop of a task, after a message is received and before the next one
     | TraceReception | TraceNextReception
+    -- | Before and after a call to an operation of the platform, as alloc, free or a system call, with its target
+    | TraceCallStart String String | TraceCallEnd String String
   deriving (Show, Eq)
 
 data TracePoint = TracePoint {

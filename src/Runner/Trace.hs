@@ -159,7 +159,7 @@ writeTraceRun outputRoot runName fields terminaVersion binary maps header cores 
                                   , "items" .= itemsRead bytes, "lost" .= lost ]
                          | (file, (bytes, lost)) <- zip files cores ]
             , "modules" .= [ object [ "module" .= mapModule m, "stamp" .= mapStamp m ] | m <- maps ] ]
-        keys = ["kind", "test", "case", "platform", "reading", "termina", "binary-sha256", "started", "ended", "end", "reboots",
+        keys = ["kind", "test", "case", "platform", "reading", "termina", "termina-revision", "osal", "osal-revision", "binary-sha256", "started", "ended", "end", "reboots",
                 "frequency", "tick", "capacity", "cores", "file", "sha256", "items", "lost", "modules", "module", "stamp"]
     BL.writeFile (folder </> "run.json") (encodePretty' defConfig { confCompare = keyOrder keys } result)
     return (folder, sum (map (itemsRead . fst) cores), sum (map snd cores))

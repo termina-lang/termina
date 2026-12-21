@@ -1,0 +1,124 @@
+-- | The decoder of the trace: the times of the items, the cost of a point, the self times and the paths.
+module Runner.TraceDecodeSpec (spec) where
+
+import qualified Data.ByteString as BS
+import qualified Data.ByteString.Builder as BB
+import qualified Data.ByteString.Lazy as BL
+import qualified Data.Map.Strict as M
+import qualified Data.Set as S
+import Data.Word (Word32)
+import Runner.TraceDecode
+import Test.Hspec
+
+-- | The points of the example: the loop of the task of CWorker, its action work, the procedure add and the handler tick.
+points :: M.Map Word32 PointInfo
+points = M.fromList
+    [ (1, PointInfo Reception "CWorker" Nothing Nothing Nothing)
+    , (2, PointInfo Entry "CWorker" (Just "work") Nothing Nothing)
+    , (3, PointInfo Branch "CWorker" (Just "work") (Just (27, 9)) Nothing)
+    , (4, PointInfo E0 "CAccumulator" (Just "add") Nothing Nothing)
+    , (5, PointInfo E1 "CAccumulator" (Just "add") Nothing Nothing)
+    , (6, PointInfo X1 "CAccumulator" (Just "add") Nothing Nothing)
+    , (7, PointInfo X0 "CAccumulator" (Just "add") Nothing Nothing)
+    , (8, PointInfo Exit "CWorker" (Just "work") (Just (39, 9)) Nothing)
+    , (9, PointInfo Entry "CTick" (Just "tick") Nothing Nothing)
+    , (10, PointInfo Exit "CTick" (Just "tick") (Just (70, 9)) Nothing)
+    , (11, PointInfo CallStart "CWorker" (Just "work") Nothing (Just ("alloc", "pool")))
+    , (12, PointInfo CallEnd "CWorker" (Just "work") Nothing (Just ("alloc", "pool")))
+    , (13, PointInfo NextReception "CWorker" Nothing Nothing Nothing)
+    , (14, PointInfo Entry "CWorker" (Just "next") Nothing Nothing)
+    , (15, PointInfo Exit "CWorker" (Just "next") (Just (50, 9)) Nothing)
+    ]
+
+point :: Integer -> Word32 -> Item
+point t = Item t 0
+
+-- | An activation of work on the thread 7, with a tick that hands the processor to the thread 8 and a handler.
+activation :: [Item]
+activation =
+    [ point 0 0, point 10 0                      -- two calibration points: a point costs 10
+    , Item 100 2 7                               -- the thread 7 takes the processor
+    , Item 110 1 3, point 120 1                  -- the event of the task and its reception
+    , point 150 2                                -- entry of work: a dispatch of 150 - 120 - 10 = 20
+    , point 160 3                                -- branch of the if
+    , Item 1000 5 0                              -- the tick opens a window
+    , Item 1010 2 8                              -- which ends handing the processor to the thread 8: 10 cycles
+    , Item 1500 2 7                              -- and the thread 7 comes back after 490
+    , point 2000 4, point 2020 5, point 2050 6, point 2080 7   -- add: lock 10, body 20, unlock 20, 80 in all
+    , Item 2500 1 2, point 2510 9, point 2530 10 -- the event of a handler and its activation: 30 cycles
+    , point 3000 8                               -- exit of work
+    , point 3050 13                              -- the return to the loop of the task: 50 - 10 of the dispatch
+    ]
+
+bytesOf :: [(Word32, Word32)] -> BS.ByteString
+bytesOf = BL.toStrict . BB.toLazyByteString . foldMap (\(s, d) -> BB.word32LE s <> BB.word32LE d)
+
+spec :: Spec
+spec = do
+  describe "timeline" $ do
+    it "takes the upper bits from an UPTIME and extends the next items across a turn of the 28 bits" $
+      timeline (bytesOf [(0xFFFFFF05, 1), (0x00000020, 9)])
+        `shouldBe` [Item (2 ^ (28 :: Int) + 0x0FFFFFF0) 5 1, Item (2 * 2 ^ (28 :: Int) + 2) 0 9]
+    it "drops the items after a gap until the next UPTIME" $
+      timeline (bytesOf [(0x105, 0), (0xF, 3), (0x200, 4), (0x305, 0)])
+        `shouldBe` [Item 0x10 5 0, Gap, Item 0x30 5 0]
+
+  describe "calibration" $
+    it "is the shortest gap between two calibration points" $
+      calibration [point 0 0, point 12 0, point 22 0, point 40 5] `shouldBe` 10
+
+  describe "decodeCore" $ do
+    let decoded = decodeCore points 10 activation
+        sampleOf member = [ (sampleSelf s, sampleBranches s) | s <- decodedSamples decoded, sampleMember s == member ]
+    it "takes from work its children, the window of the tick, the time away, the handler and its points" $
+      -- (3000 - 150) - (10 + 490 + 80 + 30) - 3 * 10: its entry and exit, its branch and its call to add are 3 points
+      sampleOf ("CWorker", "work") `shouldBe` [(2210, S.fromList [(27, 9)])]
+    it "gives the dispatch of the activation to the action it led to" $
+      -- 20 from the reception to the entry of work and 40 from its exit back to the loop
+      [ (dispatchAction d, dispatchCost d) | d <- decodedDispatches decoded ] `shouldBe` [(("CWorker", "work"), 60)]
+    it "gives the body of a procedure from E1 to X1" $
+      sampleOf ("CAccumulator", "add") `shouldBe` [(20, S.empty)]
+    it "gives the activation of a handler inside the window of its interrupt" $
+      sampleOf ("CTick", "tick") `shouldBe` [(10, S.empty)]
+    it "gives the lock and the unlock of a procedure" $
+      [ (lockCost l, unlockCost l) | l <- decodedLocks decoded ] `shouldBe` [(10, 20)]
+    it "discards nothing when every activation closes" $
+      decodedDiscarded decoded `shouldBe` 0
+    it "takes the time away during the lock from the lock and not from the body" $ do
+      -- E0 at 0, the thread 7 leaves the processor at 20 and comes back at 520, E1 at 540, X1 at 600, X0 at 630
+      let locked = decodeCore points 10 [Item 0 2 7, point 0 4, Item 20 2 8, Item 520 2 7, point 540 5, point 600 6, point 630 7]
+      [ (lockCost l, unlockCost l) | l <- decodedLocks locked ] `shouldBe` [(540 - 500 - 10, 30 - 10)]
+      [ sampleSelf s | s <- decodedSamples locked ] `shouldBe` [60 - 10]
+    it "takes a call to the platform from the member that makes it and gives its cost" $ do
+      -- entry at 0, alloc from 100 to 160, exit at 300 and back to the loop at 320: the alloc costs 160 - 100 - 10
+      let calls = decodeCore points 10 [point 0 2, point 100 11, point 160 12, point 300 8, point 320 13]
+      [ sampleSelf s | s <- decodedSamples calls ] `shouldBe` [300 - 60 - 2 * 10]
+      [ (callOperation c, callTarget c, callCost c) | c <- decodedCalls calls ] `shouldBe` [("alloc", "pool", 50)]
+    it "gives the call to the action that continues, and the return to the loop to the dispatch of the first one" $ do
+      -- reception at 0, work from 30 to 100, continues to next from 130 to 200, back to the loop at 230
+      let chain = decodeCore points 10 [point 0 1, point 30 2, point 100 8, point 130 14, point 200 15, point 230 13]
+      [ (sampleMember s, sampleSelf s) | s <- decodedSamples chain ]
+        `shouldBe` [(("CWorker", "work"), 70 - 10 + 20), (("CWorker", "next"), 70 - 10)]
+      [ (dispatchAction d, dispatchCost d) | d <- decodedDispatches chain ] `shouldBe` [(("CWorker", "work"), 20 + 20)]
+      decodedDiscarded chain `shouldBe` 0
+    it "takes an interrupt from the dispatch between the reception and the entry of the action" $ do
+      -- reception at 120, an interrupt from 130 to 230, work from 250 to 300, back to the loop at 340
+      let interrupted = decodeCore points 10 [Item 0 2 7, point 120 1, Item 130 3 0, Item 230 4 0, point 250 2, point 300 8, point 340 13]
+      [ (dispatchAction d, dispatchCost d) | d <- decodedDispatches interrupted ]
+        `shouldBe` [(("CWorker", "work"), (250 - 120 - 100 - 10) + (340 - 300 - 10))]
+    it "keeps an action that ended out of the samples until its activation ends" $
+      decodedDiscarded (decodeCore points 10 [point 0 2, point 100 8]) `shouldBe` 1
+    it "discards the activations that a gap leaves open" $
+      decodedDiscarded (decodeCore points 10 (take 6 activation ++ [Gap])) `shouldBe` 1
+
+  describe "pathsOf" $ do
+    let ifElse = [("path0", S.fromList [(27, 9)]), ("path1", S.fromList [(33, 11)])]
+        withoutElse = [("path0", S.fromList [(10, 1), (20, 1)]), ("path1", S.fromList [(10, 1), (30, 1)])]
+    it "gives the path of the branches seen" $
+      pathsOf ifElse (S.fromList [(27, 9)]) `shouldBe` ["path0"]
+    it "ignores a branch that opens no path of its own" $
+      pathsOf ifElse (S.fromList [(33, 11), (98, 15)]) `shouldBe` ["path1"]
+    it "gives the path that enters an if without else that was not entered" $
+      pathsOf withoutElse (S.fromList [(20, 1)]) `shouldBe` ["path0"]
+    it "gives every path of a loop whose branches went different ways" $
+      pathsOf withoutElse (S.fromList [(10, 1), (20, 1), (30, 1)]) `shouldBe` ["path0", "path1"]

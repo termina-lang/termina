@@ -59,7 +59,8 @@ import Utils.Annotations
 import Utils.Hash (sha256File)
 
 import Control.Monad
-import Data.Aeson (Key, Value, object, (.=))
+import Data.Aeson (Key, Value, eitherDecode, object, (.=))
+import qualified Data.Aeson.KeyMap as KM
 import Data.Aeson.Encode.Pretty (Config(..), defConfig, encodePretty', keyOrder)
 import qualified Data.ByteString.Lazy.Char8 as BLC
 import qualified Data.Map.Strict as M
@@ -297,10 +298,15 @@ keepTrace :: Output -> TerminaConfig -> String -> [(Key, Value)] -> Either Strin
 keepTrace console config runName fields trace = do
     maps <- readModuleMaps "trace" (outputFolder config)
     binary <- BS.readFile (outputFolder config </> "bin" </> T.unpack (name config))
+    -- | The revision of termina and the version and the revision of the OSAL that built the binary
+    let provenanceFile = outputFolder config </> "provenance.json"
+    hasProvenance <- doesFileExist provenanceFile
+    provenance <- if hasProvenance then either (const KM.empty) id . eitherDecode <$> BL.readFile provenanceFile else return KM.empty
+    let versions = [ (key, value) | key <- ["termina-revision", "osal", "osal-revision"], Just value <- [KM.lookup key provenance] ]
     case (,) <$> maps <*> trace of
         Left err -> putStrLn (warnMessage console (labelOf config ++ ": the trace of the run was not kept: " ++ err))
         Right (moduleMaps, (header, cores)) -> do
-            (folder, items, lost) <- writeTraceRun outputFolderName runName fields terminaVersion binary moduleMaps header cores
+            (folder, items, lost) <- writeTraceRun outputFolderName runName (fields ++ versions) terminaVersion binary moduleMaps header cores
             putStrLn (infoMessage console ("The trace of " ++ labelOf config ++ " is in "
                 ++ folder ++ ": " ++ show items ++ " items, " ++ show lost ++ " lost"))
 
