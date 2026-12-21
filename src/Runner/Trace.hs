@@ -14,19 +14,28 @@ module Runner.Trace (
     chosenTrace,
     writeTraceRun,
     tracePoints,
-    writeCosts
+    DecodedTrace,
+    decodeTrace,
+    writeDecoded,
+    mergePlatformTiming
 ) where
 
-import Data.Aeson (Value, object, withObject, (.:), (.:?), (.=))
+import Data.Aeson (Value(..), eitherDecode, object, withObject, (.:), (.:?), (.=))
+import qualified Data.Aeson.Key as K
+import qualified Data.Aeson.KeyMap as KM
 import Data.Aeson.Types (Pair, Parser, parseEither)
+import Data.List (foldl')
+import qualified Data.Text as T
 import Data.Aeson.Encode.Pretty (Config(..), defConfig, encodePretty', keyOrder)
 import Data.Bits (shiftL, (.&.), (.|.))
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Builder as BB
 import qualified Data.ByteString.Lazy as BL
 import Data.Word (Word32)
-import System.Directory (createDirectoryIfMissing)
-import System.FilePath ((</>), (<.>))
+import System.Directory (createDirectoryIfMissing, doesFileExist)
+import System.FilePath ((</>), (<.>), takeDirectory)
+
+import Configuration.Configuration (PlatformCost(..), platformCostName)
 
 import Control.Concurrent (threadDelay)
 import Control.Concurrent.Async (async, wait)
@@ -239,37 +248,121 @@ tracePoints maps = M.fromList . concat <$> mapM pointsOf maps
         [ ("entry", Entry), ("exit", Exit), ("branch", Branch), ("E0", E0), ("E1", E1), ("X1", X1), ("X0", X0)
         , ("reception", Reception), ("next-reception", NextReception), ("call-start", CallStart), ("call-end", CallEnd) ]
 
--- | Decodes the trace of a run with the points of its build, and writes costs.json in the folder of the run: the cost
--- of a point, the head and the tail of the tick, the lock and the unlock of each procedure, the dispatch of each port
--- and each call to the platform, each with its samples and its worst, mean and best values in seconds.
-writeCosts :: FilePath -> M.Map Word32 PointInfo -> Trace -> IO FilePath
-writeCosts folder points (header, cores) = do
-    let decoded = [ (cost, decodeCore points cost items, tickHeadTail items)
-                  | (bytes, _) <- cores, let items = timeline bytes, let cost = calibration items ]
-        everyDecoded f = concatMap (\(_, d, _) -> f d) decoded
-        byName f values = M.fromListWith (flip (++)) [ (k, [v]) | (k, v) <- map f values ]
+-- | Decodes the trace of a run with the points of its build, and writes decoded.json in the folder of the run: the cost
+-- of a point, the activations discarded, the dispatch of each port, and the costs of the platform seen in the run, the
+-- head and the tail of the tick, the lock and the unlock of each procedure and each call to the platform, each with its
+-- samples and its worst, mean and best values in seconds.
+writeDecoded :: FilePath -> DecodedTrace -> IO FilePath
+writeDecoded folder run = do
+    let byName f values = M.fromListWith (flip (++)) [ (k, [v]) | (k, v) <- map f values ]
         name (cls, member) = cls ++ "." ++ member
-        costs = object $ concat
-            [ [ "point" .= s | Just s <- [stats [ c | (c, _, _) <- decoded ]] ]
-            , [ "tick" .= s | Just s <- [stats (concat [ t | (_, _, t) <- decoded ])] ]
+        stats = fmap statsValue . runStats run
+        platformTimes = object $ concat
+            [ [ "tick" .= s | Just s <- [stats (runTicks run)] ]
             , [ "locks" .= M.mapMaybe (\ls -> both (stats (map fst ls)) (stats (map snd ls)))
-                  (byName (\l -> (name (lockProcedure l), (lockCost l, unlockCost l))) (everyDecoded decodedLocks)) ]
-            , [ "dispatches" .= M.mapMaybe stats (byName (\d -> (name (dispatchAction d), dispatchCost d)) (everyDecoded decodedDispatches)) ]
-            , [ "calls" .= M.mapMaybe stats (byName (\c -> (callOperation c ++ " " ++ callTarget c, callCost c)) (everyDecoded decodedCalls)) ]
-            , [ "discarded" .= sum [ decodedDiscarded d | (_, d, _) <- decoded ] ] ]
-        file = folder </> "costs.json"
-        keys = ["point", "tick", "locks", "lock", "unlock", "dispatches", "calls", "discarded", "samples", "worst", "mean", "best"]
-    BL.writeFile file (encodePretty' defConfig { confCompare = keyOrder keys } costs)
+                  (byName (\l -> (name (lockProcedure l), (lockCost l, unlockCost l))) (runLocks run)) ]
+            , [ "calls" .= M.mapMaybe stats (byName (\c -> (callOperation c ++ " " ++ callTarget c, callCost c)) (runCalls run)) ] ]
+        result = object $ concat
+            [ [ "point" .= s | Just s <- [stats (runPointCosts run)] ]
+            , [ "discarded" .= runDiscarded run ]
+            , [ "dispatches" .= M.mapMaybe stats (byName (\d -> (name (dispatchAction d), dispatchCost d)) (runDispatches run)) ]
+            , [ "platform" .= platformTimes ] ]
+        file = folder </> "decoded.json"
+        keys = ["point", "discarded", "dispatches", "platform", "tick", "locks", "lock", "unlock", "calls", "samples", "worst", "mean", "best"]
+    BL.writeFile file (encodePretty' defConfig { confCompare = keyOrder keys } result)
     return file
 
   where
 
-    seconds :: Integer -> Double
-    seconds cycles = fromIntegral cycles / fromIntegral (headerFrequency header)
-
-    stats values = case values of
-        [] -> Nothing
-        _ -> Just (object [ "samples" .= length values, "worst" .= seconds (maximum values)
-                          , "mean" .= (seconds (sum values) / fromIntegral (length values)), "best" .= seconds (minimum values) ])
-
     both lock unlock = (\l u -> object ["lock" .= l, "unlock" .= u]) <$> lock <*> unlock
+
+-- | What the decoder gives of a run: the cost of a point of each core, the head and the tail of each tick, the locks,
+-- the calls to the platform, the dispatches, the activations discarded, and the frequency of the counter.
+data DecodedTrace = DecodedTrace {
+    runPointCosts :: [Integer],
+    runTicks :: [Integer],
+    runLocks :: [LockSample],
+    runCalls :: [CallSample],
+    runDispatches :: [DispatchSample],
+    runDiscarded :: Int,
+    runFrequency :: Integer
+  }
+
+-- | Decodes the trace of a run with the points of its build.
+decodeTrace :: M.Map Word32 PointInfo -> Trace -> DecodedTrace
+decodeTrace points (header, cores) =
+    let decoded = [ (cost, decodeCore points cost items, tickHeadTail items)
+                  | (bytes, _) <- cores, let items = timeline bytes, let cost = calibration items ]
+        every f = concatMap (\(_, d, _) -> f d) decoded
+    in DecodedTrace [ c | (c, _, _) <- decoded ] (concat [ t | (_, _, t) <- decoded ]) (every decodedLocks)
+                  (every decodedCalls) (every decodedDispatches) (sum [ decodedDiscarded d | (_, d, _) <- decoded ])
+                  (headerFrequency header)
+
+-- | The samples, the worst, the mean and the best of some values in cycles, in seconds.
+data Stats = Stats { statsSamples :: Int, statsWorst :: Double, statsMean :: Double, statsBest :: Double }
+
+runStats :: DecodedTrace -> [Integer] -> Maybe Stats
+runStats run values = case values of
+    [] -> Nothing
+    _ -> Just (Stats (length values) (seconds (maximum values)) (seconds (sum values) / fromIntegral (length values))
+                     (seconds (minimum values)))
+
+  where
+
+    seconds :: Integer -> Double
+    seconds cycles = fromIntegral cycles / fromIntegral (runFrequency run)
+
+statsValue :: Stats -> Value
+statsValue s = object [ "samples" .= statsSamples s, "worst" .= statsWorst s, "mean" .= statsMean s, "best" .= statsBest s ]
+
+-- | The values of a run for the times of the platform that its test measures, by their names in the file of the timing
+-- of the platform: a lock gives its lock and its unlock. A time the decoder does not give yet has no values.
+platformValues :: DecodedTrace -> PlatformCost -> [(String, [Integer])]
+platformValues run cost = case cost of
+    CostTick -> [(platformCostName cost, runTicks run)]
+    CostLock kind -> [ (platformCostName cost, map lockCost (runLocks run))
+                     , ("un" ++ platformCostName (CostLock kind), map unlockCost (runLocks run)) ]
+    CostAlloc _ -> [(platformCostName cost, [ callCost c | c <- runCalls run, callOperation c == "alloc" ])]
+    CostFree _ -> [(platformCostName cost, [ callCost c | c <- runCalls run, callOperation c == "free" ])]
+    _ -> []
+
+-- | Merges the times of the platform that a run measures into the file of the timing of the platform of the project,
+-- value by value: with the same versions of termina and of the OSAL, the greater worst stays with its run; otherwise the
+-- new value wins. Gives the times that the run did not give.
+mergePlatformTiming :: FilePath -> String -> String -> String -> String -> [PlatformCost] -> DecodedTrace -> IO [PlatformCost]
+mergePlatformTiming file plt terminaVer osalVer runName costs run = do
+    exists <- doesFileExist file
+    -- | Read whole before the file is written again
+    stored <- if exists then either (const KM.empty) storedValues . eitherDecode . BL.fromStrict <$> BS.readFile file else return KM.empty
+    let measured = [ (costKey, s) | cost <- costs, (costKey, values) <- platformValues run cost, Just s <- [runStats run values] ]
+        merged = foldl' merge stored measured
+        missing = [ cost | cost <- costs, null [ () | (_, values) <- platformValues run cost, not (null values) ] ]
+        result = object [ "format" .= (1 :: Int), "platform" .= plt, "values" .= merged ]
+        keys = ["format", "platform", "values", "samples", "worst", "mean", "best", "termina", "osal", "run"]
+    createDirectoryIfMissing True (takeDirectory file)
+    BL.writeFile file (encodePretty' defConfig { confCompare = keyOrder keys } result)
+    return missing
+
+  where
+
+    storedValues v = case v of
+        Object o -> case KM.lookup "values" o of
+            Just (Object c) -> c
+            _ -> KM.empty
+        _ -> KM.empty
+
+    entry s = object [ "samples" .= statsSamples s, "worst" .= statsWorst s, "mean" .= statsMean s, "best" .= statsBest s
+                     , "termina" .= terminaVer, "osal" .= osalVer, "run" .= runName ]
+
+    merge acc (costKey, s) =
+        let key = K.fromString costKey
+            keepsStored = case KM.lookup key acc of
+                Just (Object old) -> KM.lookup "termina" old == Just (String (T.pack terminaVer))
+                    && KM.lookup "osal" old == Just (String (T.pack osalVer))
+                    && maybe False (>= statsWorst s) (KM.lookup "worst" old >>= numberOf)
+                _ -> False
+        in if keepsStored then acc else KM.insert key (entry s) acc
+
+    numberOf v = case v of
+        Number n -> Just (realToFrac n :: Double)
+        _ -> Nothing

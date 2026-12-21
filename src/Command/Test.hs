@@ -24,7 +24,7 @@ import Runner.Coverage (readMaps, coverageArrays, linkedArrays, writeTestResult)
 import Runner.Descriptor (Descriptor(..), DescriptorCase, Symbols(..), readDescriptor)
 import qualified Runner.Descriptor as D
 import Runner.Gdb (GdbTarget(..), GdbEnd(..), GdbRun(..), runGdb)
-import Runner.Trace (Trace, chosenTrace, traceObjects, tracePoints, withLiveTrace, writeCosts, writeTraceRun)
+import Runner.Trace (Trace, chosenTrace, decodeTrace, mergePlatformTiming, traceObjects, tracePoints, withLiveTrace, writeDecoded, writeTraceRun)
 import Utils.InstrumentationMap (readModuleMaps)
 import Runner.Posix (PosixRun(..), runPosix)
 import Runner.Record (Header(..), Layout, decodeHeader, decodeRecords, headerSize, platformLayout, relocate)
@@ -59,7 +59,7 @@ import Utils.Annotations
 import Utils.Hash (sha256File)
 
 import Control.Monad
-import Data.Aeson (Key, Value, eitherDecode, object, (.=))
+import Data.Aeson (Key, Value(..), eitherDecode, object, (.=))
 import qualified Data.Aeson.KeyMap as KM
 import Data.Aeson.Encode.Pretty (Config(..), defConfig, encodePretty', keyOrder)
 import qualified Data.ByteString.Lazy.Char8 as BLC
@@ -295,8 +295,8 @@ runInstrumented console project servers mode instr deployment plainResult = do
     -- | The results of the case of a run, or every result for a run of all the cases
     casesOf selected results = if selected == 0 then results else [ c | c <- results, D.caseNumber (resultCase c) == selected ]
 
--- | Keeps the trace of a run in its folder with the costs decoded from it, and says where it is and how many items were
--- read and lost.
+-- | Keeps the trace of a run in its folder with its decoding, and says where it is and how many items were read and
+-- lost.
 keepTrace :: Output -> TerminaConfig -> String -> [(Key, Value)] -> Either String Trace -> IO ()
 keepTrace console config runName fields trace = do
     maps <- readModuleMaps "trace" (outputFolder config)
@@ -315,8 +315,19 @@ keepTrace console config runName fields trace = do
             case tracePoints moduleMaps of
                 Left err -> putStrLn (warnMessage console (labelOf config ++ ": the trace was not decoded: " ++ err))
                 Right points -> do
-                    file <- writeCosts folder points (header, cores)
-                    putStrLn (infoMessage console ("The costs decoded from the trace are in " ++ file))
+                    let run = decodeTrace points (header, cores)
+                        osal = case KM.lookup "osal" provenance of
+                            Just (String v) -> T.unpack v
+                            _ -> "unknown"
+                        timingFile = efpFolder config </> T.unpack (platform config) <.> "timing" <.> "json"
+                    file <- writeDecoded folder run
+                    putStrLn (infoMessage console ("The trace decoded is in " ++ file))
+                    unless (null (platformTiming config)) $ do
+                        missing <- mergePlatformTiming timingFile (T.unpack (platform config)) terminaVersion osal
+                            (takeFileName folder) (platformTiming config) run
+                        putStrLn (infoMessage console ("The times of the platform measured are in " ++ timingFile))
+                        unless (null missing) $ putStrLn (warnMessage console (labelOf config ++ ": the trace gave no value for "
+                            ++ unwords (map platformCostName missing)))
 
 -- | The label of a test in the reports
 labelOf :: TerminaConfig -> String

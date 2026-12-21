@@ -135,7 +135,18 @@ spec = describe "Manifest" $ do
     it "reads the entry of a test" $
       fmap (M.toList . manifestTests)
         (parsed (project ++ app ++ "tests:\n  hk:\n    platforms: [posix-gcc, rtems5-leon3sf-nexysa7]\n    timeout: 10\n"))
-        `shouldBe` Right [(T.pack "hk", TestEntry [POSIXGCC, RTEMS5LEON3SFNEXYSA7] 10 defaultTestLogSize Nothing Nothing emptyExternConfig [] M.empty M.empty)]
+        `shouldBe` Right [(T.pack "hk", TestEntry [POSIXGCC, RTEMS5LEON3SFNEXYSA7] 10 defaultTestLogSize Nothing Nothing emptyExternConfig [] M.empty M.empty [])]
+
+    it "reads the times of the platform that a test measures" $
+      fmap (M.map testPlatformTiming . manifestTests)
+        (parsed (project ++ app ++ "tests:\n  hk:\n    platforms: [posix-gcc]\n    timeout: 10\n"
+                   ++ "    platform-timing: [tick, lock-irq]\n"))
+        `shouldBe` Right (M.fromList [(T.pack "hk", [CostTick, CostLock LockIrq])])
+
+    it "rejects a time of the platform that does not exist" $
+      (project ++ app ++ "tests:\n  hk:\n    platforms: [posix-gcc]\n    timeout: 10\n    platform-timing: [lock-spin]\n")
+        `failsWith` ("tests.hk.platform-timing[0]: lock-spin is not a time of the platform: tick, context-switch, isr-switch, "
+                     ++ "event-reception, or lock, alloc or free with the type of lock, as lock-irq")
 
     it "reads the linker script of a test on one of its platforms" $
       fmap (M.map testLinkerScripts . manifestTests)

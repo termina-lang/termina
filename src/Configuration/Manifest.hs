@@ -141,7 +141,9 @@ data TestEntry = TestEntry {
     testLinkerScripts :: !(M.Map T.Text FilePath),
     -- | The XSDB script of the test on each platform prepared through XSDB,
     -- under the name of the platform
-    testXsdbInits :: !(M.Map T.Text FilePath)
+    testXsdbInits :: !(M.Map T.Text FilePath),
+    -- | The times of the platform that the test is built to measure
+    testPlatformTiming :: ![PlatformCost]
   } deriving (Eq, Show)
 
 -- | Parse a manifest. The version of the format is checked first, so that a
@@ -438,6 +440,13 @@ appParser = withObject "app" $ \o -> do
         <*> explicitParseFieldMaybe (linkerScriptParser plt) o "linker-script"
         <*> explicitParseFieldMaybe (xsdbInitParser plt) o "xsdb-init"
 
+-- | A time of the platform that a test measures, by its name.
+platformCostParser :: Value -> Parser PlatformCost
+platformCostParser v = do
+    costName <- parseJSON v
+    maybe (fail (costName ++ " is not a time of the platform: tick, context-switch, isr-switch, event-reception, "
+                 ++ "or lock, alloc or free with the type of lock, as lock-irq")) return (readPlatformCost costName)
+
 -- | An XSDB script: a path inside the project, on a platform prepared through
 -- XSDB. Whether the file exists is a check of the layout.
 xsdbInitParser :: Platform -> Value -> Parser FilePath
@@ -475,7 +484,7 @@ testParser testName v = do
         when (KM.member "overrides" o) $
             fail "overrides go at the top level of the manifest and apply to the whole project"
         onlyFields ["platforms", "timeout", "test-log-size", "harness-stack-size",
-            "microseconds-per-tick", "extern", "dependencies", "linker-script", "xsdb-init"] o
+            "microseconds-per-tick", "extern", "dependencies", "linker-script", "xsdb-init", "platform-timing"] o
         plts <- explicitParseField platformsParser o "platforms"
         TestEntry plts
             <$> explicitParseField positive o "timeout"
@@ -485,7 +494,8 @@ testParser testName v = do
             <*> (explicitParseFieldMaybe externParser o "extern" .!= emptyExternConfig)
             <*> (explicitParseFieldMaybe (listOf dependencyParser) o "dependencies" .!= [])
             <*> (explicitParseFieldMaybe (perPlatform linkerScriptParser plts) o "linker-script" .!= M.empty)
-            <*> (explicitParseFieldMaybe (perPlatform xsdbInitParser plts) o "xsdb-init" .!= M.empty)) v
+            <*> (explicitParseFieldMaybe (perPlatform xsdbInitParser plts) o "xsdb-init" .!= M.empty)
+            <*> (explicitParseFieldMaybe (listOf platformCostParser) o "platform-timing" .!= [])) v
 
   where
 
@@ -644,7 +654,8 @@ configFor manifest kind plt prf tick = TerminaConfig {
     xsdbInit = Nothing,
     lineDirectives = True,
     instrumentation = NoInstrumentation,
-    docComments = False
+    docComments = False,
+    platformTiming = []
   }
 
   where
@@ -748,7 +759,8 @@ testConfig manifest testName entry plt prf =
         linkerScript = M.lookup (T.pack (show plt)) (testLinkerScripts entry),
         xsdbInit = testXsdbInitOn manifest entry plt,
         harnessStackSize = testHarnessStackSize entry,
-        runTimeout = Just (testTimeout entry)
+        runTimeout = Just (testTimeout entry),
+        platformTiming = testPlatformTiming entry
     }
 
   where

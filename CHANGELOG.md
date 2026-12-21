@@ -43,7 +43,21 @@ Patch versions on either side are interchangeable.
   items it falls behind on with a gap record, and a reboot with a gap record
   of no items. If the server stops answering, a command fails after 10 s and
   the buffers that GDB dumps at the end are kept instead, with a warning.
-  `run.json` says how the trace was read, `live` or `dump`.
+  `run.json` says how the trace was read, `live` or `dump`. The tests are
+  read in the same way, from the moment they reach `termina__test__init`.
+- Each trace kept is decoded into `decoded.json`, next to `run.json`: the
+  cost of a point, the activations discarded, the dispatch of each port, and
+  the costs of the platform seen in the run (the head and the tail of the
+  tick, the lock and the unlock of each procedure, and each call to the
+  platform), with their samples and their worst, mean and best values in
+  seconds.
+- The entry of a test takes `platform-timing`, the times of the platform
+  that the test is built to measure: `tick`, `context-switch`, `isr-switch`,
+  `event-reception`, and `lock`, `alloc` and `free` with the type of lock, as
+  `lock-irq`. `termina trace` merges those values of each run into
+  `efp/<platform>.timing.json` of the project: with the same versions of
+  termina and of the OSAL the greater worst value stays, with the run it
+  comes from, and otherwise the new value replaces it.
 - `termina trace --test <name>` and `--tests`, with `--platform`, `--case`
   and `--isolated`, run the tests as `termina coverage` does: each test runs
   first without the trace and then traced, and a warning says when the

@@ -23,6 +23,10 @@ module Configuration.Configuration (
     hasCoverage,
     instrumentsDependencies,
     isTraced,
+    PlatformCost(..),
+    LockKind(..),
+    platformCostName,
+    readPlatformCost,
     instrumentationFolderName,
     defaultSysPrintOutputBufferSize,
     defaultSysReadInputBufferSize,
@@ -196,8 +200,52 @@ data TerminaConfig =
     instrumentation :: !Instrumentation,
     -- | Whether the generated C carries the documentation comments, which
     -- termina deliver --docs asks for the plain C of the deliverable
-    docComments :: !Bool
+    docComments :: !Bool,
+    -- | The times of the platform that a test is built to measure, its platform-timing
+    platformTiming :: ![PlatformCost]
   } deriving (Eq, Show)
+
+-- | The type of lock of a resource or of a pool.
+data LockKind = LockNone | LockIrq | LockMutex
+  deriving (Eq, Ord, Show, Enum, Bounded)
+
+-- | A time of the platform that a test can measure, the cost of an operation of the platform.
+data PlatformCost =
+    CostTick
+    | CostContextSwitch
+    | CostIsrSwitch
+    | CostEventReception
+    | CostLock !LockKind
+    | CostAlloc !LockKind
+    | CostFree !LockKind
+  deriving (Eq, Ord, Show)
+
+-- | The name of a time of the platform in the manifest and in the file of the timing of the platform.
+platformCostName :: PlatformCost -> String
+platformCostName cost = case cost of
+    CostTick -> "tick"
+    CostContextSwitch -> "context-switch"
+    CostIsrSwitch -> "isr-switch"
+    CostEventReception -> "event-reception"
+    CostLock kind -> "lock-" ++ lockName kind
+    CostAlloc kind -> "alloc-" ++ lockName kind
+    CostFree kind -> "free-" ++ lockName kind
+
+  where
+
+    lockName kind = case kind of
+        LockNone -> "none"
+        LockIrq -> "irq"
+        LockMutex -> "mutex"
+
+-- | The time of the platform of a name.
+readPlatformCost :: String -> Maybe PlatformCost
+readPlatformCost costName = lookup costName [ (platformCostName c, c) | c <- everyCost ]
+
+  where
+
+    everyCost = [CostTick, CostContextSwitch, CostIsrSwitch, CostEventReception]
+        ++ [ make kind | make <- [CostLock, CostAlloc, CostFree], kind <- [minBound .. maxBound] ]
 
 -- | What a deployment builds. What a test needs and the application does not
 -- is derived from it.
@@ -262,7 +310,8 @@ defaultConfig projectName plt = TerminaConfig {
     xsdbInit = Nothing,
     lineDirectives = False,
     instrumentation = NoInstrumentation,
-    docComments = False
+    docComments = False,
+    platformTiming = []
 }
 
 -- | Bytes of the record of results of a test when its entry does not say.
