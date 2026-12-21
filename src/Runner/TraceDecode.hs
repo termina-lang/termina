@@ -10,6 +10,7 @@ module Runner.TraceDecode (
     Decoded(..),
     timeline,
     calibration,
+    tickHeadTail,
     decodeCore,
     pathsOf
 ) where
@@ -121,6 +122,53 @@ calibration items =
     case [ b - a | (Item a ka da, Item b kb db) <- zip items (drop 1 items), ka == kindPoint, kb == kindPoint, da == 0, db == 0 ] of
         [] -> 0
         gaps -> minimum gaps
+
+-- | The vector of the entries and exits around the routines of the clock.
+clockVector :: Word32
+clockVector = 0xFFFFFFFF
+
+-- | The scan of the gaps between consecutive points of a thread for the head and the tail of the tick.
+data TickScan = TickScan {
+    -- | The last point of the thread outside any window, and its instant
+    scanPoint :: Maybe (Word32, Integer),
+    -- | The first entry and the last exit of the clock since that point
+    scanClock :: Maybe (Integer, Integer),
+    scanDepth :: Int,
+    -- | Whether a thread switch or another interrupt came since that point
+    scanSpoiled :: Bool,
+    -- | The shortest gap of each pair of points with nothing between
+    scanClean :: M.Map (Word32, Word32) Integer,
+    -- | The gaps of each pair of points with a tick between, with its visible span
+    scanTicked :: [((Word32, Word32), Integer, Integer)]
+  }
+
+-- | The head and the tail of each tick that falls between two consecutive points of a thread, which no item marks:
+-- the gap between them less the visible span of the tick, from its first entry to its last exit, and less the
+-- shortest gap of the same pair of points with nothing between.
+tickHeadTail :: [Item] -> [Integer]
+tickHeadTail items =
+    let final = foldl' scan (TickScan Nothing Nothing 0 False M.empty []) items
+    in [ gap - visible - b | (pair, gap, visible) <- reverse (scanTicked final), Just b <- [M.lookup pair (scanClean final)] ]
+
+  where
+
+    scan s Gap = s { scanPoint = Nothing, scanClock = Nothing, scanDepth = 0, scanSpoiled = False }
+    scan s (Item t kind value)
+        | kind == kindIrqEntry && value == clockVector =
+            s { scanDepth = scanDepth s + 1, scanClock = Just (maybe (t, t) id (scanClock s)) }
+        | kind == kindIrqEntry = s { scanDepth = scanDepth s + 1, scanSpoiled = True }
+        | kind == kindIrqExit && value == clockVector =
+            s { scanDepth = max 0 (scanDepth s - 1), scanClock = fmap (\(first, _) -> (first, t)) (scanClock s) }
+        | kind == kindIrqExit = s { scanDepth = max 0 (scanDepth s - 1) }
+        | kind == kindSwitch = s { scanSpoiled = True }
+        | kind == kindPoint && value /= 0 && scanDepth s == 0 =
+            let fresh = s { scanPoint = Just (value, t), scanClock = Nothing, scanSpoiled = False }
+            in case scanPoint s of
+                Just (before, at) | not (scanSpoiled s) -> case scanClock s of
+                    Nothing -> fresh { scanClean = M.insertWith min (before, value) (t - at) (scanClean s) }
+                    Just (first, lastExit) -> fresh { scanTicked = ((before, value), t - at, lastExit - first) : scanTicked s }
+                _ -> fresh
+        | otherwise = s
 
 -- | What an activation is: a member, a procedure or a call to an operation of the platform with its operation and target.
 data FrameKind = MemberFrame | ProcedureFrame | CallFrame String String

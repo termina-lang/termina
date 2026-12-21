@@ -72,6 +72,17 @@ spec = do
     it "is the shortest gap between two calibration points" $
       calibration [point 0 0, point 12 0, point 22 0, point 40 5] `shouldBe` 10
 
+  describe "tickHeadTail" $ do
+    it "takes from a gap with a tick its visible span and the shortest gap of the same pair of points" $
+      -- the pair (1, 2) takes 25 with nothing between; with a tick whose routines span from 110 to 130 it takes 100
+      tickHeadTail [ point 0 1, point 25 2, point 100 1, Item 110 3 clock, Item 112 5 0, Item 120 4 clock
+                   , Item 122 3 clock, Item 130 4 clock, point 200 2 ]
+        `shouldBe` [100 - 20 - 25]
+    it "leaves out a gap with a thread switch or another interrupt" $
+      tickHeadTail [ point 0 1, point 25 2, point 100 1, Item 110 3 clock, Item 130 4 clock, Item 140 2 8, point 200 2
+                   , point 300 1, Item 310 3 clock, Item 330 4 clock, Item 340 3 5, Item 350 4 5, point 400 2 ]
+        `shouldBe` []
+
   describe "decodeCore" $ do
     let decoded = decodeCore points 10 activation
         sampleOf member = [ (sampleSelf s, sampleBranches s) | s <- decodedSamples decoded, sampleMember s == member ]
