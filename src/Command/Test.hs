@@ -24,7 +24,7 @@ import Runner.Coverage (readMaps, coverageArrays, linkedArrays, writeTestResult)
 import Runner.Descriptor (Descriptor(..), DescriptorCase, Symbols(..), readDescriptor)
 import qualified Runner.Descriptor as D
 import Runner.Gdb (GdbTarget(..), GdbEnd(..), GdbRun(..), runGdb)
-import Runner.Trace (TraceHeader, traceObjects, traceOf, writeTraceRun)
+import Runner.Trace (Trace, chosenTrace, traceObjects, tracePoints, withLiveTrace, writeCosts, writeTraceRun)
 import Utils.InstrumentationMap (readModuleMaps)
 import Runner.Posix (PosixRun(..), runPosix)
 import Runner.Record (Header(..), Layout, decodeHeader, decodeRecords, headerSize, platformLayout, relocate)
@@ -269,16 +269,18 @@ runInstrumented console project servers mode instr deployment plainResult = do
                         (_, Nothing) -> putStrLn (warnMessage console (label ++ ": the run with " ++ what ++ " could not be read"))
                         _ -> return ()
                     if isTraced config
-                        then forM_ (runObjects run) $ \(selected, objects) ->
+                        then forM_ (runTraces run) $ \(selected, objects, live) -> do
+                            let (reading, trace, warning) = chosenTrace live objects
+                            maybe (return ()) (putStrLn . warnMessage console . ((label ++ ": ") ++)) warning
                             keepTrace console config
                                 ("test-" ++ T.unpack (name config) ++ "-" ++ T.unpack (platform config) ++ "-" ++ started
                                     ++ (if selected == 0 then "" else "-case" ++ show selected))
                                 ([ "kind" .= ("test" :: String), "test" .= T.unpack (name config) ]
                                     ++ [ "case" .= selected | selected /= 0 ]
-                                    ++ [ "platform" .= T.unpack (platform config), "reading" .= ("dump" :: String)
+                                    ++ [ "platform" .= T.unpack (platform config), "reading" .= reading
                                        , "started" .= started, "ended" .= ended
                                        , "end" .= maybe "not read" (A.verdictSummary . casesOf selected . A.testCases) (runResult run) ])
-                                (traceOf objects)
+                                trace
                         else do
                             file <- writeTestResult outputFolderName (T.unpack (name config)) (T.unpack (platform config))
                                 started ended (maybe "not read" (A.verdictSummary . A.testCases) (runResult run)) moduleMaps (runDumps run)
@@ -293,8 +295,9 @@ runInstrumented console project servers mode instr deployment plainResult = do
     -- | The results of the case of a run, or every result for a run of all the cases
     casesOf selected results = if selected == 0 then results else [ c | c <- results, D.caseNumber (resultCase c) == selected ]
 
--- | Keeps the trace of a run in its folder, and says where it is and how many items were read and lost.
-keepTrace :: Output -> TerminaConfig -> String -> [(Key, Value)] -> Either String (TraceHeader, [(BS.ByteString, Integer)]) -> IO ()
+-- | Keeps the trace of a run in its folder with the costs decoded from it, and says where it is and how many items were
+-- read and lost.
+keepTrace :: Output -> TerminaConfig -> String -> [(Key, Value)] -> Either String Trace -> IO ()
 keepTrace console config runName fields trace = do
     maps <- readModuleMaps "trace" (outputFolder config)
     binary <- BS.readFile (outputFolder config </> "bin" </> T.unpack (name config))
@@ -309,6 +312,11 @@ keepTrace console config runName fields trace = do
             (folder, items, lost) <- writeTraceRun outputFolderName runName (fields ++ versions) terminaVersion binary moduleMaps header cores
             putStrLn (infoMessage console ("The trace of " ++ labelOf config ++ " is in "
                 ++ folder ++ ": " ++ show items ++ " items, " ++ show lost ++ " lost"))
+            case tracePoints moduleMaps of
+                Left err -> putStrLn (warnMessage console (labelOf config ++ ": the trace was not decoded: " ++ err))
+                Right points -> do
+                    file <- writeCosts folder points (header, cores)
+                    putStrLn (infoMessage console ("The costs decoded from the trace are in " ++ file))
 
 -- | The label of a test in the reports
 labelOf :: TerminaConfig -> String
@@ -387,8 +395,8 @@ data DeploymentRun = DeploymentRun {
     runResult :: Maybe TestResult,
     -- | The arrays of the coverage, merged over the runs of the binary
     runDumps :: [(String, BS.ByteString)],
-    -- | The objects dumped at the end of each run of the binary, with the case it ran, 0 for all
-    runObjects :: [(Integer, [(String, BS.ByteString)])]
+    -- | The objects dumped at the end of each run of the binary, with the case it ran, 0 for all, and its trace read live
+    runTraces :: [(Integer, [(String, BS.ByteString)], Maybe (Either String Trace))]
   }
 
 -- | Run a test that is built on the target of its platform, and write its
@@ -430,9 +438,11 @@ runDeployment console withGdb report arrays objects servers mode deployment = do
             (linked, unread') <- linkedArrays binary arrays
             maybe (return ()) (putStrLn . warnMessage console) unread'
             let run p = case mode of
-                    Recorded given -> fmap (\r -> (r, [])) <$> readRecord (platformLayout plt) descriptor (either (const Nothing) Just stamp) given
-                    _ -> targetPrepare target >>= either (return . Left)
-                        (const (execute config (targetLauncher target) (platformLayout plt) descriptor binary (either (const Nothing) Just stamp) linked objects p))
+                    Recorded given -> fmap (\r -> (r, ([], Nothing))) <$> readRecord (platformLayout plt) descriptor (either (const Nothing) Just stamp) given
+                    _ -> targetPrepare target >>= either (return . Left) (const (do
+                        (ran, live) <- withLiveTrace liveServer binary
+                            (execute config (targetLauncher target) (platformLayout plt) descriptor binary (either (const Nothing) Just stamp) linked objects p)
+                        return (fmap (\(r, dumps) -> (r, (dumps, live))) ran)))
             ran <- runAll run planned
             case ran of
               Left err -> unread <$> finish report config evidence (Just descriptor) M.empty (invalid config err)
@@ -449,10 +459,16 @@ runDeployment console withGdb report arrays objects servers mode deployment = do
                 code <- finish report config evidence (Just descriptor) locations result
                 let isObject (symbol, _) = symbol `elem` objects
                 -- | A flag is set when any of the processes set it
-                return (DeploymentRun code (Just result) (mergeDumps (map (filter (not . isObject) . snd) done))
-                    [ (selected, filter isObject dumps) | (Planned selected _ _ _, (_, dumps)) <- zip planned done ])
+                return (DeploymentRun code (Just result) (mergeDumps (map (filter (not . isObject) . fst . snd) done))
+                    [ (selected, filter isObject dumps, live) | (Planned selected _ _ _, (_, (dumps, live))) <- zip planned done ])
 
   where
+
+    -- | The XSDB command server that reads the trace while the board runs, when the run dumps the objects of the trace
+    liveServer =
+        let Servers _ _ (xsdbHostName, mXsdbPort) = servers
+        in if null objects then Nothing
+           else (\defaultPort -> (xsdbHostName, fromMaybe defaultPort mXsdbPort)) <$> xsdbServerPort (deploymentPlatform deployment)
 
     unread code = DeploymentRun code Nothing [] []
 
@@ -535,13 +551,13 @@ readRecord layout descriptor stamp folder = do
 
 -- | Runs the binary once and decodes its record, without the load offset in its addresses
 execute :: TerminaConfig -> Launcher -> Layout -> Descriptor -> FilePath -> Maybe Integer -> [(String, Integer)] -> [String] -> Planned
-        -> IO (Either String ((Run, Header), [(String, BS.ByteString)]))
-execute config launcher layout descriptor binary stamp arrays objects (Planned selected cases recordFile logFile) = do
+        -> IO () -> IO (Either String ((Run, Header), [(String, BS.ByteString)]))
+execute config launcher layout descriptor binary stamp arrays objects (Planned selected cases recordFile logFile) atStart = do
     ran <- case launcher of
         AsProcess -> fmap (\r -> (fromProcess r, [])) <$>
             runPosix layout binary recordFile logFile (recordCapacity config) selected (descriptorTimeout descriptor)
         UnderGdb gdb target -> fmap (\r -> (fromGdb r, gdbCoverage r ++ gdbObjects r)) <$>
-            runGdb gdb binary target (takeDirectory recordFile) logFile selected (descriptorTimeout descriptor) arrays objects
+            runGdb gdb binary target (takeDirectory recordFile) logFile selected (descriptorTimeout descriptor) arrays objects atStart
     return $ ran >>= \((bytes, end, frames, noRecord), dumps) ->
         (\decoded -> (decoded, dumps)) <$> decodeRun layout descriptor stamp (const (Right cases)) noRecord bytes end frames
 

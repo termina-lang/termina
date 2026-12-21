@@ -55,11 +55,11 @@ data Session = Session Handle Handle Handle
 
 -- | Runs the binary once under GDB, with the folder of the dumps, the file of
 -- the log of GDB, the case to select, the timeout from the stop at
--- termina__test__init, the arrays of the coverage with their sizes and the
--- objects to dump at the end
+-- termina__test__init, the arrays of the coverage with their sizes, the
+-- objects to dump at the end and the action to run at that stop
 runGdb :: FilePath -> FilePath -> GdbTarget -> FilePath -> FilePath -> Integer -> Maybe Integer -> [(String, Integer)] -> [String]
-       -> IO (Either String GdbRun)
-runGdb gdb binary target folder logFile selectedCase seconds coverageArrays objects =
+       -> IO () -> IO (Either String GdbRun)
+runGdb gdb binary target folder logFile selectedCase seconds coverageArrays objects atStart =
     withSession gdb binary logFile False $ \session -> do
         setup <- start session target ["termina__test__init", "termina__test__end", "termina__exec__reboot"]
         case setup of
@@ -73,6 +73,7 @@ runGdb gdb binary target folder logFile selectedCase seconds coverageArrays obje
                             then return (Left ("the binary stopped before termina__test__init: " ++ describeStop stop))
                             else do
                                 linked <- clearArrays session coverageArrays
+                                atStart
                                 selected <- sequenceAll session [
                                     "-gdb-set var termina__test__header.selected_case = " ++ show selectedCase,
                                     "-exec-continue" ]

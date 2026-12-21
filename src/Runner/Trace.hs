@@ -4,16 +4,21 @@
 module Runner.Trace (
     traceObjects,
     TraceHeader(..),
+    Trace,
     parseHeader,
     coreItems,
     itemsRead,
     traceOf,
     readLive,
-    writeTraceRun
+    withLiveTrace,
+    chosenTrace,
+    writeTraceRun,
+    tracePoints,
+    writeCosts
 ) where
 
-import Data.Aeson (Value, object, (.=))
-import Data.Aeson.Types (Pair)
+import Data.Aeson (Value, object, withObject, (.:), (.:?), (.=))
+import Data.Aeson.Types (Pair, Parser, parseEither)
 import Data.Aeson.Encode.Pretty (Config(..), defConfig, encodePretty', keyOrder)
 import Data.Bits (shiftL, (.&.), (.|.))
 import qualified Data.ByteString as BS
@@ -24,11 +29,15 @@ import System.Directory (createDirectoryIfMissing)
 import System.FilePath ((</>), (<.>))
 
 import Control.Concurrent (threadDelay)
+import Control.Concurrent.Async (async, wait)
 import Control.Monad.Except (ExceptT(..), runExceptT)
 import Control.Monad.IO.Class (liftIO)
-import Data.IORef (IORef, readIORef)
+import Data.IORef (IORef, newIORef, readIORef, writeIORef)
+import qualified Data.Map.Strict as M
 
-import Runner.Xsdb (XsdbSession, readMemoryWords)
+import Runner.Elf (readObjects)
+import Runner.TraceDecode
+import Runner.Xsdb (XsdbSession, attachToProcessor, readMemoryWords, withXsdbSession)
 import Utils.Compression (gzip)
 import Utils.Hash (sha256Hex)
 import Utils.InstrumentationMap (ModuleMap(..))
@@ -44,6 +53,9 @@ data TraceHeader = TraceHeader {
     headerFrequency :: Integer,
     headerTick :: Integer
   } deriving (Eq, Show)
+
+-- | The descriptor of a run and the items of each core with the items lost.
+type Trace = (TraceHeader, [(BS.ByteString, Integer)])
 
 -- | The kind of the record that gives the number of items lost before the next one.
 gapKind :: Word32
@@ -88,7 +100,7 @@ coreItems header buffers
             in ((if lost > 0 then gap else BS.empty) <> ordered, lost)
 
 -- | Reads the trace while the target runs, from the address of the descriptor, in rounds until the flag is set and once more.
-readLive :: XsdbSession -> Integer -> IORef Bool -> IO (Either String (TraceHeader, [(BS.ByteString, Integer)]))
+readLive :: XsdbSession -> Integer -> IORef Bool -> IO (Either String Trace)
 readLive session headerAddress stop = runExceptT $ do
     descriptor <- ExceptT (readMemoryWords session headerAddress 8)
     header <- ExceptT (return (parseHeader (BL.toStrict (BB.toLazyByteString (foldMap BB.word32LE descriptor)))))
@@ -133,12 +145,43 @@ readLive session headerAddress stop = runExceptT $ do
         v : _ -> v
         [] -> 0
 
+-- | Runs the action with the start of the reading of the trace of the binary while the target runs, through the XSDB
+-- command server when one is given, and gives its result with the trace read or why it could not be read.
+withLiveTrace :: Maybe (String, Int) -> FilePath -> (IO () -> IO a) -> IO (a, Maybe (Either String Trace))
+withLiveTrace server binary action = do
+    stop <- newIORef False
+    reader <- newIORef Nothing
+    result <- action (maybe (return ()) (\(host, port) -> async (readFrom host port stop) >>= writeIORef reader . Just) server)
+    writeIORef stop True
+    live <- readIORef reader >>= maybe (return Nothing) (fmap Just . wait)
+    return (result, live)
+
+  where
+
+    -- | Reads the trace from the address of the descriptor in the binary.
+    readFrom host port stop = do
+        objects <- readObjects binary
+        case objects >>= maybe (Left (binary ++ " has no termina__trace__header")) Right . M.lookup "termina__trace__header" of
+            Left err -> return (Left err)
+            Right address -> withXsdbSession host port $ \session -> runExceptT $ do
+                ExceptT (attachToProcessor session)
+                ExceptT (readLive session address stop)
+
+-- | How the trace of a run was read and the trace: the one read live, or the buffers dumped at the end, with a warning
+-- when the reading live failed.
+chosenTrace :: Maybe (Either String Trace) -> [(String, BS.ByteString)] -> (String, Either String Trace, Maybe String)
+chosenTrace live dumped = case live of
+    Just (Right trace) -> ("live", Right trace, Nothing)
+    Just (Left err) -> ("dump", traceOf dumped,
+        Just ("the trace could not be read live, and the buffers dumped at the end are kept: " ++ err))
+    Nothing -> ("dump", traceOf dumped, Nothing)
+
 -- | The items read of a core, without its gap records.
 itemsRead :: BS.ByteString -> Integer
 itemsRead bytes = fromIntegral (length [ () | offset <- [0, 8 .. BS.length bytes - 8], word32At bytes offset /= gapKind ])
 
 -- | The descriptor and the items of each core, from the objects dumped at the end of a run.
-traceOf :: [(String, BS.ByteString)] -> Either String (TraceHeader, [(BS.ByteString, Integer)])
+traceOf :: [(String, BS.ByteString)] -> Either String Trace
 traceOf objects = do
     header <- maybe (Left "the descriptor of the trace was not dumped") parseHeader (lookup "termina__trace__header" objects)
     cores <- maybe (Left "the buffers of the trace were not dumped") (coreItems header) (lookup "termina__trace__buffers" objects)
@@ -167,3 +210,66 @@ writeTraceRun outputRoot runName fields terminaVersion binary maps header cores 
   where
 
     noColon c = if c == ':' then '-' else c
+
+-- | The points of the maps of the modules of a traced build, by their identifier.
+tracePoints :: [ModuleMap Value] -> Either String (M.Map Word32 PointInfo)
+tracePoints maps = M.fromList . concat <$> mapM pointsOf maps
+
+  where
+
+    pointsOf m = either (\err -> Left (mapModule m ++ ": " ++ err)) Right
+        (parseEither (withObject "map" (\o -> o .: "points" >>= mapM point)) (mapBody m))
+
+    point :: Value -> Parser (Word32, PointInfo)
+    point = withObject "point" $ \o -> do
+        pid <- o .: "id"
+        kindName <- o .: "kind"
+        kind <- maybe (fail ("the kind " ++ kindName ++ " is not one of a point")) return (lookup kindName kinds)
+        start <- o .:? "start"
+        position <- case start of
+            Nothing -> return Nothing
+            Just [line, column] -> return (Just (line, column))
+            Just _ -> fail "the start of a point is not [line, column]"
+        operation <- o .:? "operation"
+        target <- o .:? "target"
+        info <- PointInfo kind <$> o .: "class" <*> o .:? "member"
+        return (pid, info position ((,) <$> operation <*> target))
+
+    kinds =
+        [ ("entry", Entry), ("exit", Exit), ("branch", Branch), ("E0", E0), ("E1", E1), ("X1", X1), ("X0", X0)
+        , ("reception", Reception), ("next-reception", NextReception), ("call-start", CallStart), ("call-end", CallEnd) ]
+
+-- | Decodes the trace of a run with the points of its build, and writes costs.json in the folder of the run: the cost
+-- of a point, the head and the tail of the tick, the lock and the unlock of each procedure, the dispatch of each port
+-- and each call to the platform, each with its samples and its worst, mean and best values in seconds.
+writeCosts :: FilePath -> M.Map Word32 PointInfo -> Trace -> IO FilePath
+writeCosts folder points (header, cores) = do
+    let decoded = [ (cost, decodeCore points cost items, tickHeadTail items)
+                  | (bytes, _) <- cores, let items = timeline bytes, let cost = calibration items ]
+        everyDecoded f = concatMap (\(_, d, _) -> f d) decoded
+        byName f values = M.fromListWith (flip (++)) [ (k, [v]) | (k, v) <- map f values ]
+        name (cls, member) = cls ++ "." ++ member
+        costs = object $ concat
+            [ [ "point" .= s | Just s <- [stats [ c | (c, _, _) <- decoded ]] ]
+            , [ "tick" .= s | Just s <- [stats (concat [ t | (_, _, t) <- decoded ])] ]
+            , [ "locks" .= M.mapMaybe (\ls -> both (stats (map fst ls)) (stats (map snd ls)))
+                  (byName (\l -> (name (lockProcedure l), (lockCost l, unlockCost l))) (everyDecoded decodedLocks)) ]
+            , [ "dispatches" .= M.mapMaybe stats (byName (\d -> (name (dispatchAction d), dispatchCost d)) (everyDecoded decodedDispatches)) ]
+            , [ "calls" .= M.mapMaybe stats (byName (\c -> (callOperation c ++ " " ++ callTarget c, callCost c)) (everyDecoded decodedCalls)) ]
+            , [ "discarded" .= sum [ decodedDiscarded d | (_, d, _) <- decoded ] ] ]
+        file = folder </> "costs.json"
+        keys = ["point", "tick", "locks", "lock", "unlock", "dispatches", "calls", "discarded", "samples", "worst", "mean", "best"]
+    BL.writeFile file (encodePretty' defConfig { confCompare = keyOrder keys } costs)
+    return file
+
+  where
+
+    seconds :: Integer -> Double
+    seconds cycles = fromIntegral cycles / fromIntegral (headerFrequency header)
+
+    stats values = case values of
+        [] -> Nothing
+        _ -> Just (object [ "samples" .= length values, "worst" .= seconds (maximum values)
+                          , "mean" .= (seconds (sum values) / fromIntegral (length values)), "best" .= seconds (minimum values) ])
+
+    both lock unlock = (\l u -> object ["lock" .= l, "unlock" .= u]) <$> lock <*> unlock
