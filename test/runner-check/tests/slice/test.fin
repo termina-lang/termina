@@ -1,0 +1,21 @@
+// A case that raises the exception with the most fields: a slice whose range is not the size of its type
+
+import runner.values;
+
+test class CSlice {
+
+    t : access TestChecks;
+
+    case invalid_range(&mut self) {
+        var values : [u32; 4] = [0 : u32; 4];
+        let lower : usize = 1 : usize;
+        let upper : usize = 4 : usize;
+        self->t.check_eq_u32(runner_first_of(&values, lower, upper), 0 : u32);
+        return;
+    }
+
+};
+
+test slice_tests : CSlice = {
+    t <-> test_checks
+};

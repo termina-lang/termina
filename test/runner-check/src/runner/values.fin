@@ -7,3 +7,11 @@ function runner_sum(a : u32, b : u32) -> u32 {
 function runner_at(values : &[u32; 4], i : usize) -> u32 {
     return (*values)[i];
 }
+
+function runner_first(pair : &[u32; 2]) -> u32 {
+    return (*pair)[0 : usize];
+}
+
+function runner_first_of(values : &[u32; 4], lower : usize, upper : usize) -> u32 {
+    return runner_first(&(*values)[lower .. upper]);
+}

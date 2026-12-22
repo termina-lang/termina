@@ -42,6 +42,8 @@ frame() {
 
 check expected.txt
 check expected-isolated.txt outcomes --isolated
+# The record of the exception with the most fields, with the checks of the C library of the release profile
+check expected-slice.txt slice --profile release
 
 # The binaries under the native gdb, as on the boards
 if command -v gdb >/dev/null 2>&1; then

@@ -39,6 +39,10 @@ scenario (posix-gcc)
   ok       scenario    1 check
            tests/scenario/test.fin:32  self->chk.check_elapsed(self->t0, {tv_sec = 1, tv_usec = 0} : TimeVal)  took TIME, limit 1 s 0 us, measured without a verdict
   1 passed
+slice (posix-gcc)
+  EXCEPT   slice_tests.invalid_range
+           EArraySliceInvalidRange at src/runner/values.fin:16 in the task harness: expected 2, lower 1, upper 4
+  0 passed, 1 with an exception
 timeout (posix-gcc)
   ok       timeout_tests.before    1 check
   TIMEOUT  timeout_tests.hangs

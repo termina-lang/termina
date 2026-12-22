@@ -13,6 +13,9 @@ tests:
   exception:
     platforms: [posix-gcc]
     timeout: 10
+  slice:
+    platforms: [posix-gcc]
+    timeout: 10
   timeout:
     platforms: [posix-gcc]
     timeout: 1
