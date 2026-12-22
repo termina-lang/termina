@@ -56,10 +56,11 @@ data Session = Session Handle Handle Handle
 -- | Runs the binary once under GDB, with the folder of the dumps, the file of
 -- the log of GDB, the case to select, the timeout from the stop at
 -- termina__test__init, the arrays of the coverage with their sizes, the
--- objects to dump at the end and the action to run at that stop
+-- objects to dump at the end, the action to run at that stop and the action
+-- to run once the target has stopped at the end, before the dumps
 runGdb :: FilePath -> FilePath -> GdbTarget -> FilePath -> FilePath -> Integer -> Maybe Integer -> [(String, Integer)] -> [String]
-       -> IO () -> IO (Either String GdbRun)
-runGdb gdb binary target folder logFile selectedCase seconds coverageArrays objects atStart =
+       -> IO () -> IO () -> IO (Either String GdbRun)
+runGdb gdb binary target folder logFile selectedCase seconds coverageArrays objects atStart atEnd =
     withSession gdb binary logFile False $ \session -> do
         setup <- start session target ["termina__test__init", "termina__test__end", "termina__exec__reboot"]
         case setup of
@@ -100,6 +101,7 @@ runGdb gdb binary target folder logFile selectedCase seconds coverageArrays obje
         case endOf of
             Left err -> return (Left err)
             Right end -> do
+                atEnd
                 frames <- if end == AtReboot || isCrash end then backtrace session else return []
                 -- | The area is declared without its size in the headers of the OSAL,
                 -- which an older GDB takes from the file it is stopped in
@@ -145,10 +147,11 @@ data AppRun = AppRun {
     appObjects :: [(String, BS.ByteString)]
   } deriving (Eq, Show)
 
--- | Runs the application under GDB up to a Ctrl-C, the timeout or its end, running the action at its first start.
+-- | Runs the application under GDB up to a Ctrl-C, the timeout or its end, running the first action at its first start
+-- and the second once it has stopped at the end, before the dumps.
 runAppGdb :: FilePath -> FilePath -> GdbTarget -> FilePath -> FilePath -> Maybe Integer -> [(String, Integer)] -> [String] -> IO ()
-          -> IO (Either String AppRun)
-runAppGdb gdb binary target folder logFile seconds coverageArrays objects atStart =
+          -> IO () -> IO (Either String AppRun)
+runAppGdb gdb binary target folder logFile seconds coverageArrays objects atStart atEnd =
     withSession gdb binary logFile True $ \session -> do
         setup <- start session target [appStart, "termina__exec__reboot"]
         case setup of
@@ -208,6 +211,7 @@ runAppGdb gdb binary target folder logFile seconds coverageArrays objects atStar
 
     -- | The flags and the objects of the application once it has stopped
     afterStop session linked reboots gathered why = do
+        atEnd
         dumped <- dumpArrays session folder linked
         dumpedObjects <- dumpObjects session folder objects
         return (AppRun why reboots . merge gathered <$> dumped <*> dumpedObjects)

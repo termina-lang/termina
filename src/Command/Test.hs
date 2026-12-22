@@ -566,15 +566,16 @@ readRecord layout descriptor stamp folder = do
                 [] -> Left ("the record selects the case " ++ show selected ++ ", which test.json does not list")
                 found -> Right found
 
--- | Runs the binary once and decodes its record, without the load offset in its addresses
+-- | Runs the binary once and decodes its record, without the load offset in its addresses, with the actions to run
+-- under GDB when the test starts and once it has stopped at the end
 execute :: TerminaConfig -> Launcher -> Layout -> Descriptor -> FilePath -> Maybe Integer -> [(String, Integer)] -> [String] -> Planned
-        -> IO () -> IO (Either String ((Run, Header), [(String, BS.ByteString)]))
-execute config launcher layout descriptor binary stamp arrays objects (Planned selected cases recordFile logFile) atStart = do
+        -> IO () -> IO () -> IO (Either String ((Run, Header), [(String, BS.ByteString)]))
+execute config launcher layout descriptor binary stamp arrays objects (Planned selected cases recordFile logFile) atStart atEnd = do
     ran <- case launcher of
         AsProcess -> fmap (\r -> (fromProcess r, [])) <$>
             runPosix layout binary recordFile logFile (recordCapacity config) selected (descriptorTimeout descriptor)
         UnderGdb gdb target -> fmap (\r -> (fromGdb r, gdbCoverage r ++ gdbObjects r)) <$>
-            runGdb gdb binary target (takeDirectory recordFile) logFile selected (descriptorTimeout descriptor) arrays objects atStart
+            runGdb gdb binary target (takeDirectory recordFile) logFile selected (descriptorTimeout descriptor) arrays objects atStart atEnd
     return $ ran >>= \((bytes, end, frames, noRecord), dumps) ->
         (\decoded -> (decoded, dumps)) <$> decodeRun layout descriptor stamp (const (Right cases)) noRecord bytes end frames
 

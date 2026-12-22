@@ -83,6 +83,15 @@ spec = do
                    , point 300 1, Item 310 3 clock, Item 330 4 clock, Item 340 3 5, Item 350 4 5, point 400 2 ]
         `shouldBe` []
 
+  describe "isrSwitches" $ do
+    it "gives the greater of the entry and the exit of an interrupt raised inside the body of a procedure" $
+      -- E1 at 0, the interrupt 5 from 40 to 100 with a handler inside, X1 at 125: entry 40 - 10, exit 25 - 10
+      isrSwitches points 10 [ point 0 5, Item 40 3 5, Item 45 1 2, point 50 9, point 70 10, Item 100 4 5, point 125 6 ]
+        `shouldBe` [30]
+    it "leaves out a body with a tick between its points and the interrupt" $
+      isrSwitches points 10 [ point 0 5, Item 10 3 clock, Item 20 4 clock, Item 40 3 5, Item 100 4 5, point 125 6 ]
+        `shouldBe` []
+
   describe "decodeCore" $ do
     let decoded = decodeCore points 10 0activation
         sampleOf member = [ (sampleSelf s, sampleBranches s) | s <- decodedSamples decoded, sampleMember s == member ]

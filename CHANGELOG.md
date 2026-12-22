@@ -45,6 +45,13 @@ Patch versions on either side are interchangeable.
   the buffers that GDB dumps at the end are kept instead, with a warning.
   `run.json` says how the trace was read, `live` or `dump`. The tests are
   read in the same way, from the moment they reach `termina__test__init`.
+  The reader tries again for up to 5 s to attach while GDB loads the
+  binary, tries each round again when the debug port fails, and reads its
+  last round once the target has stopped and before GDB dumps its memory.
+- `decoded.json` and `platform-timing: [isr-switch]` give the interrupt
+  switch of each interrupt raised inside the body of a procedure: the
+  greater of the entry, from its E1 point to the IRQ_ENTRY, and the exit,
+  from the IRQ_EXIT to its X1 point.
 - Each trace kept is decoded into `decoded.json`, next to `run.json`: the
   cost of a point, the activations discarded, the dispatch of each port, and
   the costs of the platform seen in the run (the head and the tail of the

@@ -39,7 +39,8 @@ import System.FilePath ((</>), (<.>), takeDirectory)
 import Configuration.Configuration (PlatformCost(..), platformCostName)
 
 import Control.Concurrent (threadDelay)
-import Control.Concurrent.Async (async, wait)
+import Control.Concurrent.Async (async, wait, waitCatch)
+import Control.Monad (void)
 import Control.Monad.Except (ExceptT(..), runExceptT)
 import Control.Monad.IO.Class (liftIO)
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
@@ -120,7 +121,7 @@ readLive session headerAddress stop = runExceptT $ do
         cores = [0 .. headerCores header - 1]
     let loop states = do
             stopping <- liftIO (readIORef stop)
-            states' <- mapM (\(n, state) -> (,) n <$> ExceptT (roundOf capacity (bufferAt n) state)) states
+            states' <- mapM (\(n, state) -> (,) n <$> ExceptT (retried (5 :: Int) (roundOf capacity (bufferAt n) state))) states
             if stopping then return states' else liftIO (threadDelay 20000) >> loop states'
     finals <- loop [ (n, (0, mempty, 0)) | n <- cores ]
     return (header, [ (BL.toStrict (BB.toLazyByteString out), lost) | (_, (_, out, lost)) <- finals ])
@@ -128,6 +129,14 @@ readLive session headerAddress stop = runExceptT $ do
   where
 
     gap count = BB.word32LE gapKind <> BB.word32LE (fromIntegral count)
+
+    -- | A round tried again after a tenth of a second when the debug port fails, as while GDB stops the target and
+    -- dumps its memory through it at the end of the run; a round changes nothing until it succeeds
+    retried attempts action = do
+        answer <- action
+        case answer of
+            Left _ | attempts > 1 -> threadDelay 100000 >> retried (attempts - 1) action
+            _ -> return answer
 
     -- | Reads the items written since the last round, in one block or two if they wrap, and drops those overwritten meanwhile.
     roundOf capacity buffer (lastRead, outBefore, lost) = runExceptT $ do
@@ -155,13 +164,16 @@ readLive session headerAddress stop = runExceptT $ do
         v : _ -> v
         [] -> 0
 
--- | Runs the action with the start of the reading of the trace of the binary while the target runs, through the XSDB
--- command server when one is given, and gives its result with the trace read or why it could not be read.
-withLiveTrace :: Maybe (String, Int) -> FilePath -> (IO () -> IO a) -> IO (a, Maybe (Either String Trace))
+-- | Runs the action with what starts the reading of the trace of the binary while the target runs, through the XSDB
+-- command server when one is given, and what ends it with a last round while the target is stopped and GDB still holds
+-- it, before GDB dumps its memory; gives its result with the trace read or why it could not be read.
+withLiveTrace :: Maybe (String, Int) -> FilePath -> (IO () -> IO () -> IO a) -> IO (a, Maybe (Either String Trace))
 withLiveTrace server binary action = do
     stop <- newIORef False
     reader <- newIORef Nothing
-    result <- action (maybe (return ()) (\(host, port) -> async (readFrom host port stop) >>= writeIORef reader . Just) server)
+    let begin = maybe (return ()) (\(host, port) -> async (readFrom host port stop) >>= writeIORef reader . Just) server
+        end = writeIORef stop True >> readIORef reader >>= maybe (return ()) (void . waitCatch)
+    result <- action begin end
     writeIORef stop True
     live <- readIORef reader >>= maybe (return Nothing) (fmap Just . wait)
     return (result, live)
@@ -174,8 +186,25 @@ withLiveTrace server binary action = do
         case objects >>= maybe (Left (binary ++ " has no termina__trace__header")) Right . M.lookup "termina__trace__header" of
             Left err -> return (Left err)
             Right address -> withXsdbSession host port $ \session -> runExceptT $ do
-                ExceptT (attachToProcessor session)
+                ExceptT (attachReady session address)
                 ExceptT (readLive session address stop)
+
+    -- | Attaches to the processor and reads the first word of the descriptor, every half second for up to 5 s while the
+    -- debug port does not answer, as right after GDB loads the binary through it
+    attachReady session address = retrying (10 :: Int)
+
+      where
+
+        retrying attempts = do
+            answer <- probe session address
+            case answer of
+                Left _ | attempts > 1 -> threadDelay 500000 >> retrying (attempts - 1)
+                _ -> return answer
+
+    probe session address = runExceptT $ do
+        ExceptT (attachToProcessor session)
+        _ <- ExceptT (readMemoryWords session address 1)
+        return ()
 
 -- | How the trace of a run was read and the trace: the one read live, or the buffers dumped at the end, with a warning
 -- when the reading live failed.
@@ -251,8 +280,9 @@ tracePoints maps = M.fromList . concat <$> mapM pointsOf maps
 
 -- | Writes decoded.json in the folder of a run: the cost of a point, the activations discarded, the head and the tail of
 -- the tick subtracted with their file, the dispatch of each port, and the costs of the platform seen in the run, the
--- head and the tail of the tick, the lock and the unlock of each procedure and each call to the platform, each with its
--- samples and its worst, mean and best values in seconds.
+-- head and the tail of the tick, the interrupt switch of each interrupt raised inside a procedure, the lock and the
+-- unlock of each procedure and each call to the platform, each with its samples and its worst, mean and best values in
+-- seconds.
 writeDecoded :: FilePath -> DecodedTrace -> IO FilePath
 writeDecoded folder run = do
     let byName f values = M.fromListWith (flip (++)) [ (k, [v]) | (k, v) <- map f values ]
@@ -260,6 +290,7 @@ writeDecoded folder run = do
         stats = fmap statsValue . runStats run
         platformTimes = object $ concat
             [ [ "tick" .= s | Just s <- [stats (runTicks run)] ]
+            , [ "isr-switch" .= s | Just s <- [stats (runIsrSwitches run)] ]
             , [ "locks" .= M.mapMaybe (\ls -> both (stats (map fst ls)) (stats (map snd ls)))
                   (byName (\l -> (name (lockProcedure l), (lockCost l, unlockCost l))) (runLocks run)) ]
             , [ "calls" .= M.mapMaybe stats (byName (\c -> (callOperation c ++ " " ++ callTarget c, callCost c)) (runCalls run)) ] ]
@@ -270,7 +301,7 @@ writeDecoded folder run = do
             , [ "dispatches" .= M.mapMaybe stats (byName (\d -> (name (dispatchAction d), dispatchCost d)) (runDispatches run)) ]
             , [ "platform" .= platformTimes ] ]
         file = folder </> "decoded.json"
-        keys = ["point", "discarded", "tick-subtracted", "seconds", "from", "dispatches", "platform", "tick", "locks", "lock", "unlock",
+        keys = ["point", "discarded", "tick-subtracted", "seconds", "from", "dispatches", "platform", "tick", "isr-switch", "locks", "lock", "unlock",
                 "calls", "samples", "worst", "mean", "best"]
     BL.writeFile file (encodePretty' defConfig { confCompare = keyOrder keys } result)
     return file
@@ -285,6 +316,7 @@ writeDecoded folder run = do
 data DecodedTrace = DecodedTrace {
     runPointCosts :: [Integer],
     runTicks :: [Integer],
+    runIsrSwitches :: [Integer],
     runLocks :: [LockSample],
     runCalls :: [CallSample],
     runDispatches :: [DispatchSample],
@@ -298,12 +330,12 @@ data DecodedTrace = DecodedTrace {
 decodeTrace :: M.Map Word32 PointInfo -> Maybe (FilePath, Double) -> Trace -> DecodedTrace
 decodeTrace points tick (header, cores) =
     let tickCost = maybe 0 (\(_, s) -> floor (s * fromIntegral (headerFrequency header))) tick
-        decoded = [ (cost, decodeCore points cost tickCost items, tickHeadTail items)
+        decoded = [ (cost, decodeCore points cost tickCost items, (tickHeadTail items, isrSwitches points cost items))
                   | (bytes, _) <- cores, let items = timeline bytes, let cost = calibration items ]
         every f = concatMap (\(_, d, _) -> f d) decoded
-    in DecodedTrace [ c | (c, _, _) <- decoded ] (concat [ t | (_, _, t) <- decoded ]) (every decodedLocks)
-                  (every decodedCalls) (every decodedDispatches) (sum [ decodedDiscarded d | (_, d, _) <- decoded ])
-                  (headerFrequency header) tick
+    in DecodedTrace [ c | (c, _, _) <- decoded ] (concat [ t | (_, _, (t, _)) <- decoded ]) (concat [ i | (_, _, (_, i)) <- decoded ])
+                  (every decodedLocks) (every decodedCalls) (every decodedDispatches)
+                  (sum [ decodedDiscarded d | (_, d, _) <- decoded ]) (headerFrequency header) tick
 
 -- | The head and the tail of the tick of a platform, the best value of the first of the files of its timing that has
 -- one, with the file: the best, since taking more than happened from each activation would make its time optimistic.
@@ -349,6 +381,7 @@ statsValue s = object [ "samples" .= statsSamples s, "worst" .= statsWorst s, "m
 platformValues :: DecodedTrace -> PlatformCost -> [(String, [Integer])]
 platformValues run cost = case cost of
     CostTick -> [(platformCostName cost, runTicks run)]
+    CostIsrSwitch -> [(platformCostName cost, runIsrSwitches run)]
     CostLock kind -> [ (platformCostName cost, map lockCost (runLocks run))
                      , ("un" ++ platformCostName (CostLock kind), map unlockCost (runLocks run)) ]
     CostAlloc _ -> [(platformCostName cost, [ callCost c | c <- runCalls run, callOperation c == "alloc" ])]

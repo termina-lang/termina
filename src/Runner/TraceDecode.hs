@@ -11,6 +11,7 @@ module Runner.TraceDecode (
     timeline,
     calibration,
     tickHeadTail,
+    isrSwitches,
     decodeCore,
     pathsOf
 ) where
@@ -169,6 +170,39 @@ tickHeadTail items =
                     Just (first, lastExit) -> fresh { scanTicked = ((before, value), t - at, lastExit - first) : scanTicked s }
                 _ -> fresh
         | otherwise = s
+
+-- | The scan of the body of a procedure for an interrupt raised inside it: after its E1, inside the window of the
+-- interrupt with its depth, and after the exit of the window.
+data IsrScan = IsrIdle | AfterE1 PointInfo Integer | InIsr PointInfo Integer Integer Int | AfterIsr PointInfo Integer Integer Integer
+
+-- | The interrupt switch of each interrupt that a procedure raises inside its body: the greater of the entry, from its
+-- E1 to the IRQ_ENTRY, and the exit, from the IRQ_EXIT to its X1, each less the cost of a point. A body with any other
+-- item between its points and the window of the interrupt is left out.
+isrSwitches :: M.Map Word32 PointInfo -> Integer -> [Item] -> [Integer]
+isrSwitches points cost items = reverse (snd (foldl' scan (IsrIdle, []) items))
+
+  where
+
+    scan (_, found) Gap = (IsrIdle, found)
+    scan (st, found) (Item t kind value) = case st of
+        AfterE1 e1 at
+            | kind == kindIrqEntry && value /= clockVector -> (InIsr e1 at t 1, found)
+        InIsr e1 at entry depth
+            | kind == kindIrqEntry -> (InIsr e1 at entry (depth + 1), found)
+            | kind == kindIrqExit && depth == 1 -> (AfterIsr e1 at entry t, found)
+            | kind == kindIrqExit -> (InIsr e1 at entry (depth - 1), found)
+            | otherwise -> (st, found)
+        AfterIsr e1 at entry exit
+            | kind == kindPoint, Just info <- M.lookup value points, pointKind info == X1, sameMember info e1 ->
+                (IsrIdle, max (entry - at - cost) (t - exit - cost) : found)
+        _ -> (start t kind value, found)
+
+    -- | Any other item ends the scan, and an E1 starts another
+    start t kind value = case M.lookup value points of
+        Just info | kind == kindPoint && pointKind info == E1 -> AfterE1 info t
+        _ -> IsrIdle
+
+    sameMember a b = pointClass a == pointClass b && pointMember a == pointMember b
 
 -- | What an activation is: a member, a procedure or a call to an operation of the platform with its operation and target.
 data FrameKind = MemberFrame | ProcedureFrame | CallFrame String String
