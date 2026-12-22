@@ -9,21 +9,17 @@ import Command.Build (BuildCmdArgs(..), Selection(..), buildDeployment, refuseLo
 import Command.Dependencies (Fetching(..), FetchingCommand(..))
 import Command.Project (Dependencies(..), loadProject)
 import Command.Sources (LoadedProject(..))
-import Command.TraceRun (keepTrace)
-import Command.Provenance (terminaVersion)
-import Runner.Target (Target(..), Launcher(..), liveTraceServer, resolveServers, targetOf)
+import Command.Instrumented (Instrument(..), KeptRun(..), instrumentOf)
+import Runner.Target (Target(..), Launcher(..), resolveServers, targetOf)
 import Command.Utils
 import Configuration.Configuration
 import Configuration.Manifest
-import Runner.Coverage (readMaps, coverageArrays, coverageProbe, linkedArrays, writeAppResult)
-import Runner.Gdb (AppRun(..), GdbSetup(..), noProbe, runAppGdb)
-import Runner.Trace (chosenTrace, traceProbe)
-import Data.Aeson ((.=))
+import Runner.Gdb (AppRun(..), GdbSetup(..), runAppGdb)
 import Runner.Posix (waitFor)
 import Runner.Servers (ServerOptions, serverOptionsParser)
 
 import Control.Exception (AsyncException(UserInterrupt), catch, throwIO)
-import Control.Monad (void, when)
+import Control.Monad (void)
 import qualified Data.Text as T
 import qualified Options.Applicative as O
 import System.Directory (createDirectoryIfMissing)
@@ -85,21 +81,15 @@ runApplication console (ApplicationRun instr mProfile offline seconds withGdb se
         (appDeploymentIn mProfile manifest)
     let deployment = plain { deploymentConfig = instrumentationConfigFor instr (deploymentConfig plain) }
         config = deploymentConfig deployment
-        withCoverage = hasCoverage config
-        traced = isTraced config
         plt = deploymentPlatform deployment
         binary = outputFolder config </> "bin" </> T.unpack (name config)
         buildArgs = BuildCmdArgs False Nothing SelectApp Nothing mProfile offline NoInstrumentation
     warnLocalFolders console project [deployment]
     void (buildDeployment console buildArgs project deployment)
-    let target = targetOf plt (xsdbInit config) (withGdb || withCoverage || traced) servers
+    let target = targetOf plt (xsdbInit config) (withGdb || isInstrumented config) servers
     prepared <- targetPrepare target
     either (dieWithError console)return prepared
-    arrays <- if withCoverage
-        then either (dieWithError console)(return . coverageArrays) =<< readMaps (outputFolder config)
-        else return []
-    (linked, unread) <- linkedArrays binary arrays
-    maybe (return ()) (putStrLn . warnMessage console) unread
+    instrument <- instrumentOf console config plt servers >>= either (dieWithError console) return
     started <- timestamp
     putStrLn (infoMessage console ("Running " ++ deploymentLabel deployment ++ "; Ctrl-C stops it"))
     case targetLauncher target of
@@ -107,8 +97,8 @@ runApplication console (ApplicationRun instr mProfile offline seconds withGdb se
         UnderGdb gdb gdbTarget -> do
             let folder = outputFolder config </> "run"
             createDirectoryIfMissing True folder
-            (tracing, readLiveTrace) <- if traced then traceProbe (liveTraceServer plt servers) binary else return (noProbe, return Nothing)
-            ran <- runAppGdb (GdbSetup gdb binary gdbTarget folder (folder </> "gdb.log")) seconds (coverageProbe linked <> tracing)
+            (probe, readLiveTrace) <- instrumentProbe instrument
+            ran <- runAppGdb (GdbSetup gdb binary gdbTarget folder (folder </> "gdb.log")) seconds probe
             live <- readLiveTrace
             ended <- timestamp
             case ran of
@@ -116,24 +106,10 @@ runApplication console (ApplicationRun instr mProfile offline seconds withGdb se
                 Right run -> do
                     putStrLn (infoMessage console ("The application ended (" ++ appEnd run ++ ") after "
                         ++ show (appReboots run) ++ (if appReboots run == 1 then " reboot" else " reboots")))
-                    when withCoverage $ do
-                        maps <- either (dieWithError console)return =<< readMaps (outputFolder config)
-                        file <- writeAppResult outputFolderName (show plt) started ended (appEnd run) (Just (appReboots run))
-                            maps (appCoverage run)
-                        putStrLn (infoMessage console ("The coverage of the run is in " ++ file))
-                        writeCoverageReport console terminaVersion
-                    when traced $ writeTrace config plt started ended run live
+                    instrumentKeep instrument started ended (appEnd run) (Just (appReboots run))
+                        [KeptRun 0 (appEnd run) (appCoverage run) (appObjects run) live]
 
   where
-
-    -- | Keeps the trace of the run, read live or from the buffers dumped at the end.
-    writeTrace config plt started ended run live = do
-        let (reading, trace, warning) = chosenTrace live (appObjects run)
-        maybe (return ()) (putStrLn . warnMessage console) warning
-        keepTrace console config ("app-" ++ show plt ++ "-" ++ started)
-            [ "kind" .= ("app" :: String), "platform" .= show plt, "reading" .= reading, "started" .= started
-            , "ended" .= ended, "end" .= appEnd run, "reboots" .= appReboots run ]
-            trace
 
     -- | A posix binary without gdb, which a Ctrl-C or the timeout stops
     runProcess binary = do

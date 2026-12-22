@@ -23,6 +23,7 @@ module Configuration.Configuration (
     hasCoverage,
     instrumentsDependencies,
     isTraced,
+    instrumentationName,
     labelOf,
     PlatformCost(..),
     LockKind(..),
@@ -277,6 +278,13 @@ hasCoverage config = instrumentation config `elem` [Coverage, CoverageWithDeps]
 -- | Whether the modules of the dependencies are instrumented too.
 instrumentsDependencies :: TerminaConfig -> Bool
 instrumentsDependencies config = instrumentation config `elem` [CoverageWithDeps, Trace]
+
+-- | The name of an instrumentation in the messages.
+instrumentationName :: Instrumentation -> String
+instrumentationName instr = case instr of
+    NoInstrumentation -> "no instrumentation"
+    Trace -> "the trace"
+    _ -> "coverage"
 
 -- | The label of a deployment in the reports and the messages: its name and its platform.
 labelOf :: TerminaConfig -> String

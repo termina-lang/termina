@@ -14,19 +14,17 @@ import Command.Build (BuildCmdArgs(..), Selection(..), announce, buildDeployment
 import Command.Dependencies (Fetching(..), FetchingCommand(..))
 import Command.Project (Dependencies(..), loadProject)
 import Command.Common (loadMainModule, orderedModules, sourceTexts)
-import Command.Provenance (buildInfo, terminaVersion)
+import Command.Provenance (buildInfo)
 import Command.Sources (LoadedProject(..), buildSources, readProject)
-import Command.TraceRun (keepTrace)
+import Command.Instrumented (Instrument(..), KeptRun(..), instrumentOf, noInstrument)
 import Configuration.Configuration
 import Configuration.Platform (Platform(..), callSite, checkPlatform)
 import Runner.Analysis (TestResult(TestResult), CaseResult(..), Run(..), RunEnd(..), AddressKind(..), analyse, addressesOf, renderReport, exitCodeOf)
 import qualified Runner.Analysis as A
-import Runner.Coverage (readMaps, coverageArrays, coverageProbe, linkedArrays, writeTestResult)
 import Runner.Descriptor (Descriptor(..), DescriptorCase, Symbols(..), readDescriptor)
 import qualified Runner.Descriptor as D
-import Runner.Gdb (GdbEnd(..), GdbRun(..), GdbSetup(..), Probe, noProbe, runGdb)
-import Runner.Target (Servers, Target(..), Launcher(..), liveTraceServer, resolveServers, targetOf)
-import Runner.Trace (Trace, chosenTrace, traceProbe)
+import Runner.Gdb (GdbEnd(..), GdbRun(..), GdbSetup(..), Probe, runGdb)
+import Runner.Target (Servers, Target(..), Launcher(..), resolveServers, targetOf)
 import Runner.Posix (PosixRun(..), runPosix)
 import Runner.Record (Header(..), Layout, decodeHeader, decodeRecords, headerSize, platformLayout, relocate)
 import Runner.Results (Evidence(..), readProvenance, resultsJson, renderResults, renderJUnit)
@@ -228,7 +226,7 @@ runTests console (TestRun mName mPlatform mProfile withGdb serverOptions offline
         cannotRun console ("--with-gdb is for " ++ show POSIXGCC ++ ", and no test of the selection runs on it")
     codes <- case (mode, deployments) of
         -- | A record is decoded with the binary already built, which made it
-        (Recorded _, [deployment]) -> (: []) . runCode <$> runDeployment console True True [] servers mode deployment
+        (Recorded _, [deployment]) -> (: []) . runCode <$> runDeployment console True True noInstrument servers mode deployment
         (Recorded _, _) -> cannotRun console ("--record decodes the record of one platform, and the test has "
             ++ intercalate ", " (map (show . deploymentPlatform) deployments) ++ "; choose one with --platform")
         _ -> forM deployments $ \deployment -> do
@@ -241,7 +239,7 @@ runTests console (TestRun mName mPlatform mProfile withGdb serverOptions offline
                     evidence <- evidenceOf config mode Nothing (targetLauncher (targetOf (deploymentPlatform deployment) (xsdbInit config) withGdb servers))
                     finish True config evidence Nothing M.empty (invalid config "it does not build")
                 Right _ -> do
-                    plain <- runDeployment console withGdb True [] servers mode deployment
+                    plain <- runDeployment console withGdb True noInstrument servers mode deployment
                     when (instr /= NoInstrumentation) $ runInstrumented console project servers mode instr deployment (runResult plain)
                     return (runCode plain)
     let worst = maximum (0 : codes)
@@ -253,43 +251,27 @@ runInstrumented console project servers mode instr deployment plainResult = do
     let instrumented = deployment { deploymentConfig = instrumentationConfigFor instr (deploymentConfig deployment) }
         config = deploymentConfig instrumented
         label = labelOf config
-        what = if isTraced config then "the trace" else "coverage"
+        what = instrumentationName instr
         buildArgs = BuildCmdArgs False Nothing SelectTests Nothing Nothing False NoInstrumentation
     built <- try (void (buildDeployment console buildArgs project instrumented)) :: IO (Either ExitCode ())
     case built of
         Left _ -> putStrLn (warnMessage console (label ++ " does not build with " ++ what))
         Right _ -> do
-            maps <- if isTraced config then return (Right []) else readMaps (outputFolder config)
-            case maps of
+            ready <- instrumentOf console config (deploymentPlatform instrumented) servers
+            case ready of
                 Left err -> putStrLn (warnMessage console (label ++ ": " ++ err))
-                Right moduleMaps -> do
+                Right instrument -> do
                     started <- timestamp
-                    run <- runDeployment console True False (coverageArrays moduleMaps) servers mode instrumented
+                    run <- runDeployment console True False instrument servers mode instrumented
                     ended <- timestamp
                     case (plainResult, runResult run) of
                         (Just plain, Just result) | verdicts plain /= verdicts result ->
                             putStrLn (warnMessage console (label ++ ": the verdicts with " ++ what ++ " differ from those without it"))
                         (_, Nothing) -> putStrLn (warnMessage console (label ++ ": the run with " ++ what ++ " could not be read"))
                         _ -> return ()
-                    if isTraced config
-                        then forM_ (runTraces run) $ \(selected, objects, live) -> do
-                            let (reading, trace, warning) = chosenTrace live objects
-                            maybe (return ()) (putStrLn . warnMessage console . ((label ++ ": ") ++)) warning
-                            keepTrace console config
-                                ("test-" ++ T.unpack (name config) ++ "-" ++ T.unpack (platform config) ++ "-" ++ started
-                                    ++ (if selected == 0 then "" else "-case" ++ show selected))
-                                ([ "kind" .= ("test" :: String), "test" .= T.unpack (name config) ]
-                                    ++ [ "case" .= selected | selected /= 0 ]
-                                    ++ [ "platform" .= T.unpack (platform config), "reading" .= reading
-                                       , "started" .= started, "ended" .= ended
-                                       , "end" .= maybe "not read" (A.verdictSummary . casesOf selected . A.testCases) (runResult run) ])
-                                trace
-                        else do
-                            file <- writeTestResult outputFolderName (T.unpack (name config)) (T.unpack (platform config))
-                                started ended (maybe "not read" (A.verdictSummary . A.testCases) (runResult run)) moduleMaps (runDumps run)
-                            putStrLn (infoMessage console ("The coverage of " ++ label ++ " is in " ++ file))
-                            -- | The report takes every result whose stamps match the build
-                            writeCoverageReport console terminaVersion
+                    let endOf f = maybe "not read" (A.verdictSummary . f . A.testCases) (runResult run)
+                    instrumentKeep instrument started ended (endOf id) Nothing
+                        [ kept { keptEnd = endOf (casesOf (keptCase kept)) } | kept <- runKept run ]
 
   where
 
@@ -305,22 +287,19 @@ invalid config reason = TestResult (labelOf config) (Just reason) [] Nothing
 -- the descriptor it runs, and its files of the record and of the output
 data Planned = Planned Integer [DescriptorCase] FilePath FilePath
 
--- | The exit code, the verdicts and the flags of the coverage of a run of a deployment
+-- | The exit code and the verdicts of the runs of a deployment, and what each run of its binary left for its
+-- instrumentation, without how it ended
 data DeploymentRun = DeploymentRun {
     runCode :: Int,
     runResult :: Maybe TestResult,
-    -- | The arrays of the coverage, merged over the runs of the binary
-    runDumps :: [(String, BS.ByteString)],
-    -- | The objects dumped at the end of each run of the binary, with the case it ran, 0 for all, and its trace read live
-    runTraces :: [(Integer, [(String, BS.ByteString)], Maybe (Either String Trace))]
+    runKept :: [KeptRun]
   }
 
--- | Run a test that is built on the target of its platform, and write its
--- report, with the arrays of the coverage of its build; a traced build runs
--- with the probe of the trace. With --record, it decodes the record of a
--- previous run instead.
-runDeployment :: Output -> Bool -> Bool -> [(String, Integer)] -> Servers -> Mode -> Deployment -> IO DeploymentRun
-runDeployment console withGdb report arrays servers mode deployment = do
+-- | Run a test that is built on the target of its platform, with the probe
+-- of its instrumentation in each run of its binary, and write its report.
+-- With --record, it decodes the record of a previous run instead.
+runDeployment :: Output -> Bool -> Bool -> Instrument -> Servers -> Mode -> Deployment -> IO DeploymentRun
+runDeployment console withGdb report instrument servers mode deployment = do
     let config = deploymentConfig deployment
         plt = deploymentPlatform deployment
         folder = outputFolder config
@@ -353,18 +332,14 @@ runDeployment console withGdb report arrays servers mode deployment = do
           Right planned -> do
             stamp <- stampAddress binary
             either (putStrLn . warnMessage console) (const (return ())) stamp
-            (linked, unread') <- linkedArrays binary arrays
-            maybe (return ()) (putStrLn . warnMessage console) unread'
-            let run p = case mode of
-                    Recorded given -> fmap (\r -> (r, ([], [], Nothing))) <$> readRecord (platformLayout plt) descriptor (either (const Nothing) Just stamp) given
+            let run p@(Planned selected _ _ _) = case mode of
+                    Recorded given -> fmap (\r -> (r, KeptRun selected "" [] [] Nothing))
+                        <$> readRecord (platformLayout plt) descriptor (either (const Nothing) Just stamp) given
                     _ -> targetPrepare target >>= either (return . Left) (const (do
-                        (tracing, readLiveTrace) <- if isTraced config
-                            then traceProbe (liveTraceServer plt servers) binary
-                            else return (noProbe, return Nothing)
-                        ran <- execute config (targetLauncher target) (platformLayout plt) descriptor binary (either (const Nothing) Just stamp)
-                            (coverageProbe linked <> tracing) p
+                        (probe, readLiveTrace) <- instrumentProbe instrument
+                        ran <- execute config (targetLauncher target) (platformLayout plt) descriptor binary (either (const Nothing) Just stamp) probe p
                         live <- readLiveTrace
-                        return (fmap (\(r, (flags, objects)) -> (r, (flags, objects, live))) ran)))
+                        return (fmap (\(r, (flags, objects)) -> (r, KeptRun selected "" flags objects live)) ran)))
             ran <- runAll run planned
             case ran of
               Left err -> unread <$> finish report config evidence (Just descriptor) M.empty (invalid config err)
@@ -379,18 +354,11 @@ runDeployment console withGdb report arrays servers mode deployment = do
                 maybe (return ()) (putStrLn . warnMessage console) warning
                 let result = TestResult (labelOf config) Nothing results overflow
                 code <- finish report config evidence (Just descriptor) locations result
-                -- | A flag is set when any of the processes set it
-                return (DeploymentRun code (Just result) (mergeDumps [ flags | (_, (flags, _, _)) <- done ])
-                    [ (selected, objects, live) | (Planned selected _ _ _, (_, (_, objects, live))) <- zip planned done ])
+                return (DeploymentRun code (Just result) (map snd done))
 
   where
 
-    unread code = DeploymentRun code Nothing [] []
-
-    mergeDumps dumps =
-        case dumps of
-            [] -> []
-            first : rest -> foldl (zipWith (\(s, a) (_, b) -> (s, BS.pack (BS.zipWith max a b)))) first rest
+    unread code = DeploymentRun code Nothing []
 
     plan folder descriptor =
         let cases = D.descriptorCases descriptor
