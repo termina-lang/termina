@@ -23,6 +23,7 @@ module Configuration.Configuration (
     hasCoverage,
     instrumentsDependencies,
     isTraced,
+    labelOf,
     PlatformCost(..),
     LockKind(..),
     platformCostName,
@@ -276,6 +277,10 @@ hasCoverage config = instrumentation config `elem` [Coverage, CoverageWithDeps]
 -- | Whether the modules of the dependencies are instrumented too.
 instrumentsDependencies :: TerminaConfig -> Bool
 instrumentsDependencies config = instrumentation config `elem` [CoverageWithDeps, Trace]
+
+-- | The label of a deployment in the reports and the messages: its name and its platform.
+labelOf :: TerminaConfig -> String
+labelOf config = T.unpack (name config) ++ " (" ++ T.unpack (platform config) ++ ")"
 
 -- | Whether the generated C carries the points of the trace.
 isTraced :: TerminaConfig -> Bool

@@ -6,8 +6,7 @@
 module Command.Test (
     testCmdArgsParser, testCommand, TestCmdArgs,
     TestCase(..), testCases,
-    Servers(..), Target(..), Launcher(..), targetOf,
-    Mode(..), modeOf, runTests, cannotRun, keepTrace
+    Mode(..), modeOf, runTests, cannotRun
 ) where
 
 import Command.Build (BuildCmdArgs(..), Selection(..), announce, buildDeployment, checkExportedModules, nothingSelected, selectDeployments, warnLocalFolders, refuseLocalFoldersInRelease)
@@ -16,22 +15,22 @@ import Command.Project (Dependencies(..), loadProject)
 import Command.Common (loadMainModule, orderedModules, sourceTexts)
 import Command.Provenance (buildInfo, terminaVersion)
 import Command.Sources (LoadedProject(..), buildSources, readProject)
+import Command.TraceRun (keepTrace)
 import Configuration.Configuration
-import Configuration.Platform (Platform(..), callSite, checkPlatform, gdbLaunch, xsdbServerPort)
+import Configuration.Platform (Platform(..), callSite, checkPlatform, xsdbServerPort)
 import Runner.Analysis (TestResult(TestResult), CaseResult(..), Run(..), RunEnd(..), AddressKind(..), analyse, addressesOf, renderReport, exitCodeOf)
 import qualified Runner.Analysis as A
 import Runner.Coverage (readMaps, coverageArrays, linkedArrays, writeTestResult)
 import Runner.Descriptor (Descriptor(..), DescriptorCase, Symbols(..), readDescriptor)
 import qualified Runner.Descriptor as D
-import Runner.Gdb (GdbTarget(..), GdbEnd(..), GdbRun(..), runGdb)
-import Runner.Trace (Trace, chosenTrace, decodeTrace, mergePlatformTiming, platformTick, traceObjects, tracePoints, withLiveTrace, writeDecoded, writeTraceRun)
-import Utils.InstrumentationMap (readModuleMaps)
+import Runner.Gdb (GdbEnd(..), GdbRun(..), runGdb)
+import Runner.Target (Servers(..), Target(..), Launcher(..), targetOf)
+import Runner.Trace (Trace, chosenTrace, traceObjects, withLiveTrace)
 import Runner.Posix (PosixRun(..), runPosix)
 import Runner.Record (Header(..), Layout, decodeHeader, decodeRecords, headerSize, platformLayout, relocate)
 import Runner.Results (Evidence(..), readProvenance, resultsJson, renderResults, renderJUnit)
 import Runner.Symbols (locateAddresses, stampAddress)
-import Runner.Servers (Server(..), readServer, gdbPortsParser, checkGdbPorts, gdbHost, xsdbHost, gdbAddress)
-import Runner.Xsdb (prepareBoard)
+import Runner.Servers (Server(..), readServer, gdbPortsParser, checkGdbPorts, gdbHost, xsdbHost)
 import qualified Runner.Symbols as S
 
 import Control.Exception (IOException, try)
@@ -59,8 +58,7 @@ import Utils.Annotations
 import Utils.Hash (sha256File)
 
 import Control.Monad
-import Data.Aeson (Key, Value(..), eitherDecode, object, (.=))
-import qualified Data.Aeson.KeyMap as KM
+import Data.Aeson (object, (.=))
 import Data.Aeson.Encode.Pretty (Config(..), defConfig, encodePretty', keyOrder)
 import qualified Data.ByteString.Lazy.Char8 as BLC
 import qualified Data.Map.Strict as M
@@ -295,116 +293,12 @@ runInstrumented console project servers mode instr deployment plainResult = do
     -- | The results of the case of a run, or every result for a run of all the cases
     casesOf selected results = if selected == 0 then results else [ c | c <- results, D.caseNumber (resultCase c) == selected ]
 
--- | Keeps the trace of a run in its folder with its decoding, and says where it is and how many items were read and
--- lost.
-keepTrace :: Output -> TerminaConfig -> String -> [(Key, Value)] -> Either String Trace -> IO ()
-keepTrace console config runName fields trace = do
-    maps <- readModuleMaps "trace" (outputFolder config)
-    binary <- BS.readFile (outputFolder config </> "bin" </> T.unpack (name config))
-    -- | The revision of termina and the version and the revision of the OSAL that built the binary
-    let provenanceFile = outputFolder config </> "provenance.json"
-    hasProvenance <- doesFileExist provenanceFile
-    provenance <- if hasProvenance then either (const KM.empty) id . eitherDecode <$> BL.readFile provenanceFile else return KM.empty
-    let versions = [ (key, value) | key <- ["termina-revision", "osal", "osal-revision"], Just value <- [KM.lookup key provenance] ]
-    case (,) <$> maps <*> trace of
-        Left err -> putStrLn (warnMessage console (labelOf config ++ ": the trace of the run was not kept: " ++ err))
-        Right (moduleMaps, (header, cores)) -> do
-            (folder, items, lost) <- writeTraceRun outputFolderName runName (fields ++ versions) terminaVersion binary moduleMaps header cores
-            putStrLn (infoMessage console ("The trace of " ++ labelOf config ++ " is in "
-                ++ folder ++ ": " ++ show items ++ " items, " ++ show lost ++ " lost"))
-            case tracePoints moduleMaps of
-                Left err -> putStrLn (warnMessage console (labelOf config ++ ": the trace was not decoded: " ++ err))
-                Right points -> do
-                    let osal = case KM.lookup "osal" provenance of
-                            Just (String v) -> T.unpack v
-                            _ -> "unknown"
-                        timingName = T.unpack (platform config) <.> "timing" <.> "json"
-                        timingFile = efpFolder config </> timingName
-                    -- | The timing of the platform of the project, or else that of the OSAL the binary was built with
-                    osalDir <- M.findWithDefault "" "TERMINA_OSAL_DIR" <$> buildInfo console (labelOf config) (outputFolder config)
-                    tick <- platformTick [timingFile, osalDir </> "tests" </> "costs" </> efpFolderName </> timingName]
-                    when (tick == Nothing) $ putStrLn (warnMessage console (labelOf config
-                        ++ ": no timing of the platform gives the head and the tail of the tick, which stay in the activations it interrupts"))
-                    let run = decodeTrace points tick (header, cores)
-                    file <- writeDecoded folder run
-                    putStrLn (infoMessage console ("The trace decoded is in " ++ file))
-                    unless (null (platformTiming config)) $ do
-                        missing <- mergePlatformTiming timingFile (T.unpack (platform config)) terminaVersion osal
-                            (takeFileName folder) (platformTiming config) run
-                        putStrLn (infoMessage console ("The times of the platform measured are in " ++ timingFile))
-                        unless (null missing) $ putStrLn (warnMessage console (labelOf config ++ ": the trace gave no value for "
-                            ++ unwords (map platformCostName missing)))
-
--- | The label of a test in the reports
-labelOf :: TerminaConfig -> String
-labelOf config = T.unpack (name config) ++ " (" ++ T.unpack (platform config) ++ ")"
-
--- | The host and the port of the GDB server of a board, the ports of
--- --gdb-port, and the host and the port of the XSDB server of the PYNQ, each
--- port when it is not the one of the platform
-data Servers = Servers (String, Maybe Int) [(Platform, Int)] (String, Maybe Int)
-
--- | How the binary of a test is launched on a platform.
-data Target = Target {
-    -- | The test runs on a board, and its binary is read with the tools of the
-    -- cross toolchain
-    targetBoard :: Bool,
-    targetLauncher :: Launcher,
-    -- | What is done before each run
-    targetPrepare :: IO (Either String ())
-  }
-
--- | The target of a platform, with the XSDB script of the deployment. On
--- posix-gcc, the binary runs under gdb when asked. A board is loaded with the
--- commands of gdbLaunch, and one prepared through XSDB is first prepared by
--- its XSDB server, which sources the script of the manifest: on the PYNQ it
--- resets the board, initializes its PS and loads its bitstream.
-targetOf :: Platform -> Maybe FilePath -> Bool -> Servers -> Target
-targetOf POSIXGCC _ False _ = Target False AsProcess (return (Right ()))
-targetOf POSIXGCC _ True _ = Target False (UnderGdb "gdb" NativeProcess) (return (Right ()))
-targetOf TestPlatform _ _ _ = error "no test runs on the test platform"
-targetOf plt mScript _ servers@(Servers _ _ (xsdbServerHost, mXsdbPort)) =
-    case (gdbLaunch plt, xsdbServerPort plt) of
-        -- | The NOEL-V needs its device tree loaded by GRMON before each run
-        (Nothing, _) -> notYetTarget plt servers
-        (Just commands, Nothing) -> boardTarget plt commands servers
-        (Just commands, Just defaultPort) -> (boardTarget plt commands servers) { targetPrepare = prepare (fromMaybe defaultPort mXsdbPort) }
-
-  where
-
-    prepare port = case mScript of
-        Nothing -> return (Left ("the " ++ show plt ++ " is prepared before each run with an XSDB script, "
-            ++ "and termina.yaml gives none: add xsdb-init to app, or to the test for " ++ show plt))
-        Just script -> do
-            done <- prepareBoard xsdbServerHost port script
-            return (either (Left . notPrepared port) Right done)
-
-    notPrepared port err = "the XSDB server at " ++ xsdbServerHost ++ ":" ++ show port ++ " did not prepare the board: "
-        ++ err ++ "; it is started from the root of the project with xsdb -eval \"xsdbserver start -port "
-        ++ show port ++ "; vwait forever\""
-
--- | A board on which no test runs yet: every run stops before loading.
-notYetTarget :: Platform -> Servers -> Target
-notYetTarget plt servers = (boardTarget plt ["load"] servers) {
-    targetPrepare = return (Left ("termina test does not run the tests on " ++ show plt ++ " yet"))
-  }
-
--- | A board under gdb-multiarch, through its GDB server.
--- The commands given reset the board and load the binary.
-boardTarget :: Platform -> [String] -> Servers -> Target
-boardTarget plt commands (Servers gdb ports _) =
-    Target True (UnderGdb "gdb-multiarch" (RemoteServer (gdbAddress plt ports gdb) commands)) (return (Right ()))
-
 invalid :: TerminaConfig -> String -> TestResult
 invalid config reason = TestResult (labelOf config) (Just reason) [] Nothing
 
 -- | A run of the binary that the mode plans: the case to select, the cases of
 -- the descriptor it runs, and its files of the record and of the output
 data Planned = Planned Integer [DescriptorCase] FilePath FilePath
-
--- | How execute starts the binary: as a process of posix, or under the GDB of
--- the toolchain, natively or through the GDB server of a board
-data Launcher = AsProcess | UnderGdb FilePath GdbTarget
 
 -- | The exit code, the verdicts and the flags of the coverage of a run of a deployment
 data DeploymentRun = DeploymentRun {

@@ -9,8 +9,9 @@ import Command.Build (BuildCmdArgs(..), Selection(..), buildDeployment, refuseLo
 import Command.Dependencies (Fetching(..), FetchingCommand(..))
 import Command.Project (Dependencies(..), loadProject)
 import Command.Sources (LoadedProject(..))
-import Command.Test (Servers(..), Target(..), Launcher(..), keepTrace, targetOf)
+import Command.TraceRun (keepTrace)
 import Command.Provenance (terminaVersion)
+import Runner.Target (Servers(..), Target(..), Launcher(..), targetOf)
 import Command.Utils
 import Configuration.Configuration
 import Configuration.Manifest
