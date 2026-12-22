@@ -1,11 +1,12 @@
 -- | The executor of GDB: it drives GDB through GDB/MI, stops the binary of a
 -- test at termina__test__init to write the case to run, waits for the end or
 -- for an exception, and dumps the header and the area of the record by their
--- symbols; it also runs an application up to a Ctrl-C or a timeout. Both dump
--- the arrays of the coverage when they are given. It runs a board through its
--- GDB server, and a posix binary under the native gdb.
+-- symbols; it also runs an application up to a Ctrl-C or a timeout. Both
+-- launch the binary, interrupt it and collect what the probe of their
+-- instrumentation asks in the same way. It runs a board through its GDB
+-- server, and a posix binary under the native gdb.
 module Runner.Gdb (
-    GdbTarget(..), GdbEnd(..), GdbRun(..), runGdb, AppRun(..), runAppGdb, Probe(..), noProbe
+    GdbTarget(..), GdbSetup(..), GdbEnd(..), GdbRun(..), runGdb, AppRun(..), runAppGdb, Probe(..), noProbe
 ) where
 
 import Runner.Mi
@@ -74,29 +75,60 @@ answerLimit = 10
 -- writes; each command waits for its result before the next is sent
 data Session = Session Handle Handle Handle
 
--- | Runs the binary once under GDB, with the folder of the dumps, the file of
--- the log of GDB, the case to select, the timeout from the stop at
+-- | What a run under GDB is given: the GDB to run, the binary, where it runs, the folder of its dumps and the file of
+-- the log of GDB.
+data GdbSetup = GdbSetup {
+    setupGdb :: FilePath,
+    setupBinary :: FilePath,
+    setupTarget :: GdbTarget,
+    setupFolder :: FilePath,
+    setupLog :: FilePath
+  }
+
+-- | Starts the binary with its breakpoints and runs it to the function where its run begins, sets the arrays of the
+-- probe to zero and runs the start of the probe; gives the arrays that the binary has.
+launch :: Session -> GdbTarget -> String -> [String] -> Probe -> IO (Either String [(String, Integer)])
+launch session target entry breakpoints probe = do
+    setup <- start session target (entry : breakpoints)
+    case setup of
+        Left err -> return (Left err)
+        Right () -> do
+            first <- awaitStop session (Just startLimit)
+            case first of
+                Just stop | stopFunction stop == Just entry -> do
+                    linked <- clearArrays session (probeArrays probe)
+                    probeAtStart probe
+                    return (Right linked)
+                Just stop -> return (Left ("the binary stopped before " ++ entry ++ ": " ++ describeStop stop))
+                Nothing -> return (Left ("the binary did not reach " ++ entry ++ " in " ++ show startLimit ++ " s"))
+
+-- | Stops the target that runs, and says whether it stopped.
+interrupt :: Session -> IO Bool
+interrupt session = do
+    _ <- command session "-exec-interrupt"
+    maybe False (const True) <$> awaitStop session (Just answerLimit)
+
+-- | With the target stopped at the end of the run, runs the stop of the probe and dumps its arrays and its objects.
+collect :: Session -> FilePath -> Probe -> [(String, Integer)] -> IO (Either String ([(String, BS.ByteString)], [(String, BS.ByteString)]))
+collect session folder probe linked = do
+    probeAtStop probe
+    flags <- dumpArrays session folder linked
+    objects <- dumpObjects session folder (probeObjects probe)
+    return ((,) <$> flags <*> objects)
+
+-- | Runs the binary of a test once under GDB, with the case to select, the timeout from the stop at
 -- termina__test__init and the probe of its instrumentation
-runGdb :: FilePath -> FilePath -> GdbTarget -> FilePath -> FilePath -> Integer -> Maybe Integer -> Probe -> IO (Either String GdbRun)
-runGdb gdb binary target folder logFile selectedCase seconds probe =
+runGdb :: GdbSetup -> Integer -> Maybe Integer -> Probe -> IO (Either String GdbRun)
+runGdb (GdbSetup gdb binary target folder logFile) selectedCase seconds probe =
     withSession gdb binary logFile False $ \session -> do
-        setup <- start session target ["termina__test__init", "termina__test__end", "termina__exec__reboot"]
-        case setup of
+        launched <- launch session target "termina__test__init" ["termina__test__end", "termina__exec__reboot"] probe
+        case launched of
             Left err -> return (Left err)
-            Right () -> do
-                first <- awaitStop session (Just startLimit)
-                case first of
-                    Nothing -> return (Left ("the binary did not reach termina__test__init in " ++ show startLimit ++ " s"))
-                    Just stop ->
-                        if stopFunction stop /= Just "termina__test__init"
-                            then return (Left ("the binary stopped before termina__test__init: " ++ describeStop stop))
-                            else do
-                                linked <- clearArrays session (probeArrays probe)
-                                probeAtStart probe
-                                selected <- sequenceAll session [
-                                    "-gdb-set var termina__test__header.selected_case = " ++ show selectedCase,
-                                    "-exec-continue" ]
-                                either (return . Left) (const (finish session linked)) selected
+            Right linked -> do
+                selected <- sequenceAll session [
+                    "-gdb-set var termina__test__header.selected_case = " ++ show selectedCase,
+                    "-exec-continue" ]
+                either (return . Left) (const (finish session linked)) selected
 
   where
 
@@ -108,9 +140,8 @@ runGdb gdb binary target folder logFile selectedCase seconds probe =
         stop <- awaitStop session (fromIntegral <$> seconds)
         endOf <- case stop of
             Nothing -> do
-                _ <- command session "-exec-interrupt"
-                interrupted <- awaitStop session (Just answerLimit)
-                return $ maybe (Left "the target did not stop after the interrupt at the timeout") (const (Right AtTimeout)) interrupted
+                stopped <- interrupt session
+                return (if stopped then Right AtTimeout else Left "the target did not stop after the interrupt at the timeout")
             Just s -> return $ case (stopReason s, stopFunction s) of
                 ("breakpoint-hit", Just "termina__test__end") -> Right AtEnd
                 ("breakpoint-hit", Just "termina__exec__reboot") -> Right AtReboot
@@ -119,7 +150,8 @@ runGdb gdb binary target folder logFile selectedCase seconds probe =
         case endOf of
             Left err -> return (Left err)
             Right end -> do
-                probeAtStop probe
+                -- | The probe stops before the backtrace and the dumps go through the debug port
+                collected <- collect session folder probe linked
                 frames <- if end == AtReboot || isCrash end then backtrace session else return []
                 -- | The area is declared without its size in the headers of the OSAL,
                 -- which an older GDB takes from the file it is stopped in
@@ -132,9 +164,7 @@ runGdb gdb binary target folder logFile selectedCase seconds probe =
                     Left err -> return (Left ("the record could not be dumped: " ++ err))
                     Right () -> do
                         bytes <- BS.append <$> BS.readFile headerFile <*> BS.readFile areaFile
-                        covered <- dumpArrays session folder linked
-                        dumpedObjects <- dumpObjects session folder (probeObjects probe)
-                        return (GdbRun end bytes frames <$> covered <*> dumpedObjects)
+                        return (uncurry (GdbRun end bytes frames) <$> collected)
 
     isCrash end =
         case end of
@@ -167,24 +197,17 @@ data AppRun = AppRun {
 
 -- | Runs the application under GDB up to a Ctrl-C, the timeout or its end, with the probe of its instrumentation, whose
 -- start is the first start of the application.
-runAppGdb :: FilePath -> FilePath -> GdbTarget -> FilePath -> FilePath -> Maybe Integer -> Probe -> IO (Either String AppRun)
-runAppGdb gdb binary target folder logFile seconds probe =
+runAppGdb :: GdbSetup -> Maybe Integer -> Probe -> IO (Either String AppRun)
+runAppGdb (GdbSetup gdb binary target folder logFile) seconds probe =
     withSession gdb binary logFile True $ \session -> do
-        setup <- start session target [appStart, "termina__exec__reboot"]
-        case setup of
+        launched <- launch session target appStart ["termina__exec__reboot"] probe
+        case launched of
             Left err -> return (Left err)
-            Right () -> do
-                first <- awaitStop session (Just startLimit)
-                case first of
-                    Just stop | stopFunction stop == Just appStart -> do
-                        linked <- clearArrays session (probeArrays probe)
-                        probeAtStart probe
-                        now <- getMonotonicTime
-                        let deadline = (\s -> now + fromIntegral s) <$> seconds
-                        continued <- command session "-exec-continue"
-                        either (return . Left) (const (watch session deadline linked False 0 [])) continued
-                    Just stop -> return (Left ("the application stopped before " ++ appStart ++ ": " ++ describeStop stop))
-                    Nothing -> return (Left ("the application did not reach " ++ appStart ++ " in " ++ show startLimit ++ " s"))
+            Right linked -> do
+                now <- getMonotonicTime
+                let deadline = (\s -> now + fromIntegral s) <$> seconds
+                continued <- command session "-exec-continue"
+                either (return . Left) (const (watch session deadline linked False 0 [])) continued
 
   where
 
@@ -222,16 +245,13 @@ runAppGdb gdb binary target folder logFile seconds probe =
                 _ -> return (Right (AppRun (describeStop stop) reboots gathered []))
 
     interrupted session linked reboots gathered why = do
-        _ <- command session "-exec-interrupt"
-        _ <- awaitStop session (Just answerLimit)
+        _ <- interrupt session
         afterStop session linked reboots gathered why
 
     -- | The flags and the objects of the application once it has stopped
     afterStop session linked reboots gathered why = do
-        probeAtStop probe
-        dumped <- dumpArrays session folder linked
-        dumpedObjects <- dumpObjects session folder (probeObjects probe)
-        return (AppRun why reboots . merge gathered <$> dumped <*> dumpedObjects)
+        collected <- collect session folder probe linked
+        return ((\(flags, objects) -> AppRun why reboots (merge gathered flags) objects) <$> collected)
 
     -- | A flag is set when it was set in any stretch
     merge gathered flags =
@@ -268,8 +288,8 @@ start session target breakpoints =
                 -- interrupts, and the faults that it turns into exceptions
                 NativeProcess -> ["-gdb-set startup-with-shell off",
                                   console "handle SIGALRM SIGUSR1 SIGUSR2 SIGSEGV SIGBUS SIGFPE SIGILL nostop noprint pass"]
-                RemoteServer address launch ->
-                    ["-gdb-set tcp auto-retry off", "-target-select extended-remote " ++ address] ++ map console launch)
+                RemoteServer address loading ->
+                    ["-gdb-set tcp auto-retry off", "-target-select extended-remote " ++ address] ++ map console loading)
         ++ [ "-break-insert " ++ symbol | symbol <- breakpoints ]
         ++ [ case target of
                 NativeProcess -> "-exec-run"

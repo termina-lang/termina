@@ -16,7 +16,7 @@ import Command.Utils
 import Configuration.Configuration
 import Configuration.Manifest
 import Runner.Coverage (readMaps, coverageArrays, coverageProbe, linkedArrays, writeAppResult)
-import Runner.Gdb (AppRun(..), noProbe, runAppGdb)
+import Runner.Gdb (AppRun(..), GdbSetup(..), noProbe, runAppGdb)
 import Runner.Trace (chosenTrace, traceProbe)
 import Data.Aeson ((.=))
 import Runner.Posix (waitFor)
@@ -108,7 +108,7 @@ runApplication console (ApplicationRun instr mProfile offline seconds withGdb se
             let folder = outputFolder config </> "run"
             createDirectoryIfMissing True folder
             (tracing, readLiveTrace) <- if traced then traceProbe (liveTraceServer plt servers) binary else return (noProbe, return Nothing)
-            ran <- runAppGdb gdb binary gdbTarget folder (folder </> "gdb.log") seconds (coverageProbe linked <> tracing)
+            ran <- runAppGdb (GdbSetup gdb binary gdbTarget folder (folder </> "gdb.log")) seconds (coverageProbe linked <> tracing)
             live <- readLiveTrace
             ended <- timestamp
             case ran of

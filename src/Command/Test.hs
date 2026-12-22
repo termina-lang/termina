@@ -24,7 +24,7 @@ import qualified Runner.Analysis as A
 import Runner.Coverage (readMaps, coverageArrays, coverageProbe, linkedArrays, writeTestResult)
 import Runner.Descriptor (Descriptor(..), DescriptorCase, Symbols(..), readDescriptor)
 import qualified Runner.Descriptor as D
-import Runner.Gdb (GdbEnd(..), GdbRun(..), Probe, noProbe, runGdb)
+import Runner.Gdb (GdbEnd(..), GdbRun(..), GdbSetup(..), Probe, noProbe, runGdb)
 import Runner.Target (Servers, Target(..), Launcher(..), liveTraceServer, resolveServers, targetOf)
 import Runner.Trace (Trace, chosenTrace, traceProbe)
 import Runner.Posix (PosixRun(..), runPosix)
@@ -473,7 +473,7 @@ execute config launcher layout descriptor binary stamp probe (Planned selected c
         AsProcess -> fmap (\r -> (fromProcess r, ([], []))) <$>
             runPosix layout binary recordFile logFile (recordCapacity config) selected (descriptorTimeout descriptor)
         UnderGdb gdb target -> fmap (\r -> (fromGdb r, (gdbCoverage r, gdbObjects r))) <$>
-            runGdb gdb binary target (takeDirectory recordFile) logFile selected (descriptorTimeout descriptor) probe
+            runGdb (GdbSetup gdb binary target (takeDirectory recordFile) logFile) selected (descriptorTimeout descriptor) probe
     return $ ran >>= \((bytes, end, frames, noRecord), dumps) ->
         (\decoded -> (decoded, dumps)) <$> decodeRun layout descriptor stamp (const (Right cases)) noRecord bytes end frames
 
