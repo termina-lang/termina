@@ -2,11 +2,12 @@
 
 -- | The maps of an instrumented build, its arrays of flags, and the result of a run.
 module Runner.Coverage (
-    readMaps, coverageArrays, linkedArrays, gdbScripts, readDumps, writeTestResult, writeAppResult
+    readMaps, coverageArrays, coverageProbe, linkedArrays, gdbScripts, readDumps, writeTestResult, writeAppResult
 ) where
 
 import Generator.CodeGen.Coverage (statementsArrayName, witnessesArrayName)
 import Runner.CoverageModel (CoverageMap, ModuleMap(..), mapStatements, mapWitnesses)
+import Runner.Gdb (Probe(..), noProbe)
 import Runner.Symbols (definedSymbols)
 import Utils.InstrumentationMap (readModuleMaps)
 
@@ -55,6 +56,11 @@ readDumps folder arrays = do
                 then Right [(symbol, bytes)]
                 else Left (file ++ " has " ++ show (BS.length bytes) ++ " bytes, and " ++ symbol ++ " has " ++ show size ++ " in the build")
     return (concat <$> sequence found)
+
+-- | The probe of the coverage of a run: the arrays of the flags that the binary has, set to zero at its start and
+-- dumped at its end.
+coverageProbe :: [(String, Integer)] -> Probe
+coverageProbe linked = noProbe { probeArrays = linked }
 
 -- | The symbol and the size in bytes of each array of the flags
 coverageArrays :: [CoverageMap] -> [(String, Integer)]

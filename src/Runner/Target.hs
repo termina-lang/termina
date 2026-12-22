@@ -5,6 +5,7 @@ module Runner.Target (
     Target(..),
     Launcher(..),
     resolveServers,
+    liveTraceServer,
     targetOf
 ) where
 
@@ -33,6 +34,12 @@ resolveServers options = case checkGdbPorts (optionGdbPorts options) of
   where
 
     portOf mServer = mServer >>= \(Server _ port) -> port
+
+-- | The XSDB command server through which the trace of a platform is read while its board runs, and none on the
+-- platforms without one.
+liveTraceServer :: Platform -> Servers -> Maybe (String, Int)
+liveTraceServer plt (Servers _ _ (xsdbServerHost, mXsdbPort)) =
+    (\defaultPort -> (xsdbServerHost, fromMaybe defaultPort mXsdbPort)) <$> xsdbServerPort plt
 
 -- | How the binary of a deployment is launched on a platform.
 data Target = Target {

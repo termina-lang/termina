@@ -10,7 +10,7 @@ module Runner.Trace (
     itemsRead,
     traceOf,
     readLive,
-    withLiveTrace,
+    traceProbe,
     chosenTrace,
     writeTraceRun,
     tracePoints,
@@ -47,6 +47,7 @@ import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 import qualified Data.Map.Strict as M
 
 import Runner.Elf (readObjects)
+import Runner.Gdb (Probe(..))
 import Runner.TraceDecode
 import Runner.Xsdb (XsdbSession, attachToProcessor, readMemoryWords, withXsdbSession)
 import Utils.Compression (gzip)
@@ -164,19 +165,19 @@ readLive session headerAddress stop = runExceptT $ do
         v : _ -> v
         [] -> 0
 
--- | Runs the action with what starts the reading of the trace of the binary while the target runs, through the XSDB
--- command server when one is given, and what ends it with a last round while the target is stopped and GDB still holds
--- it, before GDB dumps its memory; gives its result with the trace read or why it could not be read.
-withLiveTrace :: Maybe (String, Int) -> FilePath -> (IO () -> IO () -> IO a) -> IO (a, Maybe (Either String Trace))
-withLiveTrace server binary action = do
+-- | The probe of the trace of a run of the binary, and what gives, once the run has ended, the trace read while the
+-- target ran or why it could not be read. The probe dumps the objects of the recorder at the end; with an XSDB command
+-- server, it starts the reading when the binary starts and ends it, with a last round, while the target is stopped and
+-- GDB still holds it, before GDB dumps its memory.
+traceProbe :: Maybe (String, Int) -> FilePath -> IO (Probe, IO (Maybe (Either String Trace)))
+traceProbe server binary = do
     stop <- newIORef False
     reader <- newIORef Nothing
     let begin = maybe (return ()) (\(host, port) -> async (readFrom host port stop) >>= writeIORef reader . Just) server
         end = writeIORef stop True >> readIORef reader >>= maybe (return ()) (void . waitCatch)
-    result <- action begin end
-    writeIORef stop True
-    live <- readIORef reader >>= maybe (return Nothing) (fmap Just . wait)
-    return (result, live)
+        -- | A run that fails before its end leaves the reader running
+        collect = writeIORef stop True >> readIORef reader >>= maybe (return Nothing) (fmap Just . wait)
+    return (Probe [] traceObjects begin end, collect)
 
   where
 

@@ -11,16 +11,14 @@ import Command.Project (Dependencies(..), loadProject)
 import Command.Sources (LoadedProject(..))
 import Command.TraceRun (keepTrace)
 import Command.Provenance (terminaVersion)
-import Runner.Target (Servers(..), Target(..), Launcher(..), resolveServers, targetOf)
+import Runner.Target (Target(..), Launcher(..), liveTraceServer, resolveServers, targetOf)
 import Command.Utils
 import Configuration.Configuration
 import Configuration.Manifest
-import Configuration.Platform (xsdbServerPort)
-import Runner.Coverage (readMaps, coverageArrays, linkedArrays, writeAppResult)
-import Runner.Gdb (AppRun(..), runAppGdb)
-import Runner.Trace (chosenTrace, traceObjects, withLiveTrace)
+import Runner.Coverage (readMaps, coverageArrays, coverageProbe, linkedArrays, writeAppResult)
+import Runner.Gdb (AppRun(..), noProbe, runAppGdb)
+import Runner.Trace (chosenTrace, traceProbe)
 import Data.Aeson ((.=))
-import Data.Maybe (fromMaybe)
 import Runner.Posix (waitFor)
 import Runner.Servers (ServerOptions, serverOptionsParser)
 
@@ -95,7 +93,6 @@ runApplication console (ApplicationRun instr mProfile offline seconds withGdb se
     warnLocalFolders console project [deployment]
     void (buildDeployment console buildArgs project deployment)
     let target = targetOf plt (xsdbInit config) (withGdb || withCoverage || traced) servers
-        Servers _ _ (xsdbHostName, mXsdbPort) = servers
     prepared <- targetPrepare target
     either (dieWithError console)return prepared
     arrays <- if withCoverage
@@ -109,12 +106,10 @@ runApplication console (ApplicationRun instr mProfile offline seconds withGdb se
         AsProcess -> runProcess binary
         UnderGdb gdb gdbTarget -> do
             let folder = outputFolder config </> "run"
-                -- | The XSDB command server that reads the trace while the board runs
-                liveServer = (\defaultPort -> (xsdbHostName, fromMaybe defaultPort mXsdbPort))
-                    <$> (if traced then xsdbServerPort plt else Nothing)
             createDirectoryIfMissing True folder
-            (ran, live) <- withLiveTrace liveServer binary
-                (runAppGdb gdb binary gdbTarget folder (folder </> "gdb.log") seconds linked (if traced then traceObjects else []))
+            (tracing, readLiveTrace) <- if traced then traceProbe (liveTraceServer plt servers) binary else return (noProbe, return Nothing)
+            ran <- runAppGdb gdb binary gdbTarget folder (folder </> "gdb.log") seconds (coverageProbe linked <> tracing)
+            live <- readLiveTrace
             ended <- timestamp
             case ran of
                 Left err -> dieWithError console err

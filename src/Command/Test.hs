@@ -18,15 +18,15 @@ import Command.Provenance (buildInfo, terminaVersion)
 import Command.Sources (LoadedProject(..), buildSources, readProject)
 import Command.TraceRun (keepTrace)
 import Configuration.Configuration
-import Configuration.Platform (Platform(..), callSite, checkPlatform, xsdbServerPort)
+import Configuration.Platform (Platform(..), callSite, checkPlatform)
 import Runner.Analysis (TestResult(TestResult), CaseResult(..), Run(..), RunEnd(..), AddressKind(..), analyse, addressesOf, renderReport, exitCodeOf)
 import qualified Runner.Analysis as A
-import Runner.Coverage (readMaps, coverageArrays, linkedArrays, writeTestResult)
+import Runner.Coverage (readMaps, coverageArrays, coverageProbe, linkedArrays, writeTestResult)
 import Runner.Descriptor (Descriptor(..), DescriptorCase, Symbols(..), readDescriptor)
 import qualified Runner.Descriptor as D
-import Runner.Gdb (GdbEnd(..), GdbRun(..), runGdb)
-import Runner.Target (Servers(..), Target(..), Launcher(..), resolveServers, targetOf)
-import Runner.Trace (Trace, chosenTrace, traceObjects, withLiveTrace)
+import Runner.Gdb (GdbEnd(..), GdbRun(..), Probe, noProbe, runGdb)
+import Runner.Target (Servers, Target(..), Launcher(..), liveTraceServer, resolveServers, targetOf)
+import Runner.Trace (Trace, chosenTrace, traceProbe)
 import Runner.Posix (PosixRun(..), runPosix)
 import Runner.Record (Header(..), Layout, decodeHeader, decodeRecords, headerSize, platformLayout, relocate)
 import Runner.Results (Evidence(..), readProvenance, resultsJson, renderResults, renderJUnit)
@@ -228,7 +228,7 @@ runTests console (TestRun mName mPlatform mProfile withGdb serverOptions offline
         cannotRun console ("--with-gdb is for " ++ show POSIXGCC ++ ", and no test of the selection runs on it")
     codes <- case (mode, deployments) of
         -- | A record is decoded with the binary already built, which made it
-        (Recorded _, [deployment]) -> (: []) . runCode <$> runDeployment console True True [] [] servers mode deployment
+        (Recorded _, [deployment]) -> (: []) . runCode <$> runDeployment console True True [] servers mode deployment
         (Recorded _, _) -> cannotRun console ("--record decodes the record of one platform, and the test has "
             ++ intercalate ", " (map (show . deploymentPlatform) deployments) ++ "; choose one with --platform")
         _ -> forM deployments $ \deployment -> do
@@ -241,7 +241,7 @@ runTests console (TestRun mName mPlatform mProfile withGdb serverOptions offline
                     evidence <- evidenceOf config mode Nothing (targetLauncher (targetOf (deploymentPlatform deployment) (xsdbInit config) withGdb servers))
                     finish True config evidence Nothing M.empty (invalid config "it does not build")
                 Right _ -> do
-                    plain <- runDeployment console withGdb True [] [] servers mode deployment
+                    plain <- runDeployment console withGdb True [] servers mode deployment
                     when (instr /= NoInstrumentation) $ runInstrumented console project servers mode instr deployment (runResult plain)
                     return (runCode plain)
     let worst = maximum (0 : codes)
@@ -264,8 +264,7 @@ runInstrumented console project servers mode instr deployment plainResult = do
                 Left err -> putStrLn (warnMessage console (label ++ ": " ++ err))
                 Right moduleMaps -> do
                     started <- timestamp
-                    run <- runDeployment console True False (coverageArrays moduleMaps)
-                        (if isTraced config then traceObjects else []) servers mode instrumented
+                    run <- runDeployment console True False (coverageArrays moduleMaps) servers mode instrumented
                     ended <- timestamp
                     case (plainResult, runResult run) of
                         (Just plain, Just result) | verdicts plain /= verdicts result ->
@@ -317,9 +316,11 @@ data DeploymentRun = DeploymentRun {
   }
 
 -- | Run a test that is built on the target of its platform, and write its
--- report. With --record, it decodes the record of a previous run instead.
-runDeployment :: Output -> Bool -> Bool -> [(String, Integer)] -> [String] -> Servers -> Mode -> Deployment -> IO DeploymentRun
-runDeployment console withGdb report arrays objects servers mode deployment = do
+-- report, with the arrays of the coverage of its build; a traced build runs
+-- with the probe of the trace. With --record, it decodes the record of a
+-- previous run instead.
+runDeployment :: Output -> Bool -> Bool -> [(String, Integer)] -> Servers -> Mode -> Deployment -> IO DeploymentRun
+runDeployment console withGdb report arrays servers mode deployment = do
     let config = deploymentConfig deployment
         plt = deploymentPlatform deployment
         folder = outputFolder config
@@ -355,11 +356,15 @@ runDeployment console withGdb report arrays objects servers mode deployment = do
             (linked, unread') <- linkedArrays binary arrays
             maybe (return ()) (putStrLn . warnMessage console) unread'
             let run p = case mode of
-                    Recorded given -> fmap (\r -> (r, ([], Nothing))) <$> readRecord (platformLayout plt) descriptor (either (const Nothing) Just stamp) given
+                    Recorded given -> fmap (\r -> (r, ([], [], Nothing))) <$> readRecord (platformLayout plt) descriptor (either (const Nothing) Just stamp) given
                     _ -> targetPrepare target >>= either (return . Left) (const (do
-                        (ran, live) <- withLiveTrace liveServer binary
-                            (execute config (targetLauncher target) (platformLayout plt) descriptor binary (either (const Nothing) Just stamp) linked objects p)
-                        return (fmap (\(r, dumps) -> (r, (dumps, live))) ran)))
+                        (tracing, readLiveTrace) <- if isTraced config
+                            then traceProbe (liveTraceServer plt servers) binary
+                            else return (noProbe, return Nothing)
+                        ran <- execute config (targetLauncher target) (platformLayout plt) descriptor binary (either (const Nothing) Just stamp)
+                            (coverageProbe linked <> tracing) p
+                        live <- readLiveTrace
+                        return (fmap (\(r, (flags, objects)) -> (r, (flags, objects, live))) ran)))
             ran <- runAll run planned
             case ran of
               Left err -> unread <$> finish report config evidence (Just descriptor) M.empty (invalid config err)
@@ -374,18 +379,11 @@ runDeployment console withGdb report arrays objects servers mode deployment = do
                 maybe (return ()) (putStrLn . warnMessage console) warning
                 let result = TestResult (labelOf config) Nothing results overflow
                 code <- finish report config evidence (Just descriptor) locations result
-                let isObject (symbol, _) = symbol `elem` objects
                 -- | A flag is set when any of the processes set it
-                return (DeploymentRun code (Just result) (mergeDumps (map (filter (not . isObject) . fst . snd) done))
-                    [ (selected, filter isObject dumps, live) | (Planned selected _ _ _, (_, (dumps, live))) <- zip planned done ])
+                return (DeploymentRun code (Just result) (mergeDumps [ flags | (_, (flags, _, _)) <- done ])
+                    [ (selected, objects, live) | (Planned selected _ _ _, (_, (_, objects, live))) <- zip planned done ])
 
   where
-
-    -- | The XSDB command server that reads the trace while the board runs, when the run dumps the objects of the trace
-    liveServer =
-        let Servers _ _ (xsdbHostName, mXsdbPort) = servers
-        in if null objects then Nothing
-           else (\defaultPort -> (xsdbHostName, fromMaybe defaultPort mXsdbPort)) <$> xsdbServerPort (deploymentPlatform deployment)
 
     unread code = DeploymentRun code Nothing [] []
 
@@ -466,16 +464,16 @@ readRecord layout descriptor stamp folder = do
                 [] -> Left ("the record selects the case " ++ show selected ++ ", which test.json does not list")
                 found -> Right found
 
--- | Runs the binary once and decodes its record, without the load offset in its addresses, with the actions to run
--- under GDB when the test starts and once it has stopped at the end
-execute :: TerminaConfig -> Launcher -> Layout -> Descriptor -> FilePath -> Maybe Integer -> [(String, Integer)] -> [String] -> Planned
-        -> IO () -> IO () -> IO (Either String ((Run, Header), [(String, BS.ByteString)]))
-execute config launcher layout descriptor binary stamp arrays objects (Planned selected cases recordFile logFile) atStart atEnd = do
+-- | Runs the binary once and decodes its record, without the load offset in its addresses; under GDB, with the probe of
+-- its instrumentation, whose flags of the coverage and objects dumped it gives
+execute :: TerminaConfig -> Launcher -> Layout -> Descriptor -> FilePath -> Maybe Integer -> Probe -> Planned
+        -> IO (Either String ((Run, Header), ([(String, BS.ByteString)], [(String, BS.ByteString)])))
+execute config launcher layout descriptor binary stamp probe (Planned selected cases recordFile logFile) = do
     ran <- case launcher of
-        AsProcess -> fmap (\r -> (fromProcess r, [])) <$>
+        AsProcess -> fmap (\r -> (fromProcess r, ([], []))) <$>
             runPosix layout binary recordFile logFile (recordCapacity config) selected (descriptorTimeout descriptor)
-        UnderGdb gdb target -> fmap (\r -> (fromGdb r, gdbCoverage r ++ gdbObjects r)) <$>
-            runGdb gdb binary target (takeDirectory recordFile) logFile selected (descriptorTimeout descriptor) arrays objects atStart atEnd
+        UnderGdb gdb target -> fmap (\r -> (fromGdb r, (gdbCoverage r, gdbObjects r))) <$>
+            runGdb gdb binary target (takeDirectory recordFile) logFile selected (descriptorTimeout descriptor) probe
     return $ ran >>= \((bytes, end, frames, noRecord), dumps) ->
         (\decoded -> (decoded, dumps)) <$> decodeRun layout descriptor stamp (const (Right cases)) noRecord bytes end frames
 
