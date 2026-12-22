@@ -281,7 +281,8 @@ tracePoints maps = M.fromList . concat <$> mapM pointsOf maps
 
 -- | Writes decoded.json in the folder of a run: the cost of a point, the activations discarded, the head and the tail of
 -- the tick subtracted with their file, the dispatch of each port, and the costs of the platform seen in the run, the
--- head and the tail of the tick, the interrupt switch of each interrupt raised inside a procedure, the lock and the
+-- head and the tail of the tick, the interrupt switch of each interrupt raised inside a procedure, the context switches
+-- around a send and from an interrupt to the task it wakes, the lock and the
 -- unlock of each procedure and each call to the platform, each with its samples and its worst, mean and best values in
 -- seconds.
 writeDecoded :: FilePath -> DecodedTrace -> IO FilePath
@@ -289,9 +290,13 @@ writeDecoded folder run = do
     let byName f values = M.fromListWith (flip (++)) [ (k, [v]) | (k, v) <- map f values ]
         name (cls, member) = cls ++ "." ++ member
         stats = fmap statsValue . runStats run
+        switches = [ key .= s | (key, values) <- [ ("in", switchesIn), ("out", switchesOut), ("from-irq", switchesFromIrq)
+                                                   , ("around", switchesAround) ]
+                              , Just s <- [stats (values (runContextSwitches run))] ]
         platformTimes = object $ concat
             [ [ "tick" .= s | Just s <- [stats (runTicks run)] ]
             , [ "isr-switch" .= s | Just s <- [stats (runIsrSwitches run)] ]
+            , [ "context-switch" .= object switches | not (null switches) ]
             , [ "locks" .= M.mapMaybe (\ls -> both (stats (map fst ls)) (stats (map snd ls)))
                   (byName (\l -> (name (lockProcedure l), (lockCost l, unlockCost l))) (runLocks run)) ]
             , [ "calls" .= M.mapMaybe stats (byName (\c -> (callOperation c ++ " " ++ callTarget c, callCost c)) (runCalls run)) ] ]
@@ -302,7 +307,8 @@ writeDecoded folder run = do
             , [ "dispatches" .= M.mapMaybe stats (byName (\d -> (name (dispatchAction d), dispatchCost d)) (runDispatches run)) ]
             , [ "platform" .= platformTimes ] ]
         file = folder </> "decoded.json"
-        keys = ["point", "discarded", "tick-subtracted", "seconds", "from", "dispatches", "platform", "tick", "isr-switch", "locks", "lock", "unlock",
+        keys = ["point", "discarded", "tick-subtracted", "seconds", "from", "dispatches", "platform", "tick", "isr-switch", "context-switch", "in", "out",
+                "from-irq", "around", "locks", "lock", "unlock",
                 "calls", "samples", "worst", "mean", "best"]
     BL.writeFile file (encodePretty' defConfig { confCompare = keyOrder keys } result)
     return file
@@ -318,6 +324,7 @@ data DecodedTrace = DecodedTrace {
     runPointCosts :: [Integer],
     runTicks :: [Integer],
     runIsrSwitches :: [Integer],
+    runContextSwitches :: ContextSwitches,
     runLocks :: [LockSample],
     runCalls :: [CallSample],
     runDispatches :: [DispatchSample],
@@ -331,10 +338,13 @@ data DecodedTrace = DecodedTrace {
 decodeTrace :: M.Map Word32 PointInfo -> Maybe (FilePath, Double) -> Trace -> DecodedTrace
 decodeTrace points tick (header, cores) =
     let tickCost = maybe 0 (\(_, s) -> floor (s * fromIntegral (headerFrequency header))) tick
-        decoded = [ (cost, decodeCore points cost tickCost items, (tickHeadTail items, isrSwitches points cost items))
+        decoded = [ (cost, decodeCore points cost tickCost items,
+                     (tickHeadTail items, isrSwitches points cost items, contextSwitches points cost items))
                   | (bytes, _) <- cores, let items = timeline bytes, let cost = calibration items ]
         every f = concatMap (\(_, d, _) -> f d) decoded
-    in DecodedTrace [ c | (c, _, _) <- decoded ] (concat [ t | (_, _, (t, _)) <- decoded ]) (concat [ i | (_, _, (_, i)) <- decoded ])
+        switches f = concat [ f s | (_, _, (_, _, s)) <- decoded ]
+    in DecodedTrace [ c | (c, _, _) <- decoded ] (concat [ t | (_, _, (t, _, _)) <- decoded ]) (concat [ i | (_, _, (_, i, _)) <- decoded ])
+                  (ContextSwitches (switches switchesIn) (switches switchesOut) (switches switchesFromIrq) (switches switchesAround))
                   (every decodedLocks) (every decodedCalls) (every decodedDispatches)
                   (sum [ decodedDiscarded d | (_, d, _) <- decoded ]) (headerFrequency header) tick
 
@@ -383,6 +393,8 @@ platformValues :: DecodedTrace -> PlatformCost -> [(String, [Integer])]
 platformValues run cost = case cost of
     CostTick -> [(platformCostName cost, runTicks run)]
     CostIsrSwitch -> [(platformCostName cost, runIsrSwitches run)]
+    CostContextSwitch ->
+        let s = runContextSwitches run in [(platformCostName cost, switchesIn s ++ switchesOut s ++ switchesFromIrq s)]
     CostLock kind -> [ (platformCostName cost, map lockCost (runLocks run))
                      , ("un" ++ platformCostName (CostLock kind), map unlockCost (runLocks run)) ]
     CostAlloc _ -> [(platformCostName cost, [ callCost c | c <- runCalls run, callOperation c == "alloc" ])]

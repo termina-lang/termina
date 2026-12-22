@@ -12,6 +12,8 @@ module Runner.TraceDecode (
     calibration,
     tickHeadTail,
     isrSwitches,
+    ContextSwitches(..),
+    contextSwitches,
     decodeCore,
     pathsOf
 ) where
@@ -203,6 +205,87 @@ isrSwitches points cost items = reverse (snd (foldl' scan (IsrIdle, []) items))
         _ -> IsrIdle
 
     sameMember a b = pointClass a == pointClass b && pointMember a == pointMember b
+
+-- | The context switches of a trace, in cycles, each less the cost of its points.
+data ContextSwitches = ContextSwitches {
+    -- | From the entry of an action whose send hands over the processor to the reception of the receiver, less the send alone
+    switchesIn :: [Integer],
+    -- | From the next reception of the receiver, which blocks, to the exit of the action that sent
+    switchesOut :: [Integer],
+    -- | From the exit of an interrupt to the reception of the task it wakes
+    switchesFromIrq :: [Integer],
+    -- | What the action that sent runs before it leaves the processor and after it gets it back, less the send alone
+    switchesAround :: [Integer]
+  } deriving (Eq, Show)
+
+-- | The scan of an action whose send hands over the processor: after its entry, after the switch with whether the event
+-- came, in the receiver from its reception with its next reception if it came last, and after the switch back.
+data SendScan
+    = SendIdle
+    | SendEntered PointInfo Integer
+    | SendLeft PointInfo Integer Integer Bool
+    | SendAway PointInfo Integer Integer Integer (Maybe Integer)
+    | SendBack PointInfo Integer Integer Integer Integer Integer
+
+-- | A send that handed over the processor: the action, its entry, the switch, the reception and the next reception of
+-- the receiver, the switch back and the exit of the action.
+data SendRound = SendRound (String, String) Integer Integer Integer Integer Integer Integer
+
+-- | The scan of an interrupt that wakes a task: after its exit, after the switch and after the event.
+data IrqScan = IrqIdle | IrqExited Integer | IrqSwitched Integer | IrqWoken Integer
+
+-- | The context switches of a trace. An action that goes from its entry to its exit with no item between gives the
+-- send alone, and the shortest one of each action is taken from its switches in. A round with any other item between
+-- the items of its switches is left out.
+contextSwitches :: M.Map Word32 PointInfo -> Integer -> [Item] -> ContextSwitches
+contextSwitches points cost items =
+    let (_, alone, rounds) = foldl' send (SendIdle, M.empty, []) items
+        (_, fromIrq) = foldl' irq (IrqIdle, []) items
+        sent = [ (r, s) | r@(SendRound action _ _ _ _ _ _) <- reverse rounds, Just s <- [M.lookup action alone] ]
+    in ContextSwitches
+        [ (b - a) - s - 3 * cost | (SendRound _ a _ b _ _ _, s) <- sent ]
+        [ (d - c) - 2 * cost | SendRound _ _ _ _ c _ d <- reverse rounds ]
+        (reverse fromIrq)
+        [ (s1 - a - cost) + (d - s2 - cost) - s | (SendRound _ a s1 _ _ s2 d, s) <- sent ]
+
+  where
+
+    memberOf info = (pointClass info, maybe "" id (pointMember info))
+
+    send (_, alone, rounds) Gap = (SendIdle, alone, rounds)
+    send (st, alone, rounds) (Item t kind value) =
+        let info = if kind == kindPoint then M.lookup value points else Nothing
+            is k = fmap pointKind info == Just k
+            exitOf e = is Exit && fmap memberOf info == Just (memberOf e)
+            fresh = case info of
+                Just e -> if pointKind e == Entry then SendEntered e t else SendIdle
+                Nothing -> SendIdle
+            to st' = (st', alone, rounds)
+        in case st of
+            SendEntered e a ->
+                if kind == kindSwitch then to (SendLeft e a t False)
+                else if exitOf e then (SendIdle, M.insertWith min (memberOf e) (t - a - cost) alone, rounds)
+                else to fresh
+            SendLeft e a s1 False -> if kind == kindEvent then to (SendLeft e a s1 True) else to fresh
+            SendLeft e a s1 True -> if is Reception then to (SendAway e a s1 t Nothing) else to fresh
+            SendAway e a s1 b next ->
+                if kind == kindSwitch then to (maybe SendIdle (\c -> SendBack e a s1 b c t) next)
+                else to (SendAway e a s1 b (if is NextReception then Just t else Nothing))
+            SendBack e a s1 b c s2 ->
+                if exitOf e then (SendIdle, alone, SendRound (memberOf e) a s1 b c s2 t : rounds) else to fresh
+            SendIdle -> to fresh
+
+    irq (_, found) Gap = (IrqIdle, found)
+    irq (st, found) (Item t kind value) =
+        if kind == kindIrqExit && value /= clockVector then (IrqExited t, found)
+        else case st of
+            IrqExited exit -> (if kind == kindSwitch then IrqSwitched exit else IrqIdle, found)
+            IrqSwitched exit -> (if kind == kindEvent then IrqWoken exit else IrqIdle, found)
+            IrqWoken exit ->
+                if kind == kindPoint && fmap pointKind (M.lookup value points) == Just Reception
+                    then (IrqIdle, t - exit - 3 * cost : found)
+                    else (IrqIdle, found)
+            IrqIdle -> (IrqIdle, found)
 
 -- | What an activation is: a member, a procedure or a call to an operation of the platform with its operation and target.
 data FrameKind = MemberFrame | ProcedureFrame | CallFrame String String

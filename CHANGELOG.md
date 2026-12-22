@@ -52,6 +52,12 @@ Patch versions on either side are interchangeable.
   switch of each interrupt raised inside the body of a procedure: the
   greater of the entry, from its E1 point to the IRQ_ENTRY, and the exit,
   from the IRQ_EXIT to its X1 point.
+- `decoded.json` and `platform-timing: [context-switch]` give the context
+  switches around a send that hands over the processor (from the entry of
+  the action that sends to the reception of the receiver, less the shortest
+  send that hands over nothing, and from the next reception of the receiver
+  to the exit of the action) and from the exit of an interrupt to the
+  reception of the task it wakes.
 - Each trace kept is decoded into `decoded.json`, next to `run.json`: the
   cost of a point, the activations discarded, the dispatch of each port, and
   the costs of the platform seen in the run (the head and the tail of the

@@ -92,6 +92,32 @@ spec = do
       isrSwitches points 10 [ point 0 5, Item 10 3 clock, Item 20 4 clock, Item 40 3 5, Item 100 4 5, point 125 6 ]
         `shouldBe` []
 
+  describe "contextSwitches" $ do
+    -- An activation of next whose send hands over the processor to the thread 8: entry at 10000, the switch at 10700,
+    -- the reception of the receiver at 11060 and its next reception at 11370, the switch back at 11800, exit at 12050
+    let handed = [ point 10000 14, Item 10700 2 8, Item 10930 1 3, point 11060 1, point 11200 2, point 11300 8, point 11370 13
+                 , Item 11800 2 7, point 12050 15 ]
+        -- Two activations of next whose send hands over nothing: 520 and 500 cycles from the entry to the exit
+        alone = [ point 100 14, point 620 15, point 1000 14, point 1500 15 ]
+    it "gives the switch in less the shortest send alone, the switch out, and what the sender runs around them" $
+      -- the send alone is 500 - 10; in 1060 - 490 - 30, out 680 - 20, around (700 - 10) + (250 - 10) - 490
+      contextSwitches points 10 (alone ++ handed) `shouldBe` ContextSwitches [540] [660] [] [440]
+    it "gives only the switch out of an action with no send alone" $
+      contextSwitches points 10 handed `shouldBe` ContextSwitches [] [660] [] []
+    it "leaves out a send with a tick between its entry and the switch" $
+      contextSwitches points 10 (take 1 handed ++ [Item 10100 3 clock, Item 10200 4 clock] ++ drop 1 handed)
+        `shouldBe` ContextSwitches [] [] [] []
+    it "leaves out a send whose receiver does not block right after its next reception" $
+      contextSwitches points 10 (take 7 handed ++ [Item 11500 3 clock, Item 11600 4 clock] ++ drop 7 handed)
+        `shouldBe` ContextSwitches [] [] [] []
+    it "gives the switch from the exit of an interrupt to the reception of the task it wakes" $
+      -- the exit of the interrupt 5 at 520, the switch, the event and the reception at 1260: 740 - 30
+      contextSwitches points 10 [ point 0 5, Item 150 3 5, Item 520 4 5, Item 900 2 8, Item 1130 1 2, point 1260 1 ]
+        `shouldBe` ContextSwitches [] [] [710] []
+    it "leaves out the task that the clock wakes" $
+      contextSwitches points 10 [ Item 150 3 clock, Item 520 4 clock, Item 900 2 8, Item 1130 1 2, point 1260 1 ]
+        `shouldBe` ContextSwitches [] [] [] []
+
   describe "decodeCore" $ do
     let decoded = decodeCore points 10 0activation
         sampleOf member = [ (sampleSelf s, sampleBranches s) | s <- decodedSamples decoded, sampleMember s == member ]
