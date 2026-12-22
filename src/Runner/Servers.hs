@@ -3,7 +3,8 @@
 -- boards prepared through XSDB. termina test reaches them, and termina
 -- platforms gives their addresses to the extension of VS Code.
 module Runner.Servers (
-    Server(..), readServer, readGdbPort, gdbPortsParser, checkGdbPorts, gdbHost, xsdbHost, gdbAddress, xsdbAddress
+    Server(..), readServer, readGdbPort, gdbPortsParser, checkGdbPorts, gdbHost, xsdbHost, gdbAddress, xsdbAddress,
+    ServerOptions(..), serverOptionsParser, serverOptionsGiven
 ) where
 
 import Configuration.Platform (Platform, checkPlatform, gdbServerPort, xsdbServerPort)
@@ -47,6 +48,29 @@ gdbPortsParser = O.many (O.option (O.eitherReader readGdbPort)
     ( O.long "gdb-port"
     <> O.metavar "PLATFORM:PORT"
     <> O.help "The port of the GDB server of the boards of PLATFORM, instead of the one of the platform; once per platform"))
+
+-- | The servers that the options of a command give: --gdb, --gdb-port and --xsdb.
+data ServerOptions = ServerOptions {
+    optionGdb :: Maybe Server,
+    optionGdbPorts :: [(Platform, Int)],
+    optionXsdb :: Maybe Server
+  } deriving Show
+
+-- | The options --gdb, --gdb-port and --xsdb of the commands that run a binary.
+serverOptionsParser :: O.Parser ServerOptions
+serverOptionsParser = ServerOptions
+    <$> O.optional (O.option (O.eitherReader (readServer "GDB server"))
+          ( O.long "gdb" <> O.metavar "HOST[:PORT]"
+          <> O.help "The host of the GDB servers of the boards, each at the port of its platform, or the host and the port of the server of a single board (default: localhost, or host.docker.internal in the container)"))
+    <*> gdbPortsParser
+    <*> O.optional (O.option (O.eitherReader (readServer "XSDB server"))
+          ( O.long "xsdb" <> O.metavar "HOST[:PORT]"
+          <> O.help "The XSDB command server that prepares the PYNQ (default: the host of the GDB server, at the port of the platform)"))
+
+-- | Which of the options of the servers were given, with their names.
+serverOptionsGiven :: ServerOptions -> [(Bool, String)]
+serverOptionsGiven options =
+    [ (optionGdb options /= Nothing, "--gdb"), (not (null (optionGdbPorts options)), "--gdb-port"), (optionXsdb options /= Nothing, "--xsdb") ]
 
 -- | The ports of --gdb-port, each platform at most once
 checkGdbPorts :: [(Platform, Int)] -> Either String [(Platform, Int)]

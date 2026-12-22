@@ -4,12 +4,13 @@ module Runner.Target (
     Servers(..),
     Target(..),
     Launcher(..),
+    resolveServers,
     targetOf
 ) where
 
 import Configuration.Platform (Platform(..), gdbLaunch, xsdbServerPort)
 import Runner.Gdb (GdbTarget(..))
-import Runner.Servers (gdbAddress)
+import Runner.Servers (Server(..), ServerOptions(..), checkGdbPorts, gdbAddress, gdbHost, xsdbHost)
 import Runner.Xsdb (prepareBoard)
 
 import Control.Concurrent (threadDelay)
@@ -19,6 +20,19 @@ import Data.Maybe (fromMaybe)
 -- --gdb-port, and the host and the port of the XSDB server of the PYNQ, each
 -- port when it is not the one of the platform
 data Servers = Servers (String, Maybe Int) [(Platform, Int)] (String, Maybe Int)
+
+-- | The servers of the options of a command, or why its ports are wrong: the host of --gdb is the one of every board
+-- and its port that of one, and the XSDB server is at the host of the GDB servers unless --xsdb gives another.
+resolveServers :: ServerOptions -> IO (Either String Servers)
+resolveServers options = case checkGdbPorts (optionGdbPorts options) of
+    Left err -> return (Left err)
+    Right ports -> do
+        host <- gdbHost (optionGdb options)
+        return (Right (Servers (host, portOf (optionGdb options)) ports (xsdbHost host (optionXsdb options), portOf (optionXsdb options))))
+
+  where
+
+    portOf mServer = mServer >>= \(Server _ port) -> port
 
 -- | How the binary of a deployment is launched on a platform.
 data Target = Target {

@@ -38,8 +38,8 @@ import Control.Monad (filterM, forM_, unless, when)
 import Data.Maybe (listToMaybe, mapMaybe)
 import qualified Data.Text as T
 import qualified Data.Text.IO as TIO
-import System.Exit (ExitCode(..), die, exitFailure)
-import System.IO (hIsTerminalDevice, stderr, stdout)
+import System.Exit (ExitCode(..), die, exitFailure, exitWith)
+import System.IO (hIsTerminalDevice, hPutStrLn, stderr, stdout)
 import System.Environment (getEnvironment, lookupEnv)
 import Control.Exception (IOException, try)
 import System.Process (readCreateProcessWithExitCode)
@@ -370,6 +370,20 @@ loadLock root = either (Left . pure . ("termina.lock: " ++)) Right <$> decodeLoc
 -- | Print an error, which may take several lines, and stop.
 dieWithError :: Output -> String -> IO a
 dieWithError console = die . errorMessage console
+
+-- | Print why what a command was asked to run cannot be run, and exit with 2.
+cannotRun :: Output -> String -> IO a
+cannotRun console reason = hPutStrLn stderr (errorMessage console reason) >> exitWith (ExitFailure 2)
+
+-- | The names of the options that were given.
+givenOptions :: [(Bool, String)] -> [String]
+givenOptions options = [ option | (True, option) <- options ]
+
+-- | Stops at the first of the options, which cannot be used with what the command does.
+refuseOptions :: Output -> String -> [String] -> IO ()
+refuseOptions console what options = case options of
+    option : _ -> cannotRun console (option ++ " cannot be used with " ++ what)
+    [] -> return ()
 
 -- | Print a report of the transpiler, which carries its own tag, on the
 -- error output and stop.

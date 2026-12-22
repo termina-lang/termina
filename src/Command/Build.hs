@@ -2,7 +2,8 @@
 
 module Command.Build (
     buildCmdArgsParser, buildCommand, generateCommand, BuildCmdArgs(..),
-    Selection(..), selectDeployments, selectedDeployments, nothingSelected, warnLocalFolders, refuseLocalFoldersInRelease,
+    Selection(..), runSelectionParser, selectedTest, selectDeployments, selectedDeployments, nothingSelected, warnLocalFolders,
+    refuseLocalFoldersInRelease,
     localFoldersInRelease, buildDeployment, announce, runMake, failedSummary,
     CheckedDeployment(..), checkDeployment, checkExportedModules
 ) where
@@ -81,6 +82,19 @@ data Selection =
     | SelectTests
     | SelectAll
     deriving Show
+
+-- | The options of the commands that run one thing: --test, --tests, or neither for the application.
+runSelectionParser :: O.Parser Selection
+runSelectionParser =
+          (SelectTest <$> O.strOption (O.long "test" <> O.metavar "NAME" <> O.help "One test, on every platform of its list"))
+    O.<|> O.flag' SelectTests (O.long "tests" <> O.help "Every test")
+    O.<|> pure SelectApp
+
+-- | The test that a selection names, and none for every test.
+selectedTest :: Selection -> Maybe String
+selectedTest selection = case selection of
+    SelectTest testName -> Just testName
+    _ -> Nothing
 
 -- | Data type for the "generate" and "build" command arguments
 data BuildCmdArgs =

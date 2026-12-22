@@ -6,7 +6,8 @@
 module Command.Test (
     testCmdArgsParser, testCommand, TestCmdArgs,
     TestCase(..), testCases,
-    Mode(..), modeOf, runTests, cannotRun
+    TestOptions(..), testOptionsParser, testOptionsGiven,
+    Mode(..), modeOf, TestRun(..), runTests
 ) where
 
 import Command.Build (BuildCmdArgs(..), Selection(..), announce, buildDeployment, checkExportedModules, nothingSelected, selectDeployments, warnLocalFolders, refuseLocalFoldersInRelease)
@@ -24,13 +25,13 @@ import Runner.Coverage (readMaps, coverageArrays, linkedArrays, writeTestResult)
 import Runner.Descriptor (Descriptor(..), DescriptorCase, Symbols(..), readDescriptor)
 import qualified Runner.Descriptor as D
 import Runner.Gdb (GdbEnd(..), GdbRun(..), runGdb)
-import Runner.Target (Servers(..), Target(..), Launcher(..), targetOf)
+import Runner.Target (Servers(..), Target(..), Launcher(..), resolveServers, targetOf)
 import Runner.Trace (Trace, chosenTrace, traceObjects, withLiveTrace)
 import Runner.Posix (PosixRun(..), runPosix)
 import Runner.Record (Header(..), Layout, decodeHeader, decodeRecords, headerSize, platformLayout, relocate)
 import Runner.Results (Evidence(..), readProvenance, resultsJson, renderResults, renderJUnit)
 import Runner.Symbols (locateAddresses, stampAddress)
-import Runner.Servers (Server(..), readServer, gdbPortsParser, checkGdbPorts, gdbHost, xsdbHost)
+import Runner.Servers (Server(..), ServerOptions(..), serverOptionsParser, serverOptionsGiven)
 import qualified Runner.Symbols as S
 
 import Control.Exception (IOException, try)
@@ -43,7 +44,6 @@ import Numeric (showHex)
 import System.Directory (createDirectoryIfMissing, doesFileExist, findExecutable)
 import System.Info (os)
 import System.Process (readProcessWithExitCode)
-import System.IO (hPutStrLn, stderr)
 import Command.Types
 import Command.Utils
 import Configuration.Manifest
@@ -68,19 +68,52 @@ import System.Exit
 import System.FilePath
 import Text.Parsec.Pos (sourceName)
 
+-- | The options that choose which tests and which of their cases run: --platform, --case and --isolated.
+data TestOptions = TestOptions {
+    optionPlatform :: Maybe Platform,
+    optionCase :: Maybe String,
+    optionIsolated :: Bool
+  } deriving Show
+
+-- | The options --platform, --case and --isolated of the commands that run tests.
+testOptionsParser :: O.Parser TestOptions
+testOptionsParser = TestOptions
+    <$> O.optional (O.option (O.maybeReader checkPlatform)
+          ( O.long "platform" <> O.metavar "PLATFORM"
+          <> O.help "Only the tests on this platform"))
+    <*> O.optional (O.strOption
+          ( O.long "case" <> O.metavar "INSTANCE.CASE"
+          <> O.help "Only this case of the test"))
+    <*> O.switch (O.long "isolated"
+        <> O.help "Run each case of the tests in a process of its own")
+
+-- | Which of the options of the tests were given, with their names.
+testOptionsGiven :: TestOptions -> [(Bool, String)]
+testOptionsGiven options =
+    [ (isJust (optionPlatform options), "--platform"), (isJust (optionCase options), "--case"), (optionIsolated options, "--isolated") ]
+
+-- | What a command asks of the tests: the test or every test, its platform and its profile, whether posix-gcc runs
+-- under gdb, the servers of the boards, whether the dependencies are fetched, the instrumentation and the mode.
+data TestRun = TestRun {
+    testRunName :: Maybe String,
+    testRunPlatform :: Maybe Platform,
+    testRunProfile :: Maybe ProjectProfile,
+    testRunWithGdb :: Bool,
+    testRunServers :: ServerOptions,
+    testRunOffline :: Bool,
+    testRunInstrumentation :: Instrumentation,
+    testRunMode :: Mode
+  }
+
 -- | Data type for the "test" command arguments
 data TestCmdArgs =
     TestCmdArgs
         (Maybe String) -- ^ The test to run, or every test
-        (Maybe Platform) -- ^ Only this platform
+        TestOptions
         (Maybe ProjectProfile) -- ^ Profile of the tests
-        (Maybe String) -- ^ Only this case
-        Bool -- ^ Run each case in a process of its own
         (Maybe FilePath) -- ^ The folder of a record dumped outside the runner
         Bool -- ^ Run the binary of posix-gcc under gdb
-        (Maybe Server) -- ^ The GDB server of the board
-        [(Platform, Int)] -- ^ The port of the GDB server of some platforms
-        (Maybe Server) -- ^ The XSDB command server of the PYNQ
+        ServerOptions
         Bool -- ^ Fail instead of fetching the dependencies
         Bool -- ^ List the tests instead of running them
         Bool -- ^ Write the list in JSON
@@ -90,35 +123,18 @@ data TestCmdArgs =
 testCmdArgsParser :: O.Parser TestCmdArgs
 testCmdArgsParser = TestCmdArgs
     <$> O.optional (O.strArgument (O.metavar "NAME" <> O.help "The test to run (default: every test)"))
-    <*> O.optional (O.option (O.maybeReader checkPlatform)
-          ( O.long "platform"
-          <> O.metavar "PLATFORM"
-          <> O.help "Only this platform"))
+    <*> testOptionsParser
     <*> O.optional (O.option (O.eitherReader readProfile)
           ( O.long "profile"
           <> O.metavar "debug|release"
           <> O.help "Profile of the tests (default: the one of the application, debug in a library)"))
-    <*> O.optional (O.strOption
-          ( O.long "case"
-          <> O.metavar "INSTANCE.CASE"
-          <> O.help "Only this case"))
-    <*> O.switch (O.long "isolated"
-        <> O.help "Run each case in a process of its own")
     <*> O.optional (O.strOption
           ( O.long "record"
           <> O.metavar "FOLDER"
           <> O.help "Report the record that a debugging session dumped to FOLDER/header.bin and FOLDER/area.bin, without building nor running"))
     <*> O.switch (O.long "with-gdb"
         <> O.help "On posix-gcc, run the binary under gdb, which gives the backtrace of an exception")
-    <*> O.optional (O.option (O.eitherReader (readServer "GDB server"))
-          ( O.long "gdb"
-          <> O.metavar "HOST[:PORT]"
-          <> O.help "The host of the GDB servers of the boards, each at the port of its platform, or the host and the port of the server of a single board (default: localhost, or host.docker.internal in the container)"))
-    <*> gdbPortsParser
-    <*> O.optional (O.option (O.eitherReader (readServer "XSDB server"))
-          ( O.long "xsdb"
-          <> O.metavar "HOST[:PORT]"
-          <> O.help "The XSDB command server that prepares the PYNQ (default: the host of the GDB server, at the port of the platform)"))
+    <*> serverOptionsParser
     <*> O.switch (O.long "offline"
         <> O.help "Fail instead of fetching when termina.lock does not match termina.yaml")
     <*> O.switch (O.long "list"
@@ -144,29 +160,20 @@ data Mode =
 
 -- | Command handler for the "test" command
 testCommand :: Output -> TestCmdArgs -> IO ()
-testCommand console (TestCmdArgs mName mPlatform mProfile mCase isolated mRecord withGdb mServer gdbPorts mXsdb offline list json)
-    | list = either (cannotRun console) (const (listTests console json)) (listOnly [
-        (isJust mName, "the name of a test"), (isJust mPlatform, "--platform"), (isJust mProfile, "--profile"),
-        (isJust mCase, "--case"), (isolated, "--isolated"), (isJust mRecord, "--record"),
-        (withGdb, "--with-gdb"), (isJust mServer, "--gdb"), (not (null gdbPorts), "--gdb-port"), (isJust mXsdb, "--xsdb"), (offline, "--offline")])
+testCommand console (TestCmdArgs mName options mProfile mRecord withGdb servers offline list json)
+    -- | --list takes only --json
+    | list = refuseOptions console "--list" (givenOptions (
+        [ (isJust mName, "the name of a test") ] ++ testOptionsGiven options ++ [ (isJust mProfile, "--profile"), (isJust mRecord, "--record")
+        , (withGdb, "--with-gdb") ] ++ serverOptionsGiven servers ++ [ (offline, "--offline") ])) >> listTests console json
     | json = cannotRun console "--json needs --list"
-    | otherwise = either (cannotRun console) (runTests console mName mPlatform mProfile withGdb mServer gdbPorts mXsdb offline NoInstrumentation) (modeOf mName mCase isolated mRecord offline)
-
--- | A test that cannot be run exits with 2
-cannotRun :: Output -> String -> IO a
-cannotRun console reason = hPutStrLn stderr (errorMessage console reason) >> exitWith (ExitFailure 2)
-
--- | --list takes only --json: the first other option given is an error
-listOnly :: [(Bool, String)] -> Either String ()
-listOnly given =
-    case [ option | (True, option) <- given ] of
-        [] -> Right ()
-        option : _ -> Left ("--list cannot be used with " ++ option)
+    | otherwise = either (cannotRun console)
+        (runTests console . TestRun mName (optionPlatform options) mProfile withGdb servers offline NoInstrumentation)
+        (modeOf mName options mRecord offline)
 
 -- | The mode of the run, from the options
-modeOf :: Maybe String -> Maybe String -> Bool -> Maybe FilePath -> Bool -> Either String Mode
-modeOf mName mCase isolated mRecord offline =
-    case (mCase, isolated, mRecord) of
+modeOf :: Maybe String -> TestOptions -> Maybe FilePath -> Bool -> Either String Mode
+modeOf mName options mRecord offline =
+    case (optionCase options, optionIsolated options, mRecord) of
         (Nothing, False, Nothing) -> Right AllCases
         (Nothing, True, Nothing) -> Right Isolated
         (Just _, True, _) -> Left "--case and --isolated cannot be used together"
@@ -185,10 +192,12 @@ modeOf mName mCase isolated mRecord offline =
 -- a test cannot be built or read, also when the project cannot be loaded. A
 -- record is decoded with the binary already built, and only the manifest is
 -- read.
-runTests :: Output -> Maybe String -> Maybe Platform -> Maybe ProjectProfile -> Bool -> Maybe Server -> [(Platform, Int)] -> Maybe Server -> Bool -> Instrumentation -> Mode -> IO ()
-runTests console mName mPlatform mProfile withGdb mServer gdbPorts mXsdb offline instr mode = do
+runTests :: Output -> TestRun -> IO ()
+runTests console (TestRun mName mPlatform mProfile withGdb serverOptions offline instr mode) = do
     -- | A port for a platform without tests in the selection is left unused
-    ports <- either (cannotRun console) return (checkGdbPorts gdbPorts)
+    servers <- resolveServers serverOptions >>= either (cannotRun console) return
+    let mServer = optionGdb serverOptions
+        mXsdb = optionXsdb serverOptions
     loaded <- try (case mode of
         Recorded _ -> (\m -> LoadedProject projectRoot m M.empty M.empty M.empty) <$> (loadManifest projectRoot >>= either (dieWithFirstError console) return)
         _ -> do
@@ -217,9 +226,6 @@ runTests console mName mPlatform mProfile withGdb mServer gdbPorts mXsdb offline
         cannotRun console ("--xsdb is for " ++ show RTEMS6ZYNQ7000PYNQZ2 ++ ", and no test of the selection runs on it")
     when (withGdb && POSIXGCC `notElem` platforms) $
         cannotRun console ("--with-gdb is for " ++ show POSIXGCC ++ ", and no test of the selection runs on it")
-    host <- gdbHost mServer
-    let servers = Servers (host, mServer >>= \(Server _ port) -> port) ports
-                          (xsdbHost host mXsdb, mXsdb >>= \(Server _ port) -> port)
     codes <- case (mode, deployments) of
         -- | A record is decoded with the binary already built, which made it
         (Recorded _, [deployment]) -> (: []) . runCode <$> runDeployment console True True [] [] servers mode deployment

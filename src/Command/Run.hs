@@ -2,7 +2,7 @@
 
 -- | termina run: builds the application if needed and runs it on its platform.
 module Command.Run (
-    runCmdArgsParser, runCommand, RunCmdArgs, runApplication
+    runCmdArgsParser, runCommand, RunCmdArgs, ApplicationRun(..), runApplication, timeoutParser
 ) where
 
 import Command.Build (BuildCmdArgs(..), Selection(..), buildDeployment, refuseLocalFoldersInRelease, warnLocalFolders)
@@ -11,18 +11,18 @@ import Command.Project (Dependencies(..), loadProject)
 import Command.Sources (LoadedProject(..))
 import Command.TraceRun (keepTrace)
 import Command.Provenance (terminaVersion)
-import Runner.Target (Servers(..), Target(..), Launcher(..), targetOf)
+import Runner.Target (Servers(..), Target(..), Launcher(..), resolveServers, targetOf)
 import Command.Utils
 import Configuration.Configuration
 import Configuration.Manifest
-import Configuration.Platform (Platform, xsdbServerPort)
+import Configuration.Platform (xsdbServerPort)
 import Runner.Coverage (readMaps, coverageArrays, linkedArrays, writeAppResult)
 import Runner.Gdb (AppRun(..), runAppGdb)
 import Runner.Trace (chosenTrace, traceObjects, withLiveTrace)
 import Data.Aeson ((.=))
 import Data.Maybe (fromMaybe)
 import Runner.Posix (waitFor)
-import Runner.Servers (Server(..), readServer, gdbPortsParser, checkGdbPorts, gdbHost, xsdbHost)
+import Runner.Servers (ServerOptions, serverOptionsParser)
 
 import Control.Exception (AsyncException(UserInterrupt), catch, throwIO)
 import Control.Monad (void, when)
@@ -39,9 +39,7 @@ data RunCmdArgs =
         Bool -- ^ Fail instead of fetching the dependencies
         (Maybe Integer) -- ^ Seconds after which the run stops
         Bool -- ^ Run the binary of posix-gcc under gdb
-        (Maybe Server) -- ^ The GDB server of the board
-        [(Platform, Int)] -- ^ The port of the GDB server of some platforms
-        (Maybe Server) -- ^ The XSDB command server of the PYNQ
+        ServerOptions
     deriving Show
 
 runCmdArgsParser :: O.Parser RunCmdArgs
@@ -51,28 +49,37 @@ runCmdArgsParser = RunCmdArgs
           <> O.help "Profile of the application (default: the one of termina.yaml)"))
     <*> O.switch (O.long "offline"
         <> O.help "Fail instead of fetching when termina.lock does not match termina.yaml")
-    <*> O.optional (O.option O.auto
-          ( O.long "timeout" <> O.metavar "SECONDS"
-          <> O.help "Stop the application after SECONDS"))
+    <*> timeoutParser
     <*> O.switch (O.long "with-gdb"
         <> O.help "On posix-gcc, run the binary under gdb")
-    <*> O.optional (O.option (O.eitherReader (readServer "GDB server"))
-          ( O.long "gdb" <> O.metavar "HOST[:PORT]"
-          <> O.help "The GDB server of the board (default: localhost, or host.docker.internal in the container)"))
-    <*> gdbPortsParser
-    <*> O.optional (O.option (O.eitherReader (readServer "XSDB server"))
-          ( O.long "xsdb" <> O.metavar "HOST[:PORT]"
-          <> O.help "The XSDB command server that prepares the PYNQ (default: the host of the GDB server)"))
+    <*> serverOptionsParser
+
+-- | The option --timeout of the commands that run the application.
+timeoutParser :: O.Parser (Maybe Integer)
+timeoutParser = O.optional (O.option O.auto
+    ( O.long "timeout" <> O.metavar "SECONDS"
+    <> O.help "Stop the application after SECONDS"))
+
+-- | What a command asks of the application: its instrumentation and its profile, whether the dependencies are
+-- fetched, the seconds it runs, whether posix-gcc runs under gdb, and the servers of the boards.
+data ApplicationRun = ApplicationRun {
+    appRunInstrumentation :: Instrumentation,
+    appRunProfile :: Maybe ProjectProfile,
+    appRunOffline :: Bool,
+    appRunTimeout :: Maybe Integer,
+    appRunWithGdb :: Bool,
+    appRunServers :: ServerOptions
+  }
 
 -- | Builds the application if needed and runs it until a Ctrl-C, the timeout or its end
 runCommand :: Output -> RunCmdArgs -> IO ()
-runCommand console (RunCmdArgs mProfile offline seconds withGdb mServer gdbPorts mXsdb) =
-    runApplication console NoInstrumentation mProfile offline seconds withGdb mServer gdbPorts mXsdb
+runCommand console (RunCmdArgs mProfile offline seconds withGdb servers) =
+    runApplication console (ApplicationRun NoInstrumentation mProfile offline seconds withGdb servers)
 
 -- | Runs the application built with its instrumentation
-runApplication :: Output -> Instrumentation -> Maybe ProjectProfile -> Bool -> Maybe Integer -> Bool -> Maybe Server -> [(Platform, Int)] -> Maybe Server -> IO ()
-runApplication console instr mProfile offline seconds withGdb mServer gdbPorts mXsdb = do
-    ports <- either (dieWithError console)return (checkGdbPorts gdbPorts)
+runApplication :: Output -> ApplicationRun -> IO ()
+runApplication console (ApplicationRun instr mProfile offline seconds withGdb serverOptions) = do
+    servers <- resolveServers serverOptions >>= either (dieWithError console) return
     refuseLocalFoldersInRelease console SelectApp Nothing mProfile
     project <- loadProject console (Update (if offline then Offline else Reuse BuildCommand))
     let manifest = loadedManifest project
@@ -87,10 +94,8 @@ runApplication console instr mProfile offline seconds withGdb mServer gdbPorts m
         buildArgs = BuildCmdArgs False Nothing SelectApp Nothing mProfile offline NoInstrumentation
     warnLocalFolders console project [deployment]
     void (buildDeployment console buildArgs project deployment)
-    host <- gdbHost mServer
-    let servers = Servers (host, mServer >>= \(Server _ port) -> port) ports
-                          (xsdbHost host mXsdb, mXsdb >>= \(Server _ port) -> port)
-        target = targetOf plt (xsdbInit config) (withGdb || withCoverage || traced) servers
+    let target = targetOf plt (xsdbInit config) (withGdb || withCoverage || traced) servers
+        Servers _ _ (xsdbHostName, mXsdbPort) = servers
     prepared <- targetPrepare target
     either (dieWithError console)return prepared
     arrays <- if withCoverage
@@ -105,7 +110,7 @@ runApplication console instr mProfile offline seconds withGdb mServer gdbPorts m
         UnderGdb gdb gdbTarget -> do
             let folder = outputFolder config </> "run"
                 -- | The XSDB command server that reads the trace while the board runs
-                liveServer = (\defaultPort -> (xsdbHost host mXsdb, fromMaybe defaultPort (mXsdb >>= \(Server _ port) -> port)))
+                liveServer = (\defaultPort -> (xsdbHostName, fromMaybe defaultPort mXsdbPort))
                     <$> (if traced then xsdbServerPort plt else Nothing)
             createDirectoryIfMissing True folder
             (ran, live) <- withLiveTrace liveServer binary
