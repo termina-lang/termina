@@ -214,6 +214,8 @@ data ContextSwitches = ContextSwitches {
     switchesOut :: [Integer],
     -- | From the exit of an interrupt to the reception of the task it wakes
     switchesFromIrq :: [Integer],
+    -- | From the last exit of the routines of the clock to the reception of the task that the tick wakes, with the tail of the tick
+    switchesFromTick :: [Integer],
     -- | What the action that sent runs before it leaves the processor and after it gets it back, less the send alone
     switchesAround :: [Integer]
   } deriving (Eq, Show)
@@ -231,8 +233,9 @@ data SendScan
 -- the receiver, the switch back and the exit of the action.
 data SendRound = SendRound (String, String) Integer Integer Integer Integer Integer Integer
 
--- | The scan of an interrupt that wakes a task: after its exit, after the switch and after the event.
-data IrqScan = IrqIdle | IrqExited Integer | IrqSwitched Integer | IrqWoken Integer
+-- | The scan of an interrupt that wakes a task: after its exit, after the switch and after the event, each with whether
+-- the interrupt is the one of the clock.
+data IrqScan = IrqIdle | IrqExited Bool Integer | IrqSwitched Bool Integer | IrqWoken Bool Integer
 
 -- | The context switches of a trace. An action that goes from its entry to its exit with no item between gives the
 -- send alone, and the shortest one of each action is taken from its switches in. A round with any other item between
@@ -240,12 +243,13 @@ data IrqScan = IrqIdle | IrqExited Integer | IrqSwitched Integer | IrqWoken Inte
 contextSwitches :: M.Map Word32 PointInfo -> Integer -> [Item] -> ContextSwitches
 contextSwitches points cost items =
     let (_, alone, rounds) = foldl' send (SendIdle, M.empty, []) items
-        (_, fromIrq) = foldl' irq (IrqIdle, []) items
+        (_, woken) = foldl' irq (IrqIdle, []) items
         sent = [ (r, s) | r@(SendRound action _ _ _ _ _ _) <- reverse rounds, Just s <- [M.lookup action alone] ]
     in ContextSwitches
         [ (b - a) - s - 3 * cost | (SendRound _ a _ b _ _ _, s) <- sent ]
         [ (d - c) - 2 * cost | SendRound _ _ _ _ c _ d <- reverse rounds ]
-        (reverse fromIrq)
+        [ cycles | (False, cycles) <- reverse woken ]
+        [ cycles | (True, cycles) <- reverse woken ]
         [ (s1 - a - cost) + (d - s2 - cost) - s | (SendRound _ a s1 _ _ s2 d, s) <- sent ]
 
   where
@@ -277,13 +281,13 @@ contextSwitches points cost items =
 
     irq (_, found) Gap = (IrqIdle, found)
     irq (st, found) (Item t kind value) =
-        if kind == kindIrqExit && value /= clockVector then (IrqExited t, found)
+        if kind == kindIrqExit then (IrqExited (value == clockVector) t, found)
         else case st of
-            IrqExited exit -> (if kind == kindSwitch then IrqSwitched exit else IrqIdle, found)
-            IrqSwitched exit -> (if kind == kindEvent then IrqWoken exit else IrqIdle, found)
-            IrqWoken exit ->
+            IrqExited clock exit -> (if kind == kindSwitch then IrqSwitched clock exit else IrqIdle, found)
+            IrqSwitched clock exit -> (if kind == kindEvent then IrqWoken clock exit else IrqIdle, found)
+            IrqWoken clock exit ->
                 if kind == kindPoint && fmap pointKind (M.lookup value points) == Just Reception
-                    then (IrqIdle, t - exit - 3 * cost : found)
+                    then (IrqIdle, (clock, t - exit - 3 * cost) : found)
                     else (IrqIdle, found)
             IrqIdle -> (IrqIdle, found)
 

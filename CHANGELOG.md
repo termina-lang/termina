@@ -56,8 +56,9 @@ Patch versions on either side are interchangeable.
   switches around a send that hands over the processor (from the entry of
   the action that sends to the reception of the receiver, less the shortest
   send that hands over nothing, and from the next reception of the receiver
-  to the exit of the action) and from the exit of an interrupt to the
-  reception of the task it wakes.
+  to the exit of the action), from the exit of an interrupt to the
+  reception of the task it wakes, and from the last exit of the routines of
+  the clock to the reception of the task that the tick wakes.
 - Each trace kept is decoded into `decoded.json`, next to `run.json`: the
   cost of a point, the activations discarded, the dispatch of each port, and
   the costs of the platform seen in the run (the head and the tail of the

@@ -291,7 +291,7 @@ writeDecoded folder run = do
         name (cls, member) = cls ++ "." ++ member
         stats = fmap statsValue . runStats run
         switches = [ key .= s | (key, values) <- [ ("in", switchesIn), ("out", switchesOut), ("from-irq", switchesFromIrq)
-                                                   , ("around", switchesAround) ]
+                                                   , ("from-tick", switchesFromTick), ("around", switchesAround) ]
                               , Just s <- [stats (values (runContextSwitches run))] ]
         platformTimes = object $ concat
             [ [ "tick" .= s | Just s <- [stats (runTicks run)] ]
@@ -308,7 +308,7 @@ writeDecoded folder run = do
             , [ "platform" .= platformTimes ] ]
         file = folder </> "decoded.json"
         keys = ["point", "discarded", "tick-subtracted", "seconds", "from", "dispatches", "platform", "tick", "isr-switch", "context-switch", "in", "out",
-                "from-irq", "around", "locks", "lock", "unlock",
+                "from-irq", "from-tick", "around", "locks", "lock", "unlock",
                 "calls", "samples", "worst", "mean", "best"]
     BL.writeFile file (encodePretty' defConfig { confCompare = keyOrder keys } result)
     return file
@@ -344,7 +344,8 @@ decodeTrace points tick (header, cores) =
         every f = concatMap (\(_, d, _) -> f d) decoded
         switches f = concat [ f s | (_, _, (_, _, s)) <- decoded ]
     in DecodedTrace [ c | (c, _, _) <- decoded ] (concat [ t | (_, _, (t, _, _)) <- decoded ]) (concat [ i | (_, _, (_, i, _)) <- decoded ])
-                  (ContextSwitches (switches switchesIn) (switches switchesOut) (switches switchesFromIrq) (switches switchesAround))
+                  (ContextSwitches (switches switchesIn) (switches switchesOut) (switches switchesFromIrq)
+                                   (switches switchesFromTick) (switches switchesAround))
                   (every decodedLocks) (every decodedCalls) (every decodedDispatches)
                   (sum [ decodedDiscarded d | (_, d, _) <- decoded ]) (headerFrequency header) tick
 
@@ -394,7 +395,7 @@ platformValues run cost = case cost of
     CostTick -> [(platformCostName cost, runTicks run)]
     CostIsrSwitch -> [(platformCostName cost, runIsrSwitches run)]
     CostContextSwitch ->
-        let s = runContextSwitches run in [(platformCostName cost, switchesIn s ++ switchesOut s ++ switchesFromIrq s)]
+        let s = runContextSwitches run in [(platformCostName cost, switchesIn s ++ switchesOut s ++ switchesFromIrq s ++ switchesFromTick s)]
     CostLock kind -> [ (platformCostName cost, map lockCost (runLocks run))
                      , ("un" ++ platformCostName (CostLock kind), map unlockCost (runLocks run)) ]
     CostAlloc _ -> [(platformCostName cost, [ callCost c | c <- runCalls run, callOperation c == "alloc" ])]

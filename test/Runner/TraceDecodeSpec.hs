@@ -101,22 +101,25 @@ spec = do
         alone = [ point 100 14, point 620 15, point 1000 14, point 1500 15 ]
     it "gives the switch in less the shortest send alone, the switch out, and what the sender runs around them" $
       -- the send alone is 500 - 10; in 1060 - 490 - 30, out 680 - 20, around (700 - 10) + (250 - 10) - 490
-      contextSwitches points 10 (alone ++ handed) `shouldBe` ContextSwitches [540] [660] [] [440]
+      contextSwitches points 10 (alone ++ handed) `shouldBe` ContextSwitches [540] [660] [] [] [440]
     it "gives only the switch out of an action with no send alone" $
-      contextSwitches points 10 handed `shouldBe` ContextSwitches [] [660] [] []
-    it "leaves out a send with a tick between its entry and the switch" $
+      contextSwitches points 10 handed `shouldBe` ContextSwitches [] [660] [] [] []
+    it "takes a send with a tick between its entry and the switch as a task that the tick wakes" $
+      -- the exit of the clock at 10200 and the reception at 11060: 860 - 30
       contextSwitches points 10 (take 1 handed ++ [Item 10100 3 clock, Item 10200 4 clock] ++ drop 1 handed)
-        `shouldBe` ContextSwitches [] [] [] []
+        `shouldBe` ContextSwitches [] [] [] [830] []
     it "leaves out a send whose receiver does not block right after its next reception" $
       contextSwitches points 10 (take 7 handed ++ [Item 11500 3 clock, Item 11600 4 clock] ++ drop 7 handed)
-        `shouldBe` ContextSwitches [] [] [] []
+        `shouldBe` ContextSwitches [] [] [] [] []
     it "gives the switch from the exit of an interrupt to the reception of the task it wakes" $
       -- the exit of the interrupt 5 at 520, the switch, the event and the reception at 1260: 740 - 30
       contextSwitches points 10 [ point 0 5, Item 150 3 5, Item 520 4 5, Item 900 2 8, Item 1130 1 2, point 1260 1 ]
-        `shouldBe` ContextSwitches [] [] [710] []
-    it "leaves out the task that the clock wakes" $
-      contextSwitches points 10 [ Item 150 3 clock, Item 520 4 clock, Item 900 2 8, Item 1130 1 2, point 1260 1 ]
-        `shouldBe` ContextSwitches [] [] [] []
+        `shouldBe` ContextSwitches [] [] [710] [] []
+    it "gives apart the switch to the task that the tick wakes, from the last exit of the routines of the clock" $
+      -- two routines of the clock, the second one out at 520, and the reception at 1260: 740 - 30
+      contextSwitches points 10 [ Item 100 3 clock, Item 140 4 clock, Item 150 3 clock, Item 520 4 clock, Item 900 2 8
+                                , Item 1130 1 2, point 1260 1 ]
+        `shouldBe` ContextSwitches [] [] [] [710] []
 
   describe "decodeCore" $ do
     let decoded = decodeCore points 10 0activation
