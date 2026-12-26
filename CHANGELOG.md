@@ -22,7 +22,8 @@ Patch versions on either side are interchangeable.
   return or continue, a procedure four around its lock, the branches of an
   `if` or a `match` that open paths one each, and the loop of a task one
   before each reception, the emitter of the event and one after it. A call to
-  `alloc`, `free` or a system call has a point before it and one after it.
+  `alloc` or `free` has a point before it and one after it; a system call
+  has none, and its time is part of the member that makes it.
   The ID of a point carries the number of its module in its upper 16 bits,
   and the map of each module in `output/trace/app/map/` gives the kind, the
   class, the member and, for a branch or an exit, the position of each point,
