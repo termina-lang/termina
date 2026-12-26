@@ -59,6 +59,9 @@ Patch versions on either side are interchangeable.
   to the exit of the action), from the exit of an interrupt to the
   reception of the task it wakes, and from the last exit of the routines of
   the clock to the reception of the task that the tick wakes.
+- `decoded.json` and `platform-timing: [event-reception]` give the reception
+  of each event that a task finds in its queue, from its next reception to
+  its reception with no thread switch between them.
 - Each trace kept is decoded into `decoded.json`, next to `run.json`: the
   cost of a point, the activations discarded, the dispatch of each port, and
   the costs of the platform seen in the run (the head and the tail of the

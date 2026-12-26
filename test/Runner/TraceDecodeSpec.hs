@@ -121,6 +121,15 @@ spec = do
                                 , Item 1130 1 2, point 1260 1 ]
         `shouldBe` ContextSwitches [] [] [] [710] []
 
+  describe "eventReceptions" $ do
+    it "gives the reception of an event that the task finds in its queue" $
+      -- the next reception at 1000, the event and the reception at 1200: 200 - 20
+      eventReceptions points 10 [ point 900 8, point 1000 13, Item 1130 1 3, point 1200 1 ] `shouldBe` [180]
+    it "leaves out a reception that blocks" $
+      eventReceptions points 10 [ point 1000 13, Item 1100 2 9, Item 5000 2 7, Item 5130 1 3, point 5200 1 ] `shouldBe` []
+    it "leaves out a reception with a tick between its points" $
+      eventReceptions points 10 [ point 1000 13, Item 1050 3 clock, Item 1090 4 clock, Item 1130 1 3, point 1200 1 ] `shouldBe` []
+
   describe "decodeCore" $ do
     let decoded = decodeCore points 10 0activation
         sampleOf member = [ (sampleSelf s, sampleBranches s) | s <- decodedSamples decoded, sampleMember s == member ]

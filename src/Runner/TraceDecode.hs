@@ -14,6 +14,7 @@ module Runner.TraceDecode (
     isrSwitches,
     ContextSwitches(..),
     contextSwitches,
+    eventReceptions,
     decodeCore,
     pathsOf
 ) where
@@ -290,6 +291,25 @@ contextSwitches points cost items =
                     then (IrqIdle, (clock, t - exit - 3 * cost) : found)
                     else (IrqIdle, found)
             IrqIdle -> (IrqIdle, found)
+
+-- | The scan of a reception that does not block: after the next reception of a task, with whether its event came.
+data ReceptionScan = ReceptionIdle | ReceptionNext Integer Bool
+
+-- | The reception of each event that a task finds in its queue: from its next reception to its reception with only the
+-- event between, so with no thread switch, less the cost of two points.
+eventReceptions :: M.Map Word32 PointInfo -> Integer -> [Item] -> [Integer]
+eventReceptions points cost items = reverse (snd (foldl' scan (ReceptionIdle, []) items))
+
+  where
+
+    scan (_, found) Gap = (ReceptionIdle, found)
+    scan (st, found) (Item t kind value) =
+        let is k = kind == kindPoint && fmap pointKind (M.lookup value points) == Just k
+        in if is NextReception then (ReceptionNext t False, found)
+           else case st of
+               ReceptionNext next False -> (if kind == kindEvent then ReceptionNext next True else ReceptionIdle, found)
+               ReceptionNext next True -> (ReceptionIdle, if is Reception then t - next - 2 * cost : found else found)
+               ReceptionIdle -> (ReceptionIdle, found)
 
 -- | What an activation is: a member, a procedure or a call to an operation of the platform with its operation and target.
 data FrameKind = MemberFrame | ProcedureFrame | CallFrame String String
