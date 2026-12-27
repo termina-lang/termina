@@ -19,7 +19,7 @@ Patch versions on either side are interchangeable.
   always in the release profile, with `TERMINA_TRACE=1` in its Makefile, so
   the OSAL compiles its trace recorder. Every member of every module, those
   of the dependencies included, records a point at its entry and before each
-  return or continue, a procedure four around its lock, the branches of an
+  return, continue, reboot or call that does not return, a procedure four around its lock, the branches of an
   `if` or a `match` that open paths one each, and the loop of a task one
   before each reception, the emitter of the event and one after it. A call to
   `alloc` or `free` has a point before it and one after it; a system call
@@ -44,6 +44,10 @@ Patch versions on either side are interchangeable.
   items it falls behind on with a gap record, and a reboot with a gap record
   of no items. If the server stops answering, a command fails after 10 s and
   the buffers that GDB dumps at the end are kept instead, with a warning.
+  When the application stops at its reboot, the reader ends a whole round
+  before the application goes on, since the recorder starts again after it;
+  and if the target stops answering once items have been read, as on a board
+  that does not start again after its reboot, what was read is kept.
   `run.json` says how the trace was read, `live` or `dump`. The tests are
   read in the same way, from the moment they reach `termina__test__init`.
   The reader tries again for up to 5 s to attach while GDB loads the

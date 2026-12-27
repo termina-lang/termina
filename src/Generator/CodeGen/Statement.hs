@@ -11,7 +11,7 @@ import Control.Monad.Except
 import Generator.CodeGen.Common
 import Generator.CodeGen.Expression
 import Generator.CodeGen.Coverage (statementPoint, newPoint, witness, casePoint, currentStatement)
-import Generator.CodeGen.Trace (aroundCall, branchPoint, exitPoint)
+import Generator.CodeGen.Trace (aroundCall, branchPoint, exitPoint, finalExitPoint)
 import EFP.Schedulability.WCEPath.Generator (opensPaths)
 import Utils.Annotations
 import Generator.CodeGen.Types
@@ -1009,10 +1009,12 @@ genBasicBlock (ContinueBlock expr ann) = do
             no_cr (_return Nothing) |>> getLocation ann
         ]
 genBasicBlock (RebootBlock ann) = do
-    return [pre_cr $ termina__exec__reboot @@ [] |>> getLocation ann]
+    exit <- finalExitPoint (getLocation ann)
+    return $ exit ++ [pre_cr $ termina__exec__reboot @@ [] |>> getLocation ann]
 genBasicBlock (NoReturnCall expr ann) = do
+    exit <- finalExitPoint (getLocation ann)
     cExpr <- genExpression expr
-    return [
+    return $ exit ++ [
             pre_cr $ termina__exec__handover @@ [] |>> getLocation ann,
             no_cr cExpr |>> getLocation ann
         ]

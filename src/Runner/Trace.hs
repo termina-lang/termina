@@ -39,11 +39,11 @@ import System.FilePath ((</>), (<.>), takeDirectory)
 import Configuration.Configuration (PlatformCost(..), platformCostName)
 
 import Control.Concurrent (threadDelay)
-import Control.Concurrent.Async (async, wait, waitCatch)
+import Control.Concurrent.Async (async, poll, wait, waitCatch)
 import Control.Monad (void)
 import Control.Monad.Except (ExceptT(..), runExceptT)
 import Control.Monad.IO.Class (liftIO)
-import Data.IORef (IORef, newIORef, readIORef, writeIORef)
+import Data.IORef (IORef, modifyIORef', newIORef, readIORef, writeIORef)
 import qualified Data.Map.Strict as M
 
 import Runner.Elf (readObjects)
@@ -111,9 +111,10 @@ coreItems header buffers
                 gap = BL.toStrict (BB.toLazyByteString (BB.word32LE gapKind <> BB.word32LE (fromIntegral lost .&. 0xFFFFFFFF)))
             in ((if lost > 0 then gap else BS.empty) <> ordered, lost)
 
--- | Reads the trace while the target runs, from the address of the descriptor, in rounds until the flag is set and once more.
-readLive :: XsdbSession -> Integer -> IORef Bool -> IO (Either String Trace)
-readLive session headerAddress stop = runExceptT $ do
+-- | Reads the trace while the target runs, from the address of the descriptor, in rounds until the flag is set and once
+-- more, and counts the rounds it ends.
+readLive :: XsdbSession -> Integer -> IORef Bool -> IORef Integer -> IO (Either String Trace)
+readLive session headerAddress stop rounds = runExceptT $ do
     descriptor <- ExceptT (readMemoryWords session headerAddress 8)
     header <- ExceptT (return (parseHeader (BL.toStrict (BB.toLazyByteString (foldMap BB.word32LE descriptor)))))
     let capacity = fromIntegral (headerItems header) :: Integer
@@ -122,8 +123,18 @@ readLive session headerAddress stop = runExceptT $ do
         cores = [0 .. headerCores header - 1]
     let loop states = do
             stopping <- liftIO (readIORef stop)
-            states' <- mapM (\(n, state) -> (,) n <$> ExceptT (retried (5 :: Int) (roundOf capacity (bufferAt n) state))) states
-            if stopping then return states' else liftIO (threadDelay 20000) >> loop states'
+            attempt <- liftIO (runExceptT
+                (mapM (\(n, state) -> (,) n <$> ExceptT (retried (5 :: Int) (roundOf capacity (bufferAt n) state))) states))
+            case attempt of
+                Right states' -> do
+                    liftIO (modifyIORef' rounds (+ 1))
+                    if stopping then return states' else liftIO (threadDelay 20000) >> loop states'
+                -- | A target that stops answering, as one that does not start again after its reboot, ends the reading with
+                -- what was read, closed by a gap record of no items
+                Left err ->
+                    if any (\(_, (lastRead, _, _)) -> lastRead > 0) states
+                        then return [ (n, (lastRead, out <> gap (0 :: Integer), lost)) | (n, (lastRead, out, lost)) <- states ]
+                        else ExceptT (return (Left err))
     finals <- loop [ (n, (0, mempty, 0)) | n <- cores ]
     return (header, [ (BL.toStrict (BB.toLazyByteString out), lost) | (_, (_, out, lost)) <- finals ])
 
@@ -168,27 +179,36 @@ readLive session headerAddress stop = runExceptT $ do
 -- | The probe of the trace of a run of the binary, and what gives, once the run has ended, the trace read while the
 -- target ran or why it could not be read. The probe dumps the objects of the recorder at the end; with an XSDB command
 -- server, it starts the reading when the binary starts and ends it, with a last round, while the target is stopped and
--- GDB still holds it, before GDB dumps its memory.
+-- GDB still holds it, before GDB dumps its memory; at a reboot it waits for a whole round, since the recorder starts
+-- again after it and the items not read by then are lost.
 traceProbe :: Maybe (String, Int) -> FilePath -> IO (Probe, IO (Maybe (Either String Trace)))
 traceProbe server binary = do
     stop <- newIORef False
+    rounds <- newIORef 0
     reader <- newIORef Nothing
-    let begin = maybe (return ()) (\(host, port) -> async (readFrom host port stop) >>= writeIORef reader . Just) server
+    let begin = maybe (return ()) (\(host, port) -> async (readFrom host port stop rounds) >>= writeIORef reader . Just) server
         end = writeIORef stop True >> readIORef reader >>= maybe (return ()) (void . waitCatch)
+        -- | The round that runs when the target stops may have read its head before, so two rounds have to end
+        drain = readIORef reader >>= maybe (return ()) (\r -> readIORef rounds >>= \seen -> awaitRound r (seen + 2) (250 :: Int))
+        awaitRound r wanted attempts = do
+            now <- readIORef rounds
+            ended <- maybe False (const True) <$> poll r
+            if now >= wanted || attempts <= 0 || ended then return ()
+                else threadDelay 20000 >> awaitRound r wanted (attempts - 1)
         -- | A run that fails before its end leaves the reader running
         collect = writeIORef stop True >> readIORef reader >>= maybe (return Nothing) (fmap Just . wait)
-    return (Probe [] traceObjects begin end, collect)
+    return (Probe [] traceObjects begin end drain, collect)
 
   where
 
     -- | Reads the trace from the address of the descriptor in the binary.
-    readFrom host port stop = do
+    readFrom host port stop rounds = do
         objects <- readObjects binary
         case objects >>= maybe (Left (binary ++ " has no termina__trace__header")) Right . M.lookup "termina__trace__header" of
             Left err -> return (Left err)
             Right address -> withXsdbSession host port $ \session -> runExceptT $ do
                 ExceptT (attachReady session address)
-                ExceptT (readLive session address stop)
+                ExceptT (readLive session address stop rounds)
 
     -- | Attaches to the processor and reads the first word of the descriptor, every half second for up to 5 s while the
     -- debug port does not answer, as right after GDB loads the binary through it
@@ -276,7 +296,7 @@ tracePoints maps = M.fromList . concat <$> mapM pointsOf maps
         return (pid, info position ((,) <$> operation <*> target))
 
     kinds =
-        [ ("entry", Entry), ("exit", Exit), ("branch", Branch), ("E0", E0), ("E1", E1), ("X1", X1), ("X0", X0)
+        [ ("entry", Entry), ("exit", Exit), ("final-exit", FinalExit), ("branch", Branch), ("E0", E0), ("E1", E1), ("X1", X1), ("X0", X0)
         , ("reception", Reception), ("next-reception", NextReception), ("call-start", CallStart), ("call-end", CallEnd) ]
 
 -- | Writes decoded.json in the folder of a run: the cost of a point, the activations discarded, the head and the tail of
@@ -395,7 +415,7 @@ statsValue :: Stats -> Value
 statsValue s = object [ "samples" .= statsSamples s, "worst" .= statsWorst s, "mean" .= statsMean s, "best" .= statsBest s ]
 
 -- | The values of a run for the times of the platform that its test measures, by their names in the file of the timing
--- of the platform: a lock gives its lock and its unlock. A time the decoder does not give yet has no values.
+-- of the platform: a lock gives its lock and its unlock.
 platformValues :: DecodedTrace -> PlatformCost -> [(String, [Integer])]
 platformValues run cost = case cost of
     CostTick -> [(platformCostName cost, runTicks run)]
@@ -407,7 +427,6 @@ platformValues run cost = case cost of
                      , ("un" ++ platformCostName (CostLock kind), map unlockCost (runLocks run)) ]
     CostAlloc _ -> [(platformCostName cost, [ callCost c | c <- runCalls run, callOperation c == "alloc" ])]
     CostFree _ -> [(platformCostName cost, [ callCost c | c <- runCalls run, callOperation c == "free" ])]
-    _ -> []
 
 -- | Merges the times of the platform that a run measures into the file of the timing of the platform of the project,
 -- value by value: with the same versions of termina and of the OSAL, the values of both runs are combined; otherwise the

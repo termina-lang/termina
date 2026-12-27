@@ -121,6 +121,17 @@ spec = do
                                 , Item 1130 1 2, point 1260 1 ]
         `shouldBe` ContextSwitches [] [] [] [710] []
 
+  describe "decodeCore, a member that ends in a reboot" $ do
+    let rebooting = M.insert 16 (PointInfo FinalExit "CWorker" (Just "work") (Just (45, 9)) Nothing) points
+        -- the reception at 100, entry of work at 150, the branch at 160, the point before the reboot at 400 and nothing more
+        decoded = decodeCore rebooting 10 0 [ Item 90 2 7, Item 95 1 3, point 100 1, point 150 2, point 160 3, point 400 16 ]
+    it "gives the sample of the member up to the point before the reboot" $
+      -- 400 - 150 less its two own points, the branch and the exit
+      [ (sampleMember s, sampleSelf s, sampleBranches s) | s <- decodedSamples decoded ]
+        `shouldBe` [(("CWorker", "work"), 230, S.fromList [(27, 9)])]
+    it "leaves nothing open" $
+      decodedDiscarded decoded `shouldBe` 0
+
   describe "eventReceptions" $ do
     it "gives the reception of an event that the task finds in its queue" $
       -- the next reception at 1000, the event and the reception at 1200: 200 - 20

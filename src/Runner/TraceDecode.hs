@@ -28,7 +28,7 @@ import qualified Data.Set as S
 import Data.Word (Word32)
 
 -- | What a point of the generated code marks.
-data PointKind = Entry | Exit | Branch | E0 | E1 | X1 | X0 | Reception | NextReception | CallStart | CallEnd
+data PointKind = Entry | Exit | FinalExit | Branch | E0 | E1 | X1 | X0 | Reception | NextReception | CallStart | CallEnd
   deriving (Eq, Show)
 
 -- | A point of the map: its kind, its class, its member, if any, the start in the source of a branch or an exit,
@@ -493,6 +493,10 @@ decodeCore points cost tickCost items =
                     (stack', st', _) = applyPoint t info [] (before st)
                 in update (\th' -> th' { threadStack = stack', threadPending = Nothing, threadReception = Nothing,
                                          threadDispatch = dispatch }) st'
+            -- | Nothing runs after a member that ends in a reboot: its sample waits for nothing, and its activation ends there
+            (FinalExit, _) ->
+                let (_, st', ended) = applyPoint t info (threadStack th) st
+                in update (const emptyThread) (maybe id emit ended st')
             _ ->
                 let (stack', st', ended) = applyPoint t info (threadStack th) st
                 in case (ended, stack') of
@@ -511,7 +515,9 @@ decodeCore points cost tickCost items =
             pointsOf f = (framePoints f + 1 + frameCalls f) * cost
             (operation, target) = maybe ("", "") id (pointCall info)
             discard = (stack, st { stateDiscarded = stateDiscarded st + 1 }, Nothing)
-        in case (pointKind info, stack) of
+            -- | A final exit ends its member as an exit does
+            kind = if pointKind info == FinalExit then Exit else pointKind info
+        in case (kind, stack) of
             (Entry, _) -> (frame MemberFrame : stack, st, Nothing)
             (E0, _) -> (frame ProcedureFrame : stack, st, Nothing)
             (CallStart, _) -> (frame (CallFrame operation target) : stack, st, Nothing)

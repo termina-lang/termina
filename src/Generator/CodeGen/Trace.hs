@@ -4,6 +4,7 @@
 module Generator.CodeGen.Trace (
     memberPoint,
     exitPoint,
+    finalExitPoint,
     branchPoint,
     aroundCall,
     taskPoint,
@@ -61,6 +62,7 @@ memberPoint kind loc = do
 
         mapped TraceBranch = Just loc
         mapped TraceExit = Just loc
+        mapped TraceFinalExit = Just loc
         mapped _ = Nothing
 
 -- | The point before the return or the continue at the given location.
@@ -76,6 +78,10 @@ aroundCall operation target loc genCall = do
     items <- genCall
     after <- memberPoint (TraceCallEnd operation target) loc
     return (before ++ items ++ after)
+
+-- | The point before the reboot or the call that does not return at the given location.
+finalExitPoint :: Location -> CGenerator [CCompoundBlockItem]
+finalExitPoint = memberPoint TraceFinalExit
 
 -- | The point at the start of a branch, when the branches of its construct open paths.
 branchPoint :: Bool -> Location -> CGenerator [CCompoundBlockItem]
@@ -125,6 +131,7 @@ renderTraceMap terminaVersion source sourceHash mName points =
         kindName kind = case kind of
             TraceEntry -> "entry"
             TraceExit -> "exit"
+            TraceFinalExit -> "final-exit"
             TraceBranch -> "branch"
             TraceE0 -> "E0"
             TraceE1 -> "E1"

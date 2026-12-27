@@ -27,25 +27,28 @@ data GdbTarget =
   deriving (Eq, Show)
 
 -- | What an instrumentation asks of a run under GDB: the arrays, with their sizes, set to zero when the binary starts
--- and dumped when it stops, the objects dumped when it stops, and what to do at each of the two moments, with the
--- target stopped. The probes of two instrumentations are put together with <>.
+-- and dumped when it stops, the objects dumped when it stops, and what to do when it starts, when it stops, and each
+-- time it reaches its reboot and before it goes on, with the target stopped. The probes of two instrumentations are put
+-- together with <>.
 data Probe = Probe {
     probeArrays :: [(String, Integer)],
     probeObjects :: [String],
     probeAtStart :: IO (),
-    probeAtStop :: IO ()
+    probeAtStop :: IO (),
+    probeAtReboot :: IO ()
   }
 
 instance Semigroup Probe where
     a <> b = Probe (probeArrays a ++ probeArrays b) (probeObjects a ++ probeObjects b)
                    (probeAtStart a >> probeAtStart b) (probeAtStop a >> probeAtStop b)
+                   (probeAtReboot a >> probeAtReboot b)
 
 instance Monoid Probe where
     mempty = noProbe
 
 -- | The probe of a run without instrumentation.
 noProbe :: Probe
-noProbe = Probe [] [] (return ()) (return ())
+noProbe = Probe [] [] (return ()) (return ()) (return ())
 
 -- | Where the run ended
 data GdbEnd =
@@ -108,13 +111,14 @@ interrupt session = do
     _ <- command session "-exec-interrupt"
     maybe False (const True) <$> awaitStop session (Just answerLimit)
 
--- | With the target stopped at the end of the run, runs the stop of the probe and dumps its arrays and its objects.
+-- | With the target stopped at the end of the run, runs the stop of the probe and dumps its arrays and its objects. The
+-- objects that cannot be dumped are left out, since the probe may have read them while the target ran.
 collect :: Session -> FilePath -> Probe -> [(String, Integer)] -> IO (Either String ([(String, BS.ByteString)], [(String, BS.ByteString)]))
 collect session folder probe linked = do
     probeAtStop probe
     flags <- dumpArrays session folder linked
     objects <- dumpObjects session folder (probeObjects probe)
-    return ((,) <$> flags <*> objects)
+    return ((\f -> (f, either (const []) id objects)) <$> flags)
 
 -- | Runs the binary of a test once under GDB, with the case to select, the timeout from the stop at
 -- termina__test__init and the probe of its instrumentation
@@ -228,6 +232,7 @@ runAppGdb (GdbSetup gdb binary target folder logFile) seconds probe =
                 ("breakpoint-hit", Just "termina__exec__reboot") -> do
                     dumped <- dumpArrays session folder linked
                     _ <- clearArrays session linked
+                    probeAtReboot probe
                     continued <- command session "-exec-continue"
                     case (dumped, continued) of
                         (Left err, _) -> return (Left err)

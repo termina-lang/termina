@@ -76,6 +76,8 @@ emptyCoverageState = CoverageState 0 0 [] ""
 -- | What a point of the trace marks.
 data TracePointKind =
     TraceEntry | TraceExit | TraceBranch
+    -- | Before a reboot or a call that does not return, the exit of a member after which nothing runs
+    | TraceFinalExit
     -- | Before the lock, after it, before the unlock and after it, in a procedure
     | TraceE0 | TraceE1 | TraceX1 | TraceX0
     -- | In the loop of a task, after a message is received and before the next one
