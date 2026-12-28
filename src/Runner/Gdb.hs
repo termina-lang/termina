@@ -6,13 +6,14 @@
 -- instrumentation asks in the same way. It runs a board through its GDB
 -- server, and a posix binary under the native gdb.
 module Runner.Gdb (
-    GdbTarget(..), GdbSetup(..), GdbEnd(..), GdbRun(..), runGdb, AppRun(..), runAppGdb, Probe(..), noProbe
+    GdbTarget(..), GdbSetup(..), GdbEnd(..), GdbRun(..), runGdb, AppRun(..), runAppGdb, Probe(..), noProbe, Dumped
 ) where
 
 import Runner.Mi
 
 import Control.Exception (AsyncException(UserInterrupt), IOException, catch, finally, throwIO, try)
 import qualified Data.ByteString as BS
+import Data.IORef (IORef, atomicModifyIORef', newIORef)
 import Data.List (intercalate)
 import GHC.Clock (getMonotonicTime)
 import System.FilePath ((</>), (<.>))
@@ -63,7 +64,7 @@ data GdbRun = GdbRun {
     gdbRecord :: BS.ByteString, -- ^ the header followed by the area
     gdbBacktrace :: [String], -- ^ the frames at termina__exec__reboot
     gdbCoverage :: [(String, BS.ByteString)], -- ^ the bytes of each array of the coverage, by its symbol
-    gdbObjects :: [(String, BS.ByteString)] -- ^ the bytes of each object dumped at the end, by its symbol
+    gdbObjects :: Dumped -- ^ the bytes of each object dumped at the end, by its symbol
   } deriving (Eq, Show)
 
 -- | The seconds to reach termina__test__init, which include the load of the binary
@@ -74,9 +75,9 @@ startLimit = 120
 answerLimit :: Int
 answerLimit = 10
 
--- | A session of GDB: its input, its output and the log of every line it
--- writes; each command waits for its result before the next is sent
-data Session = Session Handle Handle Handle
+-- | A session of GDB: its input, its output, the log of every line it writes, and the token of its last command;
+-- each command waits for the result that carries its token before the next is sent
+data Session = Session Handle Handle Handle (IORef Integer)
 
 -- | What a run under GDB is given: the GDB to run, the binary, where it runs, the folder of its dumps and the file of
 -- the log of GDB.
@@ -111,14 +112,17 @@ interrupt session = do
     _ <- command session "-exec-interrupt"
     maybe False (const True) <$> awaitStop session (Just answerLimit)
 
--- | With the target stopped at the end of the run, runs the stop of the probe and dumps its arrays and its objects. The
--- objects that cannot be dumped are left out, since the probe may have read them while the target ran.
-collect :: Session -> FilePath -> Probe -> [(String, Integer)] -> IO (Either String ([(String, BS.ByteString)], [(String, BS.ByteString)]))
+-- | The objects that a probe asks to dump at the end of a run, by their symbols, or why they could not be dumped, which
+-- does not fail the run, since the probe may have read them while the target ran.
+type Dumped = Either String [(String, BS.ByteString)]
+
+-- | With the target stopped at the end of the run, runs the stop of the probe and dumps its arrays and its objects.
+collect :: Session -> FilePath -> Probe -> [(String, Integer)] -> IO (Either String ([(String, BS.ByteString)], Dumped))
 collect session folder probe linked = do
     probeAtStop probe
     flags <- dumpArrays session folder linked
     objects <- dumpObjects session folder (probeObjects probe)
-    return ((\f -> (f, either (const []) id objects)) <$> flags)
+    return ((\f -> (f, objects)) <$> flags)
 
 -- | Runs the binary of a test once under GDB, with the case to select, the timeout from the stop at
 -- termina__test__init and the probe of its instrumentation
@@ -196,7 +200,7 @@ data AppRun = AppRun {
     appEnd :: String,
     appReboots :: Int,
     appCoverage :: [(String, BS.ByteString)],
-    appObjects :: [(String, BS.ByteString)]
+    appObjects :: Dumped
   } deriving (Eq, Show)
 
 -- | Runs the application under GDB up to a Ctrl-C, the timeout or its end, with the probe of its instrumentation, whose
@@ -247,7 +251,7 @@ runAppGdb (GdbSetup gdb binary target folder logFile) seconds probe =
                     either (return . Left) (const (watch session deadline linked False reboots gathered)) continued
                 ("signal-received", _) -> afterStop session linked reboots gathered
                     ("signal " ++ maybe "" id (miText "signal-name" (stopResults stop)))
-                _ -> return (Right (AppRun (describeStop stop) reboots gathered []))
+                _ -> return (Right (AppRun (describeStop stop) reboots gathered (Right [])))
 
     interrupted session linked reboots gathered why = do
         _ <- interrupt session
@@ -274,7 +278,8 @@ withSession gdb binary logFile ownGroup run = do
             withFile logFile WriteMode $ \logHandle -> do
                 hSetBuffering input LineBuffering
                 hClose errors
-                let session = Session input output logHandle
+                tokens <- newIORef 0
+                let session = Session input output logHandle tokens
                 run session `finally` do
                     _ <- try (command session "-gdb-exit") :: IO (Either IOException (Either String [(String, MiValue)]))
                     ended <- timeout (answerLimit * 1000000) (waitForProcess process)
@@ -348,11 +353,13 @@ sequenceAll session commands =
                 Left err -> return (Left (c ++ ": " ++ err))
                 Right _ -> sequenceAll session rest
 
--- | Sends a command and waits for its result
+-- | Sends a command with a token of its own and waits for the result that carries it, so that the late result of a
+-- command that got no answer in time is not taken for the result of the next one
 command :: Session -> String -> IO (Either String [(String, MiValue)])
-command session@(Session input _ _) text = do
-    hPutStrLn input text
-    answer <- awaitRecord session (Just answerLimit) isResult
+command session@(Session input _ _ tokens) text = do
+    token <- atomicModifyIORef' tokens (\last' -> (last' + 1, last' + 1))
+    hPutStrLn input (show token ++ text)
+    answer <- awaitRecord session (Just answerLimit) (isResultOf token)
     return $ case answer of
         Just (MiResult _ "error" results) -> Left (maybe "error" id (miText "msg" results))
         Just (MiResult _ _ results) -> Right results
@@ -360,8 +367,8 @@ command session@(Session input _ _) text = do
 
   where
 
-    isResult r = case r of
-        MiResult _ _ _ -> True
+    isResultOf token r = case r of
+        MiResult (Just answered) _ _ -> answered == token
         _ -> False
 
 data Stop = Stop {
@@ -396,7 +403,7 @@ describeStop s =
 -- | Reads the lines of GDB, writing each one to the log, up to the first that
 -- the predicate takes, or nothing at the limit or at the end of the output
 awaitRecord :: Session -> Maybe Int -> (MiRecord -> Bool) -> IO (Maybe MiRecord)
-awaitRecord (Session _ output logHandle) limit wanted =
+awaitRecord (Session _ output logHandle _) limit wanted =
     let loop = do
             line <- try (hGetLine output) :: IO (Either IOException String)
             case line of

@@ -139,6 +139,12 @@ Patch versions on either side are interchangeable.
 
 - The editor finds the declaration of a `constexpr` from its uses, lists the
   uses among its references, and shows their type on hover.
+- A command sent to GDB waits for the result that carries its own token, and
+  a command to the XSDB server that gets no answer in time ends its
+  connection and opens another: the late answer of a command is no longer
+  taken for the answer of the next one.
+- When the objects of the trace cannot be dumped at the end of a run, the
+  message that says the trace was not kept gives the reason.
 
 ## [0.8.0] - 2026-11-27
 

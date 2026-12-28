@@ -47,7 +47,7 @@ import Data.IORef (IORef, modifyIORef', newIORef, readIORef, writeIORef)
 import qualified Data.Map.Strict as M
 
 import Runner.Elf (readObjects)
-import Runner.Gdb (Probe(..))
+import Runner.Gdb (Dumped, Probe(..))
 import Runner.TraceDecode
 import Runner.Xsdb (XsdbSession, attachToProcessor, readMemoryWords, withXsdbSession)
 import Utils.Compression (gzip)
@@ -229,12 +229,12 @@ traceProbe server binary = do
 
 -- | How the trace of a run was read and the trace: the one read live, or the buffers dumped at the end, with a warning
 -- when the reading live failed.
-chosenTrace :: Maybe (Either String Trace) -> [(String, BS.ByteString)] -> (String, Either String Trace, Maybe String)
+chosenTrace :: Maybe (Either String Trace) -> Dumped -> (String, Either String Trace, Maybe String)
 chosenTrace live dumped = case live of
     Just (Right trace) -> ("live", Right trace, Nothing)
-    Just (Left err) -> ("dump", traceOf dumped,
+    Just (Left err) -> ("dump", dumped >>= traceOf,
         Just ("the trace could not be read live, and the buffers dumped at the end are kept: " ++ err))
-    Nothing -> ("dump", traceOf dumped, Nothing)
+    Nothing -> ("dump", dumped >>= traceOf, Nothing)
 
 -- | The items read of a core, without its gap records.
 itemsRead :: BS.ByteString -> Integer

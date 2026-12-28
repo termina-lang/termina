@@ -23,7 +23,7 @@ import Runner.Analysis (TestResult(TestResult), CaseResult(..), Run(..), RunEnd(
 import qualified Runner.Analysis as A
 import Runner.Descriptor (Descriptor(..), DescriptorCase, Symbols(..), readDescriptor)
 import qualified Runner.Descriptor as D
-import Runner.Gdb (GdbEnd(..), GdbRun(..), GdbSetup(..), Probe, runGdb)
+import Runner.Gdb (Dumped, GdbEnd(..), GdbRun(..), GdbSetup(..), Probe, runGdb)
 import Runner.Target (Servers, Target(..), Launcher(..), resolveServers, targetOf)
 import Runner.Posix (PosixRun(..), runPosix)
 import Runner.Record (Header(..), Layout, decodeHeader, decodeRecords, headerSize, platformLayout, relocate)
@@ -333,7 +333,7 @@ runDeployment console withGdb report instrument servers mode deployment = do
             stamp <- stampAddress binary
             either (putStrLn . warnMessage console) (const (return ())) stamp
             let run p@(Planned selected _ _ _) = case mode of
-                    Recorded given -> fmap (\r -> (r, KeptRun selected "" [] [] Nothing))
+                    Recorded given -> fmap (\r -> (r, KeptRun selected "" [] (Right []) Nothing))
                         <$> readRecord (platformLayout plt) descriptor (either (const Nothing) Just stamp) given
                     _ -> targetPrepare target >>= either (return . Left) (const (do
                         (probe, readLiveTrace) <- instrumentProbe instrument
@@ -435,10 +435,10 @@ readRecord layout descriptor stamp folder = do
 -- | Runs the binary once and decodes its record, without the load offset in its addresses; under GDB, with the probe of
 -- its instrumentation, whose flags of the coverage and objects dumped it gives
 execute :: TerminaConfig -> Launcher -> Layout -> Descriptor -> FilePath -> Maybe Integer -> Probe -> Planned
-        -> IO (Either String ((Run, Header), ([(String, BS.ByteString)], [(String, BS.ByteString)])))
+        -> IO (Either String ((Run, Header), ([(String, BS.ByteString)], Dumped)))
 execute config launcher layout descriptor binary stamp probe (Planned selected cases recordFile logFile) = do
     ran <- case launcher of
-        AsProcess -> fmap (\r -> (fromProcess r, ([], []))) <$>
+        AsProcess -> fmap (\r -> (fromProcess r, ([], Right []))) <$>
             runPosix layout binary recordFile logFile (recordCapacity config) selected (descriptorTimeout descriptor)
         UnderGdb gdb target -> fmap (\r -> (fromGdb r, (gdbCoverage r, gdbObjects r))) <$>
             runGdb (GdbSetup gdb binary target (takeDirectory recordFile) logFile) selected (descriptorTimeout descriptor) probe

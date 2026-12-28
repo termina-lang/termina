@@ -50,5 +50,9 @@ spec = do
         `shouldBe` Right [(items [7], 0), (items [8, 9], 0)]
     it "rejects buffers of another size than the descriptor gives" $
       coreItems header (buffer 1 [0, 0]) `shouldSatisfy` either (const True) (const False)
+    it "keeps the trace read live though the dump at the end failed" $
+      chosenTrace (Just (Right (header, [(items [1], 0)]))) (Left "no memory") `shouldBe` ("live", Right (header, [(items [1], 0)]), Nothing)
+    it "gives why the dump at the end failed when no trace was read live" $
+      chosenTrace Nothing (Left "the objects could not be dumped") `shouldBe` ("dump", Left "the objects could not be dumped", Nothing)
     it "counts the items read without the gap records" $
       itemsRead (bytesOf (BB.word32LE 15 <> BB.word32LE 2) <> items [2, 3] <> bytesOf (BB.word32LE 15 <> BB.word32LE 1) <> items [5]) `shouldBe` 3

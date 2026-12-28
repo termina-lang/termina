@@ -15,7 +15,7 @@ import Command.Utils
 import Configuration.Configuration
 import Configuration.Platform (Platform)
 import Runner.Coverage (coverageArrays, coverageProbe, linkedArrays, readMaps, writeAppResult, writeTestResult)
-import Runner.Gdb (Probe, noProbe)
+import Runner.Gdb (Dumped, Probe, noProbe)
 import Runner.Target (Servers, liveTraceServer)
 import Runner.Trace (Trace, chosenTrace, traceProbe)
 
@@ -31,7 +31,7 @@ data KeptRun = KeptRun {
     keptCase :: Integer,
     keptEnd :: String,
     keptFlags :: [(String, BS.ByteString)],
-    keptObjects :: [(String, BS.ByteString)],
+    keptObjects :: Dumped,
     keptLive :: Maybe (Either String Trace)
   }
 
