@@ -53,7 +53,11 @@ data Sample = Sample {
     sampleSelf :: Integer,
     sampleBranches :: S.Set (Int, Int),
     -- | The instant of its entry, to find it in the trace
-    sampleAt :: Integer
+    sampleAt :: Integer,
+    -- | The interrupts taken during it, outside the members it calls
+    sampleInterrupts :: Int,
+    -- | The times its thread left the processor during it, outside the members it calls
+    sampleSwitches :: Int
   } deriving (Eq, Show)
 
 -- | The costs of the lock and of the unlock of a call to a procedure, in cycles.
@@ -397,7 +401,10 @@ data Frame = Frame {
     framePoints :: Integer,
     -- | Its calls, each of which leaves in it the head of its first point and the tail of its last one
     frameCalls :: Integer,
-    frameBranches :: S.Set (Int, Int)
+    frameBranches :: S.Set (Int, Int),
+    -- | The interrupts taken and the times its thread left the processor while it was the innermost activation
+    frameInterrupts :: Int,
+    frameSwitches :: Int
   }
 
 -- | The sample of an action that has ended with nothing open, which waits for what the thread does next:
@@ -497,9 +504,20 @@ decodeCore points cost tickCost items =
     -- | The innermost window ends: the activations of handlers left open in it are discarded, and the activation it
     -- interrupted does not count its cycles, be it a handler in the window around it or the thread
     closeInterrupt t st = case stateInterrupts st of
-        w : outer -> excludeOutside (t - windowStart w)
-            st { stateInterrupts = outer, stateDiscarded = stateDiscarded st + length (windowFrames w) }
+        w : outer -> interrupted (excludeOutside (t - windowStart w)
+            st { stateInterrupts = outer, stateDiscarded = stateDiscarded st + length (windowFrames w) })
         [] -> st
+
+    -- | The innermost activation outside the windows open counts one interrupt more
+    interrupted st =
+        let count f = f { frameInterrupts = frameInterrupts f + 1 }
+        in case stateInterrupts st of
+            o : rest -> st { stateInterrupts = o { windowFrames = onTop count (windowFrames o) } : rest }
+            [] -> onThread (stateCurrent st) (\th -> th { threadStack = onTop count (threadStack th) }) st
+
+    onTop f stack = case stack of
+        top : rest -> f top : rest
+        [] -> []
 
     excludeInCurrent cycles st = onThread (stateCurrent st) (excludeThread cycles) st
 
@@ -519,7 +537,10 @@ decodeCore points cost tickCost items =
     switchTo t heir st =
         let away = onThread (stateCurrent st) (\th -> th { threadAway = Just t }) st
             back th = case threadAway th of
-                Just since -> (excludeThread (t - since) th) { threadAway = Nothing }
+                Just since ->
+                    let returned = excludeThread (t - since) th
+                    in returned { threadAway = Nothing
+                                , threadStack = onTop (\f -> f { frameSwitches = frameSwitches f + 1 }) (threadStack returned) }
                 Nothing -> th
         in onThread heir back away { stateCurrent = heir }
 
@@ -575,7 +596,7 @@ decodeCore points cost tickCost items =
     -- | Applies a point to a stack of activations, and gives the sample of the member it ends, if any
     applyPoint t info stack st =
         let member = (pointClass info, maybe "" id (pointMember info))
-            frame kind = Frame member kind t Nothing Nothing 0 0 0 S.empty
+            frame kind = Frame member kind t Nothing Nothing 0 0 0 S.empty 0 0
             -- | The activation that called takes away the interval of the one that ends, and counts the call
             returnTo cycles rest = case excludeTop cycles rest of
                 f' : others -> f' { frameCalls = frameCalls f' + 1 } : others
@@ -602,7 +623,8 @@ decodeCore points cost tickCost items =
                  st, Nothing)
             (Exit, f : rest) | frameMember f == member && frameKind f == MemberFrame ->
                 let self = (t - frameStart f) - frameExcluded f - pointsOf f
-                in (returnTo (t - frameStart f) rest, st, Just (Sample member self (frameBranches f) (frameStart f)))
+                in (returnTo (t - frameStart f) rest, st,
+                    Just (Sample member self (frameBranches f) (frameStart f) (frameInterrupts f) (frameSwitches f)))
             (X0, f : rest) | frameMember f == member && frameKind f == ProcedureFrame ->
                 case (frameBody f, frameBodyEnd f) of
                     -- | Each phase takes away only what was excluded during it
@@ -611,7 +633,8 @@ decodeCore points cost tickCost items =
                             lock = (e1 - frameStart f) - beforeBody - cost
                             unlock = (t - x1) - (frameExcluded f - beforeUnlock) - cost
                         in (returnTo (t - frameStart f) rest,
-                            st { stateSamples = Sample member self (frameBranches f) e1 : stateSamples st,
+                            st { stateSamples = Sample member self (frameBranches f) e1 (frameInterrupts f) (frameSwitches f)
+                                     : stateSamples st,
                                  stateLocks = LockSample member lock unlock : stateLocks st },
                             Nothing)
                     _ -> discard

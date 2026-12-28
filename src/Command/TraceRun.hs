@@ -9,8 +9,9 @@ module Command.TraceRun (
 import Command.Provenance (buildInfo, terminaVersion)
 import Command.Utils
 import Configuration.Configuration
-import Runner.Trace (Trace, decodeTrace, mergePlatformTiming, platformTick, tracePoints, writeDecoded, writeTraceRun)
-import Utils.InstrumentationMap (readModuleMaps)
+import Runner.Trace (DecodedTrace(..), Trace, decodeTrace, mergePlatformTiming, platformTick, tracePoints, writeDecoded, writeTraceRun)
+import Runner.TraceMembers (memberTimes, membersSummary, readMemberModels)
+import Utils.InstrumentationMap (ModuleMap(..), readModuleMaps)
 
 import Control.Monad (unless, when)
 import Data.Aeson (Key, Value(..), eitherDecode)
@@ -53,8 +54,12 @@ keepTrace console config runName fields trace = do
                     when (tick == Nothing) $ putStrLn (warnMessage console (labelOf config
                         ++ ": no timing of the platform gives the head and the tail of the tick, which stay in the activations it interrupts"))
                     let run = decodeTrace points tick (header, cores)
-                    file <- writeDecoded folder run
+                    -- | The paths of the members, from the files that the build wrote
+                    models <- readMemberModels (efpFolder config) (map mapModule moduleMaps)
+                    let members = memberTimes models (runSamples run)
+                    file <- writeDecoded folder run members
                     putStrLn (infoMessage console ("The trace decoded is in " ++ file))
+                    mapM_ putStrLn (membersSummary (runFrequency run) members)
                     unless (null (platformTiming config)) $ do
                         missing <- mergePlatformTiming timingFile (T.unpack (platform config)) terminaVersion osal
                             (takeFileName folder) (platformTiming config) run

@@ -14,6 +14,7 @@ module Command.Sources (
     withTexts,
     buildSources,
     dependencyModulesOf,
+    testModulesOf,
     lookupModule,
     hiddenMessage,
     notExportedMessage,
@@ -249,6 +250,13 @@ dependencyModulesOf :: Sources -> S.Set QualifiedName
 dependencyModulesOf sources = S.fromList
     [ dropExtension (makeRelative (folderPath folder) file)
     | folder <- sources, Just _ <- [folderPackage folder], file <- ML.keys (folderModules folder)
+    , addTrailingPathSeparator (folderPath folder) `isPrefixOf` file, takeExtension file == ".fin" ]
+
+-- | The modules of the test of a build, its main module and those of its src/, which belong to no model of the project.
+testModulesOf :: Sources -> S.Set QualifiedName
+testModulesOf sources = S.fromList
+    [ dropExtension (makeRelative (folderPath folder) file)
+    | folder <- sources, TestOf _ <- [folderOwner folder], file <- ML.keys (folderModules folder)
     , addTrailingPathSeparator (folderPath folder) `isPrefixOf` file, takeExtension file == ".fin" ]
 
 data Lookup =

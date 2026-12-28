@@ -169,6 +169,10 @@ spec = do
     it "takes from work its children, the window of the tick, the time away, the handler and its points" $
       -- (3000 - 150) - (10 + 490 + 80 + 30) - 3 * 10: its entry and exit, its branch and its call to add are 3 points
       sampleOf ("CWorker", "work") `shouldBe` [(2210, S.fromList [(27, 9)])]
+    it "counts the interrupts and the times away from the processor of each sample" $
+      -- work takes the tick and the interrupt 5, and leaves the processor once; add and tick take nothing
+      [ (sampleMember s, sampleInterrupts s, sampleSwitches s) | s <- decodedSamples decoded ]
+        `shouldMatchList` [ (("CWorker", "work"), 2, 1), (("CAccumulator", "add"), 0, 0), (("CTick", "tick"), 0, 0) ]
     it "gives the dispatch of the activation to the action it led to" $
       -- 20 from the reception to the entry of work and 40 from its exit back to the loop
       [ (dispatchAction d, dispatchCost d) | d <- decodedDispatches decoded ] `shouldBe` [(("CWorker", "work"), 60)]

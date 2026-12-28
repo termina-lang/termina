@@ -64,6 +64,16 @@ Patch versions on either side are interchangeable.
   to the exit of the action), from the exit of an interrupt to the
   reception of the task it wakes, and from the last exit of the routines of
   the clock to the reception of the task that the tick wakes.
+- `termina trace` prints the execution time of each member by path, and
+  `decoded.json` holds it under `members`, with the hash of the member: the
+  samples of each path with their worst, mean and best self time, the worst
+  of the samples with no interrupt and no time away from the processor, and
+  the interrupts and the times away of the rest. A path is measured by the
+  samples that went through all its branches; those that skipped one, as an
+  `if` without `else` that was not entered, are counted apart.
+- Every build writes `efp/<module>.twcep.json` for the modules of `src/`
+  that it loads, also the builds of the tests and those with coverage or
+  with the trace, so a library has the paths of its modules.
 - `termina run`, `termina coverage` and `termina trace` report the cause of
   each reboot of the application, taken from its stack at the reboot: the
   exception raised by the OSAL, or the member that executed the `reboot`

@@ -14,7 +14,7 @@ module Runner.Trace (
     chosenTrace,
     writeTraceRun,
     tracePoints,
-    DecodedTrace,
+    DecodedTrace(..),
     decodeTrace,
     platformTick,
     writeDecoded,
@@ -49,6 +49,7 @@ import qualified Data.Map.Strict as M
 import Runner.Elf (readObjects)
 import Runner.Gdb (Dumped, Probe(..))
 import Runner.TraceDecode
+import Runner.TraceMembers (MemberTimes, membersValue)
 import Runner.Xsdb (XsdbSession, attachToProcessor, readMemoryWords, withXsdbSession)
 import Utils.Compression (gzip)
 import Utils.Hash (sha256Hex)
@@ -303,11 +304,10 @@ tracePoints maps = M.fromList . concat <$> mapM pointsOf maps
 -- the tick subtracted with their file, the dispatch of each port, and the costs of the platform seen in the run, the
 -- head and the tail of the tick, the interrupt switch of each interrupt raised inside a procedure, the context switches
 -- around a send and from an interrupt to the task it wakes, the reception of each event that a task finds in its queue,
--- the lock and the
--- unlock of each procedure and each call to the platform, each with its samples and its worst, mean and best values in
--- seconds.
-writeDecoded :: FilePath -> DecodedTrace -> IO FilePath
-writeDecoded folder run = do
+-- the lock and the unlock of each procedure and each call to the platform, each with its samples and its worst, mean and
+-- best values in seconds; and the times of the members by path.
+writeDecoded :: FilePath -> DecodedTrace -> M.Map (String, String) MemberTimes -> IO FilePath
+writeDecoded folder run members = do
     let byName f values = M.fromListWith (flip (++)) [ (k, [v]) | (k, v) <- map f values ]
         name (cls, member) = cls ++ "." ++ member
         stats = fmap statsValue . runStats run
@@ -332,12 +332,14 @@ writeDecoded folder run = do
             , [ "discarded" .= runDiscarded run ]
             , [ "tick-subtracted" .= object [ "seconds" .= s, "from" .= from ] | Just (from, s) <- [runTickSubtracted run] ]
             , [ "dispatches" .= M.mapMaybe stats (byName (\d -> (name (dispatchAction d), dispatchCost d)) (runDispatches run)) ]
-            , [ "platform" .= platformTimes ] ]
+            , [ "platform" .= platformTimes ]
+            , [ "members" .= membersValue (runFrequency run) members ] ]
         file = folder </> "decoded.json"
         keys = ["point", "discarded", "tick-subtracted", "seconds", "from", "dispatches", "platform", "tick", "isr-switch", "context-switch", "event-reception", "interrupt-windows",
                 "timer-to-task", "interrupt-to-task", "timer-handler", "interrupt-handler", "between-timers", "in", "out",
                 "from-irq", "from-tick", "around", "locks", "lock", "unlock",
-                "calls", "samples", "worst", "mean", "best"]
+                "calls", "members", "hash", "paths", "samples", "worst", "mean", "best", "clean", "interrupts", "switches", "skipped",
+                "unassigned"]
     BL.writeFile file (encodePretty' defConfig { confCompare = keyOrder keys } result)
     return file
 
@@ -358,6 +360,7 @@ data DecodedTrace = DecodedTrace {
     runLocks :: [LockSample],
     runCalls :: [CallSample],
     runDispatches :: [DispatchSample],
+    runSamples :: [Sample],
     runDiscarded :: Int,
     runFrequency :: Integer,
     runTickSubtracted :: Maybe (FilePath, Double)
@@ -383,7 +386,7 @@ decodeTrace points tick (header, cores) =
                   (concat [ r | (_, _, (_, _, _, r)) <- decoded ])
                   (InterruptWindows (windows windowsTimerToTask) (windows windowsInterruptToTask) (windows windowsTimerHandler)
                                     (windows windowsInterruptHandler) (windows windowsBetweenTimers))
-                  (every decodedLocks) (every decodedCalls) (every decodedDispatches)
+                  (every decodedLocks) (every decodedCalls) (every decodedDispatches) (every decodedSamples)
                   (sum [ decodedDiscarded d | (_, d, _) <- decoded ]) (headerFrequency header) tick
 
 -- | The head and the tail of the tick of a platform, the best value of the first of the files of its timing that has

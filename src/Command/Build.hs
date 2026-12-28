@@ -13,7 +13,7 @@ import Configuration.Manifest
 import Configuration.Local (localFolderOf)
 import Command.Dependencies (Fetching(..), FetchingCommand(..))
 import Command.Project (Dependencies(..), loadProject)
-import Command.Sources (LoadedProject(..), Sources, buildSources, dependencyModulesOf, localFolders)
+import Command.Sources (LoadedProject(..), Sources, buildSources, dependencyModulesOf, localFolders, testModulesOf)
 import Command.Utils
 import Control.Exception (IOException, try)
 import Data.Maybe (fromMaybe, isJust)
@@ -201,11 +201,12 @@ buildCmdArgsParser = BuildCmdArgs
     trim = f . f
       where f = reverse . dropWhile isSpace
 
--- | Writes the file of the paths of each module of the project, not of its dependencies, that has members with a body.
+-- | Writes the file of the paths of each module of the project, not of its dependencies nor of a test, that has members
+-- with a body.
 genTWCEPFiles ::
   Output
   -> TerminaConfig
-  -- | The modules of the dependencies
+  -- | The modules of the dependencies and of the test
   -> S.Set QualifiedName
   -> ElaboratedProject
   -> IO ()
@@ -629,10 +630,9 @@ generateDeployment console (BuildCmdArgs _ genCmpDiag _ _ _ _ _) project deploym
       when (isInstrumented outConfig) $
         removeStaleFiles (out </> "map") [".json"] [out </> "map" </> m <.> "json" | m <- withSource, instrumented m]
     genChecksReportFile config loweredProject checksReports
-    -- | Only the application without instrumentation writes the files of the paths
-    when (deploymentKind config == ApplicationBuild && not (isInstrumented config)) $ do
-      logDebug console "Generating transactional worst-case execution paths"
-      genTWCEPFiles console config (dependencyModulesOf sources) elaboratedProject
+    -- | Every build writes the files of the paths of the modules of the project that it loads
+    logDebug console "Generating transactional worst-case execution paths"
+    genTWCEPFiles console config (S.union (dependencyModulesOf sources) (testModulesOf sources)) elaboratedProject
     case genCmpDiag of
       Nothing -> return ()
       Just param -> do
