@@ -1,4 +1,5 @@
 {-# LANGUAGE DeriveFunctor  #-}
+{-# LANGUAGE DeriveFoldable #-}
 {-# LANGUAGE StandaloneDeriving #-}
 {-# LANGUAGE FlexibleContexts #-}
 {-# LANGUAGE UndecidableInstances #-}
@@ -30,32 +31,32 @@ data MatchCase' ty expr obj a = MatchCase
   , matchBVars      :: [Ident a] -- ^ variables the variant binds
   , matchBody       :: Block' ty expr obj a
   , matchAnnotation :: a
-  } deriving (Functor)
+  } deriving (Functor, Foldable)
 
 data DefaultCase' ty expr obj a = DefaultCase
   (Block' ty expr obj a)
   a
-  deriving (Functor)
+  deriving (Functor, Foldable)
 
 data CondIf' ty expr obj a = CondIf
   {
     condIfCond       :: expr a
   , condIfBody       :: Block' ty expr obj a
   , condIfAnnotation :: a
-  } deriving (Functor)
+  } deriving (Functor, Foldable)
 
 data CondElse' ty expr obj a = CondElse
   {
     condElseBody       :: Block' ty expr obj a
   , condElseAnnotation :: a
-  } deriving (Functor)
+  } deriving (Functor, Foldable)
 
 data CondElseIf' ty expr obj a = CondElseIf
   {
     condElseIfCond       :: expr a
   , condElseIfBody       :: Block' ty expr obj a
   , condElseIfAnnotation :: a
-  } deriving (Functor)
+  } deriving (Functor, Foldable)
 
 data Statement' ty expr obj a =
   -- | Declaration statement
@@ -76,7 +77,7 @@ data Statement' ty expr obj a =
   | DiscardStmt
     (expr a) -- ^ expression
     a
-  deriving (Functor)
+  deriving (Functor, Foldable)
 
 data BasicBlock' ty expr obj a =
     -- | If-else-if basic block
@@ -179,7 +180,7 @@ data BasicBlock' ty expr obj a =
         Identifier -- ^ name of the system call
         [expr a] -- ^ list of arguments
         a
-    deriving (Functor)
+    deriving (Functor, Foldable)
 
 -- | The annotation of a basic block, which is the one of the statement it
 -- comes from. A regular block has none, since each of its statements keeps
@@ -216,7 +217,7 @@ data Block' ty expr obj a
     blockBody :: [BasicBlock' ty expr obj a],
     blockAnnotation :: a
   }
-  deriving (Functor)
+  deriving (Functor, Foldable)
 
 deriving instance (Show (ty a), Show (expr a), Show (obj a), Show a) => Show (MatchCase' ty expr obj a)
 deriving instance (Show (ty a), Show (expr a), Show (obj a), Show a) => Show (DefaultCase' ty expr obj a)

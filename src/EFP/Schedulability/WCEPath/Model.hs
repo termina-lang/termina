@@ -34,7 +34,7 @@ import EFP.Schedulability.WCEPath.Generator (genTransactionalWCEPS)
 import EFP.Schedulability.WCEPath.Types
 import Core.Tree (Child'(..), childExpressionsOf, indexExpressionsOf)
 import Elaboration.AST
-import Semantic.Types (SemanticAnn)
+import Semantic.Types (SemanticAnn, getTypeSemAnn)
 import Utils.Annotations (QualifiedName)
 import Utils.Hash (sha256Hex)
 
@@ -65,8 +65,9 @@ instance FromJSON PathsFile where
                 namedPaths <- mapM (withObject "path" (\p -> (,) <$> p .: "name" <*> p .: "blocks")) paths
                 return ((cls, name), namedPaths)
 
--- | The SHA-256 of each member and of the functions it calls, on their trees without annotations.
-memberHashes :: [AnnotatedProgram a] -> M.Map (Identifier, Identifier) String
+-- | The SHA-256 of each member, on the trees without annotations of the member and of the functions it calls, and on
+-- the definitions of the types they use and of the fields of its class.
+memberHashes :: [AnnotatedProgram SemanticAnn] -> M.Map (Identifier, Identifier) String
 memberHashes programs =
     M.fromList [ ((cls, member), hashOf key) | key@(Just cls, member) <- M.keys table ]
 
@@ -74,32 +75,128 @@ memberHashes programs =
 
         table = units programs
 
-        reach seen [] = seen
-        reach seen (key : rest)
-            | S.member key seen = reach seen rest
-            | otherwise = reach (S.insert key seen) ([ (Nothing, f) | f <- maybe [] snd (M.lookup key table) ] ++ rest)
+        types = typeDefinitions programs
 
-        hashOf key = "sha256:" ++ sha256Hex (BL.fromStrict (TE.encodeUtf8 (T.pack
-            (unlines [ text | k <- S.toAscList (reach S.empty [key]), Just (text, _) <- [M.lookup k table] ]))))
+        calls key = [ (Nothing, f) | f <- maybe [] unitCalls (M.lookup key table) ]
+
+        hashOf key =
+            let reached = [ unit | k <- S.toAscList (closure calls [key]), Just unit <- [M.lookup k table] ]
+                used = closure (maybe [] snd . (`M.lookup` types)) (concatMap unitTypes reached)
+                definitions = [ text | name <- S.toAscList used, Just (text, _) <- [M.lookup name types] ]
+            in "sha256:" ++ sha256Hex (BL.fromStrict (TE.encodeUtf8 (T.pack (unlines (map unitText reached ++ definitions)))))
+
+-- | The keys reached from some keys through a relation.
+closure :: Ord k => (k -> [k]) -> [k] -> S.Set k
+closure next = go S.empty
+
+    where
+
+        go seen pending =
+            case pending of
+                [] -> seen
+                key : rest -> if S.member key seen then go seen rest else go (S.insert key seen) (next key ++ rest)
 
 -- | The function or the member of a class, by its class, if any, and its name
 type UnitKey = (Maybe Identifier, Identifier)
 
--- | The text of the tree of each function and member of a class, and the functions its body calls.
-units :: [AnnotatedProgram a] -> M.Map UnitKey (String, [Identifier])
+-- | The text of the tree of a function or of a member of a class, the functions its body calls and the types it uses.
+data Unit = Unit {
+    unitText :: String,
+    unitCalls :: [Identifier],
+    unitTypes :: [Identifier]
+  }
+
+-- | The tree of an element without its annotations, as text.
+textOf :: (Functor f, Show (f ())) => f b -> String
+textOf = show . fmap (const ())
+
+-- | The names of the types defined in the program that a type holds.
+typeNames :: TerminaType' expr a -> [Identifier]
+typeNames ty =
+    case ty of
+        TStruct name -> [name]
+        TEnum name -> [name]
+        TInterface _ name -> [name]
+        TGlobal _ name -> [name]
+        TArray inner _ -> typeNames inner
+        TOption inner -> typeNames inner
+        TResult ok err -> typeNames ok ++ typeNames err
+        TStatus inner -> typeNames inner
+        TMsgQueue inner _ -> typeNames inner
+        TPool inner _ -> typeNames inner
+        TAtomic inner -> typeNames inner
+        TAtomicArray inner _ -> typeNames inner
+        TDeque inner _ -> typeNames inner
+        TAllocator inner -> typeNames inner
+        TAtomicAccess inner -> typeNames inner
+        TAtomicArrayAccess inner _ -> typeNames inner
+        TDequeAccess inner -> typeNames inner
+        TTestEmitter inner -> typeNames inner
+        TTestChannel inner _ -> typeNames inner
+        TTestPool inner _ -> typeNames inner
+        TTestEmitterAccess inner -> typeNames inner
+        TTestChannelAccess inner -> typeNames inner
+        TReference _ inner -> typeNames inner
+        TBoxSubtype inner -> typeNames inner
+        TConstSubtype inner -> typeNames inner
+        TFixedLocation inner -> typeNames inner
+        TAccessPort inner -> typeNames inner
+        TSinkPort inner _ -> typeNames inner
+        TInPort inner _ -> typeNames inner
+        TOutPort inner -> typeNames inner
+        _ -> []
+
+-- | The names of the types of the expressions and the objects of an element, and of some parameters.
+typesUsedIn :: Foldable f => [Parameter SemanticAnn] -> f SemanticAnn -> [Identifier]
+typesUsedIn params el =
+    concatMap (typeNames . terminaType . paramType) params ++ foldMap (maybe [] typeNames . getTypeSemAnn) el
+
+-- | The text of the definition of each struct, enum and interface, and of the fields of each class, with the types it
+-- names.
+typeDefinitions :: [AnnotatedProgram SemanticAnn] -> M.Map Identifier (String, [Identifier])
+typeDefinitions = M.fromList . concatMap topLevel . concat
+
+    where
+
+        named = typeNames . terminaType
+
+        topLevel el =
+            case el of
+                TypeDefinition def@(Struct name fields _) _ ->
+                    [(identName name, (textOf def, concatMap (named . fieldType) fields))]
+                TypeDefinition def@(Enum name variants _) _ ->
+                    [(identName name, (textOf def, concatMap (concatMap named . assocData) variants))]
+                TypeDefinition def@(Interface _ name _ members _) _ ->
+                    [(identName name, (textOf def,
+                        concat [ concatMap (named . paramType) params | InterfaceProcedure _ _ params _ _ <- members ]))]
+                TypeDefinition (Class _ name members _ _) _ ->
+                    let fields = [ field | ClassField field <- members ]
+                    in [(identName name, (show (map (fmap (const ())) fields), concatMap (named . fieldType) fields))]
+                _ -> []
+
+-- | Each function and each member of a class with a body.
+units :: [AnnotatedProgram SemanticAnn] -> M.Map UnitKey Unit
 units = M.fromList . concatMap topLevel . concat
 
     where
 
         topLevel el =
             case el of
-                Function name _ _ body _ _ -> [((Nothing, identName name), (textOf el, functionsCalledIn body))]
+                Function name params _ body _ _ ->
+                    [((Nothing, identName name), Unit (textOf el) (functionsCalledIn body) (typesUsedIn params el))]
                 TypeDefinition (Class _ cls members _ _) _ ->
-                    [ ((Just (identName cls), name), (textOf m, functionsCalledIn body)) | m <- members, Just (name, body) <- [bodyOf m] ]
+                    [ ((Just (identName cls), name), Unit (textOf m) (functionsCalledIn body) (identName cls : typesUsedIn (paramsOf m) m))
+                    | m <- members, Just (name, body) <- [bodyOf m] ]
                 _ -> []
 
-        textOf :: (Functor f, Show (f ())) => f b -> String
-        textOf = show . fmap (const ())
+        paramsOf m =
+            case m of
+                ClassField _ -> []
+                ClassMethod _ _ params _ _ _ -> params
+                ClassProcedure _ _ params _ _ -> params
+                ClassViewer _ params _ _ _ -> params
+                ClassAction _ _ param _ _ -> maybe [] (: []) param
+                ClassCase _ _ params _ _ -> params
 
         bodyOf m =
             case m of

@@ -16,6 +16,7 @@ module Pipeline.Common
   , renderDocumentedFilesOn
   , generatedNameErrorOn
   , sourceDefinesNothing
+  , runMemberHashes
   , compileErrorCode
   , compileTestErrorCode
   , compileTestProjectErrorCode
@@ -34,6 +35,7 @@ module Pipeline.Common
 
 import Elaboration (ElaborationReport, elaborateProgram)
 import Elaboration.Report (checksReport)
+import EFP.Schedulability.WCEPath.Model (memberHashes)
 import qualified Data.ByteString.Lazy as BL
 import qualified Data.Text.Encoding as TE
 import Data.Text (Text, pack)
@@ -175,6 +177,12 @@ sourceDefinesNothing target sources = either (Left . failMessage) Right $ do
   result <- runProjectPipelineOn TestPlatform configParams sources
   (_, cSourceFile) <- generatedFilesOn TestPlatform result target
   return (definesNothing cSourceFile)
+
+-- | The hash of the code of each member of the classes of a project, by class and member.
+runMemberHashes :: [(QualifiedName, String)] -> Either Text (M.Map (String, String) String)
+runMemberHashes sources = either (Left . failMessage) Right $ do
+  result <- runProjectPipeline configParams sources
+  return (memberHashes [ elaboratedAST (metadata m) | m <- M.elems (elaboratedModules result) ])
 
 -- | Header and source file of a module, generated on a platform.
 generatedFilesOn :: Platform -> PipelineResult -> QualifiedName -> Either Failure (CFile, CFile)

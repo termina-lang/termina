@@ -1,4 +1,5 @@
 {-# LANGUAGE DeriveFunctor  #-}
+{-# LANGUAGE DeriveFoldable #-}
 
 -- | The elaborated AST: the lowered AST with the run-time checks decided.
 --
@@ -29,7 +30,7 @@ data Object a
   | Dereference (Object a) a
   | DereferenceMemberAccess (Object a) (Ident a) a
   | Unbox (Object a) a
-  deriving (Show, Functor)
+  deriving (Show, Functor, Foldable)
 
 data Expression a
   = AccessObject (Object a)
@@ -60,7 +61,7 @@ data Expression a
   -- | The index of an atomic access to an element of an array, with the size
   -- of the array first, which goes through the bounds check.
   | CheckedIndex (Expression a) (Expression a) a
-  deriving (Show, Functor)
+  deriving (Show, Functor, Foldable)
 
 -- | How the passes read the expressions and the objects of this AST.
 elaboratedTree :: Tree Expression Object a
