@@ -132,6 +132,28 @@ spec = do
     it "leaves nothing open" $
       decodedDiscarded decoded `shouldBe` 0
 
+  describe "interruptWindows" $ do
+    let none = InterruptWindows [] [] [] [] []
+    it "gives the routine of a timer and of an interrupt that only wake a task" $
+      -- a window of the clock and one of the interrupt 5 with nothing inside: 300 - 10 and 200 - 10
+      interruptWindows points 10 [ Item 1000 3 clock, Item 1300 4 clock, Item 5000 3 5, Item 5200 4 5 ]
+        `shouldBe` none { windowsTimerToTask = [290], windowsInterruptToTask = [190] }
+    it "gives what surrounds the action of a handler in the window of its timer and in that of its interrupt" $
+      -- the entry of the window, the event, the action of tick from 100 to 400 and the exit at 520: 100 + 120 - 30
+      interruptWindows points 10 [ Item 0 3 clock, Item 50 1 2, point 100 9, point 400 10, Item 520 4 clock
+                                 , Item 2000 3 5, Item 2050 1 2, point 2100 9, point 2400 10, Item 2520 4 5 ]
+        `shouldBe` none { windowsTimerHandler = [190], windowsInterruptHandler = [190] }
+    it "leaves the routine that writes the UPTIME out, and gives the kernel between two routines of the clock" $
+      -- the routine of the UPTIME, 70 cycles of the kernel less a point, and the routine of a timer to a task
+      interruptWindows points 10 [ Item 0 3 clock, Item 5 5 0, Item 30 4 clock, Item 100 3 clock, Item 400 4 clock ]
+        `shouldBe` none { windowsTimerToTask = [290], windowsBetweenTimers = [60] }
+    it "leaves out the handler whose window ends without the exit of its action right before" $
+      interruptWindows points 10 [ Item 0 3 5, Item 50 1 2, point 100 9, point 400 10, point 450 8, Item 520 4 5 ]
+        `shouldBe` none
+    it "takes the interrupts nested in the action of a handler as part of the action" $
+      interruptWindows points 10 [ Item 0 3 5, Item 50 1 2, point 100 9, Item 200 3 6, Item 300 4 6, point 400 10, Item 520 4 5 ]
+        `shouldBe` none { windowsInterruptHandler = [190] }
+
   describe "eventReceptions" $ do
     it "gives the reception of an event that the task finds in its queue" $
       -- the next reception at 1000, the event and the reception at 1200: 200 - 20

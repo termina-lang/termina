@@ -314,11 +314,16 @@ writeDecoded folder run = do
         switches = [ key .= s | (key, values) <- [ ("in", switchesIn), ("out", switchesOut), ("from-irq", switchesFromIrq)
                                                    , ("from-tick", switchesFromTick), ("around", switchesAround) ]
                               , Just s <- [stats (values (runContextSwitches run))] ]
+        windows = [ key .= s | (key, values) <- [ ("timer-to-task", windowsTimerToTask), ("interrupt-to-task", windowsInterruptToTask)
+                                                  , ("timer-handler", windowsTimerHandler), ("interrupt-handler", windowsInterruptHandler)
+                                                  , ("between-timers", windowsBetweenTimers) ]
+                             , Just s <- [stats (values (runWindows run))] ]
         platformTimes = object $ concat
             [ [ "tick" .= s | Just s <- [stats (runTicks run)] ]
             , [ "isr-switch" .= s | Just s <- [stats (runIsrSwitches run)] ]
             , [ "context-switch" .= object switches | not (null switches) ]
             , [ "event-reception" .= s | Just s <- [stats (runEventReceptions run)] ]
+            , [ "interrupt-windows" .= object windows | not (null windows) ]
             , [ "locks" .= M.mapMaybe (\ls -> both (stats (map fst ls)) (stats (map snd ls)))
                   (byName (\l -> (name (lockProcedure l), (lockCost l, unlockCost l))) (runLocks run)) ]
             , [ "calls" .= M.mapMaybe stats (byName (\c -> (callOperation c ++ " " ++ callTarget c, callCost c)) (runCalls run)) ] ]
@@ -329,7 +334,8 @@ writeDecoded folder run = do
             , [ "dispatches" .= M.mapMaybe stats (byName (\d -> (name (dispatchAction d), dispatchCost d)) (runDispatches run)) ]
             , [ "platform" .= platformTimes ] ]
         file = folder </> "decoded.json"
-        keys = ["point", "discarded", "tick-subtracted", "seconds", "from", "dispatches", "platform", "tick", "isr-switch", "context-switch", "event-reception", "in", "out",
+        keys = ["point", "discarded", "tick-subtracted", "seconds", "from", "dispatches", "platform", "tick", "isr-switch", "context-switch", "event-reception", "interrupt-windows",
+                "timer-to-task", "interrupt-to-task", "timer-handler", "interrupt-handler", "between-timers", "in", "out",
                 "from-irq", "from-tick", "around", "locks", "lock", "unlock",
                 "calls", "samples", "worst", "mean", "best"]
     BL.writeFile file (encodePretty' defConfig { confCompare = keyOrder keys } result)
@@ -348,6 +354,7 @@ data DecodedTrace = DecodedTrace {
     runIsrSwitches :: [Integer],
     runContextSwitches :: ContextSwitches,
     runEventReceptions :: [Integer],
+    runWindows :: InterruptWindows,
     runLocks :: [LockSample],
     runCalls :: [CallSample],
     runDispatches :: [DispatchSample],
@@ -361,17 +368,21 @@ data DecodedTrace = DecodedTrace {
 decodeTrace :: M.Map Word32 PointInfo -> Maybe (FilePath, Double) -> Trace -> DecodedTrace
 decodeTrace points tick (header, cores) =
     let tickCost = maybe 0 (\(_, s) -> floor (s * fromIntegral (headerFrequency header))) tick
+        traces = [ (calibration items, items) | (bytes, _) <- cores, let items = timeline bytes ]
         decoded = [ (cost, decodeCore points cost tickCost items,
                      (tickHeadTail items, isrSwitches points cost items, contextSwitches points cost items,
                       eventReceptions points cost items))
-                  | (bytes, _) <- cores, let items = timeline bytes, let cost = calibration items ]
+                  | (cost, items) <- traces ]
         every f = concatMap (\(_, d, _) -> f d) decoded
         switches f = concat [ f s | (_, _, (_, _, s, _)) <- decoded ]
+        windows f = concat [ f (interruptWindows points cost items) | (cost, items) <- traces ]
     in DecodedTrace [ c | (c, _, _) <- decoded ] (concat [ t | (_, _, (t, _, _, _)) <- decoded ])
                   (concat [ i | (_, _, (_, i, _, _)) <- decoded ])
                   (ContextSwitches (switches switchesIn) (switches switchesOut) (switches switchesFromIrq)
                                    (switches switchesFromTick) (switches switchesAround))
                   (concat [ r | (_, _, (_, _, _, r)) <- decoded ])
+                  (InterruptWindows (windows windowsTimerToTask) (windows windowsInterruptToTask) (windows windowsTimerHandler)
+                                    (windows windowsInterruptHandler) (windows windowsBetweenTimers))
                   (every decodedLocks) (every decodedCalls) (every decodedDispatches)
                   (sum [ decodedDiscarded d | (_, d, _) <- decoded ]) (headerFrequency header) tick
 

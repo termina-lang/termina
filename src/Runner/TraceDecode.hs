@@ -15,6 +15,8 @@ module Runner.TraceDecode (
     ContextSwitches(..),
     contextSwitches,
     eventReceptions,
+    InterruptWindows(..),
+    interruptWindows,
     decodeCore,
     pathsOf
 ) where
@@ -311,6 +313,72 @@ eventReceptions points cost items = reverse (snd (foldl' scan (ReceptionIdle, []
                ReceptionNext next True -> (ReceptionIdle, if is Reception then t - next - 2 * cost : found else found)
                ReceptionIdle -> (ReceptionIdle, found)
 
+-- | What the OSAL runs inside the windows of the interrupts, in cycles, each less the cost of its points.
+data InterruptWindows = InterruptWindows {
+    -- | The routine of a timer connected to a task, a window of the clock with no item inside
+    windowsTimerToTask :: [Integer],
+    -- | The routine of an interrupt connected to a task, a window with no item inside
+    windowsInterruptToTask :: [Integer],
+    -- | The window of a timer connected to a handler, less its action: before its entry and after its exit
+    windowsTimerHandler :: [Integer],
+    -- | The window of an interrupt connected to a handler, less its action
+    windowsInterruptHandler :: [Integer],
+    -- | The kernel between two routines of the clock of the same tick
+    windowsBetweenTimers :: [Integer]
+  } deriving (Eq, Show)
+
+-- | The scan of the windows of the interrupts: after an entry, with whether it is of the clock; after the event of a
+-- handler; in its action, with the entry of the window, that of the action, its member, the windows open inside it and
+-- its exit if it came last; and after an exit of the clock.
+data WindowScan
+    = WindowIdle
+    | WindowEntered Bool Integer
+    | WindowEvent Bool Integer
+    | WindowAction Bool Integer Integer (String, String) Int (Maybe Integer)
+    | WindowClockExited Integer
+
+-- | The windows of the interrupts of a trace: the routines that only wake a task, what surrounds the action of a
+-- handler, and the gaps between the routines of the clock that follow one another.
+interruptWindows :: M.Map Word32 PointInfo -> Integer -> [Item] -> InterruptWindows
+interruptWindows points cost items =
+    let (_, found) = foldl' scan (WindowIdle, []) items
+        of' kind = reverse [ cycles | (k, cycles) <- found, k == kind ]
+    in InterruptWindows (of' (0 :: Int)) (of' 1) (of' 2) (of' 3) (of' 4)
+
+  where
+
+    memberOf info = (pointClass info, maybe "" id (pointMember info))
+
+    scan (_, found) Gap = (WindowIdle, found)
+    scan (st, found) (Item t kind value) =
+        let info = if kind == kindPoint then M.lookup value points else Nothing
+            clock = value == clockVector
+            -- | Any item that does not follow starts the scan again
+            fresh = if kind == kindIrqEntry then WindowEntered clock t
+                    else if kind == kindIrqExit && clock then WindowClockExited t
+                    else WindowIdle
+            exited ofClock = if ofClock then WindowClockExited t else WindowIdle
+        in case st of
+            WindowEntered ofClock entry ->
+                if kind == kindIrqExit then (exited ofClock, ((if ofClock then 0 else 1), t - entry - cost) : found)
+                else if kind == kindEvent then (WindowEvent ofClock entry, found)
+                else (fresh, found)
+            WindowEvent ofClock entry -> case info of
+                Just e -> if pointKind e == Entry then (WindowAction ofClock entry t (memberOf e) 0 Nothing, found) else (fresh, found)
+                Nothing -> (fresh, found)
+            WindowAction ofClock entry action member depth lastExit ->
+                if kind == kindIrqEntry then (WindowAction ofClock entry action member (depth + 1) Nothing, found)
+                else if kind == kindIrqExit && depth > 0 then (WindowAction ofClock entry action member (depth - 1) Nothing, found)
+                else if kind == kindIrqExit then case lastExit of
+                    Just exit -> (exited ofClock, ((if ofClock then 2 else 3), (action - entry) + (t - exit) - 3 * cost) : found)
+                    Nothing -> (exited ofClock, found)
+                else
+                    let ends = depth == 0 && fmap pointKind info == Just Exit && fmap memberOf info == Just member
+                    in (WindowAction ofClock entry action member depth (if ends then Just t else Nothing), found)
+            WindowClockExited exit ->
+                if kind == kindIrqEntry && clock then (WindowEntered True t, (4, t - exit - cost) : found) else (fresh, found)
+            WindowIdle -> (fresh, found)
+
 -- | What an activation is: a member, a procedure or a call to an operation of the platform with its operation and target.
 data FrameKind = MemberFrame | ProcedureFrame | CallFrame String String
   deriving Eq
@@ -516,8 +584,8 @@ decodeCore points cost tickCost items =
             (operation, target) = maybe ("", "") id (pointCall info)
             discard = (stack, st { stateDiscarded = stateDiscarded st + 1 }, Nothing)
             -- | A final exit ends its member as an exit does
-            kind = if pointKind info == FinalExit then Exit else pointKind info
-        in case (kind, stack) of
+            applied = if pointKind info == FinalExit then Exit else pointKind info
+        in case (applied, stack) of
             (Entry, _) -> (frame MemberFrame : stack, st, Nothing)
             (E0, _) -> (frame ProcedureFrame : stack, st, Nothing)
             (CallStart, _) -> (frame (CallFrame operation target) : stack, st, Nothing)
