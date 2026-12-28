@@ -19,7 +19,7 @@ import Runner.Posix (waitFor)
 import Runner.Servers (ServerOptions, serverOptionsParser)
 
 import Control.Exception (AsyncException(UserInterrupt), catch, throwIO)
-import Control.Monad (void)
+import Control.Monad (forM_, void)
 import qualified Data.Text as T
 import qualified Options.Applicative as O
 import System.Directory (createDirectoryIfMissing)
@@ -104,9 +104,12 @@ runApplication console (ApplicationRun instr mProfile offline seconds withGdb se
             case ran of
                 Left err -> dieWithError console err
                 Right run -> do
+                    let reboots = length (appReboots run)
                     putStrLn (infoMessage console ("The application ended (" ++ appEnd run ++ ") after "
-                        ++ show (appReboots run) ++ (if appReboots run == 1 then " reboot" else " reboots")))
-                    instrumentKeep instrument started ended (appEnd run) (Just (appReboots run))
+                        ++ show reboots ++ (if reboots == 1 then " reboot" else " reboots")))
+                    forM_ (zip [(1 :: Int) ..] (appReboots run)) $ \(n, cause) ->
+                        putStrLn (infoMessage console ("Reboot " ++ show n ++ ": " ++ cause))
+                    instrumentKeep instrument started ended (appEnd run) (Just reboots)
                         [KeptRun 0 (appEnd run) (appCoverage run) (appObjects run) live]
 
   where

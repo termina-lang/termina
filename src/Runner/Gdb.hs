@@ -6,7 +6,7 @@
 -- instrumentation asks in the same way. It runs a board through its GDB
 -- server, and a posix binary under the native gdb.
 module Runner.Gdb (
-    GdbTarget(..), GdbSetup(..), GdbEnd(..), GdbRun(..), runGdb, AppRun(..), runAppGdb, Probe(..), noProbe, Dumped
+    GdbTarget(..), GdbSetup(..), GdbEnd(..), GdbRun(..), runGdb, AppRun(..), runAppGdb, rebootCause, Probe(..), noProbe, Dumped
 ) where
 
 import Runner.Mi
@@ -14,7 +14,7 @@ import Runner.Mi
 import Control.Exception (AsyncException(UserInterrupt), IOException, catch, finally, throwIO, try)
 import qualified Data.ByteString as BS
 import Data.IORef (IORef, atomicModifyIORef', newIORef)
-import Data.List (intercalate)
+import Data.List (intercalate, stripPrefix)
 import GHC.Clock (getMonotonicTime)
 import System.FilePath ((</>), (<.>))
 import System.IO
@@ -179,13 +179,7 @@ runGdb (GdbSetup gdb binary target folder logFile) selectedCase seconds probe =
             Crashed _ -> True
             _ -> False
 
-    backtrace session = do
-        answer <- command session "-stack-list-frames"
-        return $ case answer of
-            Right results -> case miField "stack" results of
-                Just (MiList frames) -> [ frameText f | MiTuple f <- frames ]
-                _ -> []
-            Left _ -> []
+    backtrace session = map frameText <$> stackFrames session
 
     frameText f =
         let level = maybe "?" id (miText "level" f)
@@ -195,10 +189,43 @@ runGdb (GdbSetup gdb binary target folder logFile) selectedCase seconds probe =
                 _ -> ""
         in "#" ++ level ++ " " ++ function ++ place
 
--- | The end of a run of the application, its reboots, the flags of the coverage of all its stretches and the objects dumped at its end
+-- | The frames of the stack of the stopped target, innermost first.
+stackFrames :: Session -> IO [[(String, MiValue)]]
+stackFrames session = do
+    answer <- command session "-stack-list-frames"
+    return $ case answer of
+        Right results -> case miField "stack" results of
+            Just (MiList frames) -> [ f | MiTuple f <- frames ]
+            _ -> []
+        Left _ -> []
+
+-- | The cause of a reboot, from the functions of the stack at termina__exec__reboot, innermost first: the exception
+-- raised by the OSAL, or the member that executes the reboot statement.
+rebootCause :: [String] -> String
+rebootCause functions =
+    case drop 1 (dropWhile (/= "termina__shared__except__raise") functions) of
+        raiser : _ -> "exception " ++ maybe raiser id (stripPrefix "termina__except__" raiser)
+        [] -> case drop 1 functions of
+            caller : _ -> "reboot statement in " ++ member caller
+            [] -> "reboot statement"
+
+  where
+
+    -- | The member of a class from its name in C, as CMonitor__check
+    member name = case breakOn name of
+        (cls, Just rest) -> cls ++ "." ++ rest
+        (whole, Nothing) -> whole
+
+    breakOn name = case name of
+        '_' : '_' : rest -> ("", Just rest)
+        c : rest -> let (before, after) = breakOn rest in (c : before, after)
+        [] -> ("", Nothing)
+
+-- | The end of a run of the application, the cause of each of its reboots, the flags of the coverage of all its
+-- stretches and the objects dumped at its end
 data AppRun = AppRun {
     appEnd :: String,
-    appReboots :: Int,
+    appReboots :: [String],
     appCoverage :: [(String, BS.ByteString)],
     appObjects :: Dumped
   } deriving (Eq, Show)
@@ -215,7 +242,7 @@ runAppGdb (GdbSetup gdb binary target folder logFile) seconds probe =
                 now <- getMonotonicTime
                 let deadline = (\s -> now + fromIntegral s) <$> seconds
                 continued <- command session "-exec-continue"
-                either (return . Left) (const (watch session deadline linked False 0 [])) continued
+                either (return . Left) (const (watch session deadline linked False [] [])) continued
 
   where
 
@@ -234,6 +261,7 @@ runAppGdb (GdbSetup gdb binary target folder logFile) seconds probe =
             Right Nothing -> interrupted session linked reboots gathered "timeout"
             Right (Just stop) -> case (stopReason stop, stopFunction stop) of
                 ("breakpoint-hit", Just "termina__exec__reboot") -> do
+                    cause <- rebootCause . map (maybe "??" id . miText "func") <$> stackFrames session
                     dumped <- dumpArrays session folder linked
                     _ <- clearArrays session linked
                     probeAtReboot probe
@@ -241,7 +269,7 @@ runAppGdb (GdbSetup gdb binary target folder logFile) seconds probe =
                     case (dumped, continued) of
                         (Left err, _) -> return (Left err)
                         (_, Left err) -> return (Left err)
-                        (Right flags, Right _) -> watch session deadline linked True (reboots + 1) (merge gathered flags)
+                        (Right flags, Right _) -> watch session deadline linked True (reboots ++ [cause]) (merge gathered flags)
                 ("breakpoint-hit", Just f) | f == appStart -> do
                     continued <- command session "-exec-continue"
                     either (return . Left) (const (watch session deadline linked False reboots gathered)) continued

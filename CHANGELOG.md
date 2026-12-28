@@ -64,6 +64,10 @@ Patch versions on either side are interchangeable.
   to the exit of the action), from the exit of an interrupt to the
   reception of the task it wakes, and from the last exit of the routines of
   the clock to the reception of the task that the tick wakes.
+- `termina run`, `termina coverage` and `termina trace` report the cause of
+  each reboot of the application, taken from its stack at the reboot: the
+  exception raised by the OSAL, or the member that executed the `reboot`
+  statement.
 - `decoded.json` gives, under `interrupt-windows`, what the OSAL runs inside
   the windows of the interrupts: the routine of a timer and of an interrupt
   that only wake a task, what surrounds the action of a handler in the
