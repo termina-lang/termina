@@ -1,4 +1,4 @@
-module Golden (goldenC, goldenJSON, goldenMessage, goldenReport, goldenMetrics) where
+module Golden (goldenC, goldenJSON, goldenModel, goldenMessage, goldenReport, goldenMetrics) where
 
 import Data.Text (Text)
 import qualified Data.Text.IO as TIO
@@ -38,6 +38,11 @@ goldenC = goldenIn goldenCDir "c"
 -- @test\/Pipeline\/golden\/\<name\>.json@.
 goldenJSON :: String -> Text -> Expectation
 goldenJSON = goldenIn goldenCDir "json"
+
+-- | Assert that a MAST model that @termina sched@ writes matches the golden file
+-- @test\/Pipeline\/golden\/\<name\>.mast@.
+goldenModel :: String -> Text -> Expectation
+goldenModel = goldenIn goldenCDir "mast"
 
 -- | Assert that the message the compiler prints for an error matches the golden
 -- file @test\/Errors\/golden\/\<name\>.txt@. It fixes the text a user reads,

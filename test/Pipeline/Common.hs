@@ -17,6 +17,7 @@ module Pipeline.Common
   , generatedNameErrorOn
   , sourceDefinesNothing
   , runMemberHashes
+  , runMastModels
   , compileErrorCode
   , compileTestErrorCode
   , compileTestProjectErrorCode
@@ -35,7 +36,19 @@ module Pipeline.Common
 
 import Elaboration (ElaborationReport, elaborateProgram)
 import Elaboration.Report (checksReport)
-import EFP.Schedulability.WCEPath.Model (memberHashes)
+import EFP.Schedulability.WCEPath.Model (memberHashes, modulePaths, pathsMap)
+import EFP.Schedulability.WCET.Parsing (readWCETFile)
+import EFP.Schedulability.WCET.TypeChecking (runWCETTypeChecking)
+import EFP.Schedulability.RT.Parsing (terminaRTParser)
+import EFP.Schedulability.RT.TypeChecking (runRTTypeChecking)
+import EFP.Schedulability.RT.Flatten (runFlattenModule)
+import EFP.Schedulability.RT.Semantic.AST (RTElement(..))
+import EFP.Schedulability.TransPath.Generator (runTransPathGenerator)
+import EFP.Schedulability.MAST.Generator (runMASTModelGenerator)
+import EFP.Schedulability.MAST.Printer (runMASTPrinter)
+import Command.Sched (MASTModelReduction(..), selectEvents)
+import Control.Monad (foldM, forM)
+import Text.Parsec (runParser)
 import qualified Data.ByteString.Lazy as BL
 import qualified Data.Text.Encoding as TE
 import Data.Text (Text, pack)
@@ -79,7 +92,7 @@ import Data.Maybe (listToMaybe, mapMaybe)
 
 import Command.Pipeline (CheckedModules(..), checkModules, typeProject)
 import ControlFlow.Architecture.Types (TerminaProgArch)
-import Utils.Errors (ErrorMessage(errorIdent, toText))
+import Utils.Errors (ErrorMessage(errorIdent, errorTitle, toText))
 
 -- | Drives a set of in-memory modules through the *full* transpiler pipeline,
 -- exactly as @Command.Build.buildCommand@ does, and renders the C source of
@@ -183,6 +196,34 @@ runMemberHashes :: [(QualifiedName, String)] -> Either Text (M.Map (String, Stri
 runMemberHashes sources = either (Left . failMessage) Right $ do
   result <- runProjectPipeline configParams sources
   return (memberHashes [ elaboratedAST (metadata m) | m <- M.elems (elaboratedModules result) ])
+
+-- | The MAST models that @termina sched@ writes for a project on a platform, by name, given the files of the times of
+-- its modules and its scenario.
+runMastModels :: Platform -> [(QualifiedName, String)] -> [(QualifiedName, String)] -> String -> Either Text [(String, Text)]
+runMastModels plt sources times scenario = do
+  let cfg = defaultConfig "test" plt
+      titled :: ErrorMessage e => Either e a -> Either Text a
+      titled = either (\e -> Left (errorIdent e <> pack ": " <> errorTitle e)) Right
+  result <- either (Left . failMessage) Right (runProjectPipelineOn plt cfg sources)
+  let arch = programArch result
+      programs = [ (qualifiedName m, elaboratedAST (metadata m)) | m <- M.elems (elaboratedModules result) ]
+      hashes = memberHashes (map snd programs)
+      wcepMap = pathsMap [ (mName, modulePaths hashes Nothing program) | (mName, program) <- programs ]
+  assignments <- either (Left . pack) Right
+    (mapM (\(mName, content) -> readWCETFile mName (mName ++ ".wcet.json") (pack content)) times)
+  wcetMap <- titled (foldM (runWCETTypeChecking arch wcepMap) M.empty assignments)
+  parsed <- either (Left . pack . show) Right (runParser terminaRTParser "scenario.rt" "scenario.rt" scenario)
+  typed <- titled (runRTTypeChecking arch wcepMap parsed)
+  (transactions, situations) <- titled (runFlattenModule arch wcepMap typed)
+  paths <- titled (mapM (runTransPathGenerator arch cfg wcepMap wcetMap) transactions)
+  fmap concat . forM (M.elems situations) $ \situation -> case situation of
+    RTSituation situationName events _ -> do
+      picked <- either (Left . pack) Right (mapM (selectEvents NoReduction paths) (M.elems events))
+      forM (zip [(0 :: Integer) ..] (mapM (\(_, _, selected) -> selected) picked)) $ \(index, selected) -> do
+        let modelName = situationName ++ "__" ++ show index
+        model <- titled (runMASTModelGenerator cfg arch modelName selected)
+        return (modelName, runMASTPrinter model)
+    _ -> Left (pack "the scenario holds an element that is not a situation")
 
 -- | Header and source file of a module, generated on a platform.
 generatedFilesOn :: Platform -> PipelineResult -> QualifiedName -> Either Failure (CFile, CFile)

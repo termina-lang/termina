@@ -2,7 +2,7 @@
 {-# LANGUAGE BangPatterns #-}
 
 module Command.Sched (
-    schedCmdArgsParser, schedCommand, SchedCmdArgs
+    schedCmdArgsParser, schedCommand, SchedCmdArgs, MASTModelReduction(..), selectEvents
 ) where
 
 import Configuration.Configuration
@@ -314,53 +314,53 @@ writeIntermediateRTModel rtModelFile config flatTrMap sitMap = do
     createDirectoryIfMissing True (takeDirectory targetFile)
     TIO.writeFile targetFile (runRTPrinter (M.elems flatTrMap ++ M.elems sitMap))
 
+-- | The events selected for an event of a situation, one for each combination of the paths of the steps of its
+-- transaction after the reduction, with the number of combinations before and after it.
+selectEvents ::MASTModelReduction -> TransPathMap TRPSemAnn -> RTEvent RTSemAnn -> Either String (Int, Int, [SelectedEvent TRPSemAnn])
+selectEvents reduction trPathMap event =
+  case M.lookup transactionId trPathMap of
+    Just (SimpleTransactionPath initialStep opMap _) ->
+      let finalOpMap = case reduction of
+            NoReduction -> opMap
+            GroupOperations -> groupOperations <$> opMap
+            MergeOperations -> mergeOperations <$> opMap
+          picked = product (map length (M.elems finalOpMap))
+          width = length (show (max 0 (picked - 1)))
+          named idx = transactionId ++ "__" ++ printf "%0*d" width idx
+      in Right (product (map length (M.elems opMap)), picked,
+                zipWith (selected initialStep . named) [0 :: Integer ..] (sequenceA finalOpMap))
+    Just _ -> Left ("Invalid transactional path for transaction " ++ transactionId ++ " when generating picked events")
+    Nothing -> Left ("No transactional path found for transaction " ++ transactionId ++ " when generating picked events")
+
+  where
+
+    transactionId = case event of
+      RTEventBursty _ _ trId _ _ _ _ -> trId
+      RTEventPeriodic _ _ trId _ _ -> trId
+
+    selected initialStep trName stMap = case event of
+      RTEventBursty eventId emitterId _ interval (TInteger arrivals _) deadlines _ ->
+        SelectedEventBursty eventId emitterId trName initialStep stMap interval arrivals deadlines
+      RTEventPeriodic eventId emitterId _ deadlines _ ->
+        SelectedEventPeriodic eventId emitterId trName initialStep stMap deadlines
+
 genPickedEvents :: Output
   -> MASTModelReduction
   -> TransPathMap TRPSemAnn
   -> RTEvent RTSemAnn
   -> IO [SelectedEvent TRPSemAnn]
-genPickedEvents console reduction trPathMap (RTEventBursty eventId emitterId transactionId interval (TInteger arrivals _) deadlines _) =
-  case M.lookup transactionId trPathMap of
-    Just (SimpleTransactionPath initialStep opMap _) -> do
-        let totalEvents = product (map length (M.elems opMap))
-        let finalOpMap = case reduction of
-                            NoReduction -> opMap
-                            GroupOperations -> groupOperations <$> opMap
-                            MergeOperations -> mergeOperations <$> opMap
-        let numPickedEvents = product (map length (M.elems finalOpMap))
-            width_pickedEvents = length (show (max 0 (numPickedEvents - 1)))
-            reductionMsg = case reduction of
-                            NoReduction -> ""
-                            _ -> ", after reduction: " ++ show numPickedEvents
-        putStrLn $ "Generating picked events for transaction " ++ transactionId ++ " -> total combinations: " ++ show totalEvents ++ reductionMsg
-        zipWithM (\stMap idx ->
-              return $ SelectedEventBursty eventId emitterId (transactionId ++ "__" ++ printf "%0*d" width_pickedEvents idx) initialStep stMap interval arrivals deadlines
-            ) (sequenceA finalOpMap) [0 :: Integer ..]
-    Just _ -> 
-      dieWithError console $ "Invalid transactional path for transaction " ++ transactionId ++ " when generating picked events"
-    Nothing -> 
-      dieWithError console $ "No transactional path found for transaction " ++ transactionId ++ " when generating picked events"
-genPickedEvents console reduction trPathMap (RTEventPeriodic eventId emitterId transactionId deadlines _) =
-  case M.lookup transactionId trPathMap of
-    Just (SimpleTransactionPath initialStep opMap _) -> do
-      let totalEvents = product (map length (M.elems opMap))
-      let finalOpMap = case reduction of
-                          NoReduction -> opMap
-                          GroupOperations -> groupOperations <$> opMap
-                          MergeOperations -> mergeOperations <$> opMap
-      let numPickedEvents = product (map length (M.elems finalOpMap))
-          width_pickedEvents = length (show (max 0 (numPickedEvents - 1)))
+genPickedEvents console reduction trPathMap event =
+  case selectEvents reduction trPathMap event of
+    Left err -> dieWithError console err
+    Right (totalEvents, picked, events) -> do
+      let transactionId = case event of
+            RTEventBursty _ _ trId _ _ _ _ -> trId
+            RTEventPeriodic _ _ trId _ _ -> trId
           reductionMsg = case reduction of
-                          NoReduction -> ""
-                          _ -> ", after reduction: " ++ show numPickedEvents
+            NoReduction -> ""
+            _ -> ", after reduction: " ++ show picked
       putStrLn $ "Generating picked events for transaction " ++ transactionId ++ " -> total combinations: " ++ show totalEvents ++ reductionMsg
-      zipWithM (\stMap idx ->
-            return $ SelectedEventPeriodic eventId emitterId (transactionId ++ "__" ++ printf "%0*d" width_pickedEvents idx) initialStep stMap deadlines
-          ) (sequenceA finalOpMap) [0 :: Integer ..]
-    Just _ -> 
-      dieWithError console $ "Invalid transactional path for transaction " ++ transactionId ++ " when generating picked events"
-    Nothing -> 
-      dieWithError console $ "No transactional path found for transaction " ++ transactionId ++ " when generating picked events"
+      return events
 
 writeMASTModels :: Output -> MASTModelReduction -> TerminaConfig -> TerminaProgArch SemanticAnn -> RTSituationMap RTSemAnn -> TransPathMap TRPSemAnn -> IO ()
 writeMASTModels console reduction config arch sitMap trPathMap = do
