@@ -96,6 +96,106 @@ scenario =
     "    }\n" ++
     "};"
 
+-- | A resource, a handler that a timer triggers and that sends a message to a task, and a task that an interrupt
+-- triggers; each task calls the procedure of a resource.
+eventsModule :: String
+eventsModule =
+    "interface IJournal {\n" ++
+    "    procedure note(&mut self, v : u32);\n" ++
+    "};\n" ++
+    "\n" ++
+    "resource class CJournal provides IJournal {\n" ++
+    "    total : u32;\n" ++
+    "\n" ++
+    "    procedure note(&mut self, v : u32) {\n" ++
+    "        self->total = self->total + v;\n" ++
+    "        return;\n" ++
+    "    }\n" ++
+    "};\n" ++
+    "\n" ++
+    "handler class CTicker {\n" ++
+    "    timer : sink TimeVal triggers on_timer;\n" ++
+    "    ticks : out u32;\n" ++
+    "\n" ++
+    "    action on_timer(&priv self, _now : TimeVal) {\n" ++
+    "        self->ticks.send(1 : u32);\n" ++
+    "        return;\n" ++
+    "    }\n" ++
+    "};\n" ++
+    "\n" ++
+    "task class CCounter {\n" ++
+    "    ticks : in u32 triggers count;\n" ++
+    "    journal : access IJournal;\n" ++
+    "\n" ++
+    "    action count(&priv self, n : u32) {\n" ++
+    "        self->journal.note(n);\n" ++
+    "        return;\n" ++
+    "    }\n" ++
+    "};\n" ++
+    "\n" ++
+    "task class CReceiver {\n" ++
+    "    irq : sink u32 triggers on_irq;\n" ++
+    "    journal : access IJournal;\n" ++
+    "\n" ++
+    "    action on_irq(&priv self, vector : u32) {\n" ++
+    "        self->journal.note(vector);\n" ++
+    "        return;\n" ++
+    "    }\n" ++
+    "};"
+
+-- | The application of the events, with the interrupt of the platform that triggers the task; each resource has a
+-- single user.
+eventsApp :: String -> String
+eventsApp interrupt =
+    "import demo.events;\n" ++
+    "\n" ++
+    "emitter beat : PeriodicTimer = {\n" ++
+    "    period = {tv_sec = 0 : u32, tv_usec = 100000 : u32} : TimeVal\n" ++
+    "} : PeriodicTimer;\n" ++
+    "\n" ++
+    "channel ticks_channel : MsgQueue<u32, 4>;\n" ++
+    "\n" ++
+    "resource ticks_journal : CJournal = { total = 0 : u32 };\n" ++
+    "\n" ++
+    "resource irq_journal : CJournal = { total = 0 : u32 };\n" ++
+    "\n" ++
+    "handler ticker : CTicker = { timer <- beat, ticks -> ticks_channel };\n" ++
+    "\n" ++
+    "#[priority(10)]\n" ++
+    "task counter : CCounter = { ticks <- ticks_channel, journal <-> ticks_journal };\n" ++
+    "\n" ++
+    "#[priority(5)]\n" ++
+    "task receiver : CReceiver = { irq <- " ++ interrupt ++ ", journal <-> irq_journal };"
+
+eventsTimes :: String -> [(String, String)]
+eventsTimes plt =
+    [ ("demo/events", "{ \"format\": 1, \"module\": \"demo/events\", \"" ++ plt ++ "\": {\
+        \ \"CJournal\": { \"note\": { \"path0\": { \"value\": 1.0e-6 } } },\
+        \ \"CTicker\": { \"on_timer\": { \"path0\": { \"value\": 3.0e-6 } } },\
+        \ \"CCounter\": { \"count\": { \"path0\": { \"value\": 2.0e-5 } } },\
+        \ \"CReceiver\": { \"on_irq\": { \"path0\": { \"value\": 2.0e-5 } } } } }") ]
+
+-- | A timer that triggers a handler, whose message triggers a task, and bursts of an interrupt that triggers a task.
+eventsScenario :: String -> String
+eventsScenario interrupt =
+    "transaction tr_beat = step0#ticker.on_timer::path0 -> step1#counter.count::path0 -> step2#end;\n" ++
+    "transaction tr_irq = step3#receiver.on_irq::path0 -> step4#end;\n" ++
+    "\n" ++
+    "rts sit0 = {\n" ++
+    "    periodic ev_beat = {\n" ++
+    "        emitter = beat,\n" ++
+    "        transaction = tr_beat,\n" ++
+    "        deadlines = { step2 = 0.1 }\n" ++
+    "    },\n" ++
+    "    bursty ev_irq = {\n" ++
+    "        emitter = " ++ interrupt ++ ",\n" ++
+    "        arrivals = 2,\n" ++
+    "        interval = 0.5,\n" ++
+    "        transaction = tr_irq,\n" ++
+    "        deadlines = { step4 = 0.01 }\n" ++
+    "    }\n" ++
+    "};"
+
 -- | A file of the timing of a platform with a value, in microseconds, for each of the names given.
 timingWith :: [(String, Double)] -> Value
 timingWith values = object
@@ -123,6 +223,16 @@ spec = do
       case runMastModels RTEMS6ZYNQ7000PYNQZ2 (Just (timingWith everyTime)) sources (times "rtems6-zynq7000-pynqz2") scenario of
         Left err -> expectationFailure (T.unpack err)
         Right models -> mapM_ (goldenModel "mast_two_tasks_pynqz2" . snd) models
+    it "Gives the model of a timer with a handler and of an interrupt with a task on the Nexys A7" $
+      case runMastModels RTEMS5LEON3SFNEXYSA7 Nothing [("demo/events", eventsModule), ("app", eventsApp "irq_2")]
+             (eventsTimes "rtems5-leon3sf-nexysa7") (eventsScenario "irq_2") of
+        Left err -> expectationFailure (T.unpack err)
+        Right models -> mapM_ (goldenModel "mast_events_nexysa7" . snd) models
+    it "Gives the model of a timer with a handler and of an interrupt with a task on the PYNQ-Z2" $
+      case runMastModels RTEMS6ZYNQ7000PYNQZ2 (Just (timingWith everyTime)) [("demo/events", eventsModule), ("app", eventsApp "uart_0_irq")]
+             (eventsTimes "rtems6-zynq7000-pynqz2") (eventsScenario "uart_0_irq") of
+        Left err -> expectationFailure (T.unpack err)
+        Right models -> mapM_ (goldenModel "mast_events_pynqz2" . snd) models
 
   describe "Times of a platform from the files of its timing" $ do
     it "Takes each time from the first file that holds it, and says where each comes from" $ do
