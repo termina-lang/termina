@@ -178,7 +178,7 @@ Transaction(
         (
             Type => Periodic,
             Name => ext_evt__ev_fast,
-            Period => 50.0
+            Period => 5.0e-2
         )
     ),
     Internal_Events => (
@@ -221,7 +221,7 @@ Transaction(
         (
             Type => Periodic,
             Name => ext_evt__ev_slow,
-            Period => 100.0
+            Period => 0.1
         )
     ),
     Internal_Events => (

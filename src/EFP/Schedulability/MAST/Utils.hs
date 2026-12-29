@@ -127,7 +127,8 @@ getTimerPeriod (SAST.StructInitializer [FieldValueAssignment (Ident "period" _) 
     microseconds <- case M.lookup "tv_usec" fieldMap of
         Just expr -> evalExpression expr
         Nothing -> throwError . annotateError Internal $ EInvalidTimerPeriodExpression
-    return $ fromIntegral seconds * 1000 + (fromIntegral microseconds / 1000)
+    -- | In seconds, as the execution times and the deadlines of the model
+    return $ fromIntegral seconds + (fromIntegral microseconds / 1.0e6)
 
     where
 
