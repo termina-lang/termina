@@ -7,9 +7,9 @@ import qualified Data.Map.Strict as M
 import Data.Text (Text)
 import Test.Hspec
 
--- | A module of types: a struct inside another, with some more fields in the inner one, and a function with a body.
-libTypes :: String -> String -> String
-libTypes headerFields twiceBody =
+-- | A module of types: a struct inside another, with some more fields in the inner one.
+libTypes :: String -> String
+libTypes headerFields =
     "struct Header {\n" ++
     "    id : u16;\n" ++
     headerFields ++
@@ -19,17 +19,25 @@ libTypes headerFields twiceBody =
     "struct Sample {\n" ++
     "    hdr : Header;\n" ++
     "    value : u32;\n" ++
-    "};\n" ++
-    "\n" ++
+    "};"
+
+-- | A module of functions: twice, and thrice with a body.
+libMath :: String -> String
+libMath thriceBody =
     "function twice(v : u32) -> u32 {\n" ++
-    "    return " ++ twiceBody ++ ";\n" ++
+    "    return v + v;\n" ++
+    "}\n" ++
+    "\n" ++
+    "function thrice(v : u32) -> u32 {\n" ++
+    "    return " ++ thriceBody ++ ";\n" ++
     "}"
 
 -- | A resource class with some more fields, whose procedure put takes a Sample and runs some more statements, and whose
 -- procedure count calls twice.
-mainModule :: String -> String -> String -> String
-mainModule header classFields putStatements =
+storeModule :: String -> String -> String -> String
+storeModule header classFields putStatements =
     "import lib.types;\n" ++
+    "import lib.math;\n" ++
     header ++
     "interface IStore {\n" ++
     "    procedure put(&mut self, s : Sample);\n" ++
@@ -52,11 +60,28 @@ mainModule header classFields putStatements =
     "    }\n" ++
     "};"
 
-hashes :: String -> String -> Either Text (M.Map (String, String) String)
-hashes types main = runMemberHashes [("lib/types", types), ("test", main)]
+-- | A resource class of a module of its own, which uses nothing of the others.
+flagModule :: String
+flagModule =
+    "interface IFlag {\n" ++
+    "    procedure toggle(&mut self);\n" ++
+    "};\n" ++
+    "\n" ++
+    "resource class CFlag provides IFlag {\n" ++
+    "    raised : bool;\n" ++
+    "\n" ++
+    "    procedure toggle(&mut self) {\n" ++
+    "        self->raised = self->raised == false;\n" ++
+    "        return;\n" ++
+    "    }\n" ++
+    "};"
+
+hashes :: String -> String -> String -> Either Text (M.Map (String, String) String)
+hashes types math store =
+    runMemberHashes [("lib/types", types), ("lib/math", math), ("store", store), ("flag", flagModule)]
 
 baseline :: Either Text (M.Map (String, String) String)
-baseline = hashes (libTypes "" "v + v") (mainModule "\n" "" "")
+baseline = hashes (libTypes "") (libMath "v + v + v") (storeModule "\n" "" "")
 
 -- | The members whose hash differs from the one of the baseline.
 changed :: Either Text (M.Map (String, String) String) -> Either Text [(String, String)]
@@ -69,19 +94,19 @@ spec :: Spec
 spec = do
   describe "Hash of the code of a member" $ do
     it "Gives a hash to each member with a body" $
-      fmap M.keys baseline `shouldBe` Right [("CStore", "count"), ("CStore", "put")]
+      fmap M.keys baseline `shouldBe` Right [("CFlag", "toggle"), ("CStore", "count"), ("CStore", "put")]
     it "Holds when the code moves and a comment is added" $
-      changed (hashes (libTypes "" "v + v") (mainModule "\n// The store\n\n\n" "" "")) `shouldBe` Right []
-    it "Changes for the members that call a function whose body changes" $
-      changed (hashes (libTypes "" "v + v + v") (mainModule "\n" "" "")) `shouldBe` Right [("CStore", "count")]
-    it "Changes for the members that use a struct when a struct inside it gets a field" $
-      changed (hashes (libTypes "    kind : u16;\n" "v + v") (mainModule "\n" "" "")) `shouldBe` Right [("CStore", "put")]
-    it "Changes for every member of a class that gets a field, also for those that do not use it" $
-      changed (hashes (libTypes "" "v + v") (mainModule "\n" "    spare : u32;\n" "        self->spare = self->spare + s.value;\n"))
+      changed (hashes (libTypes "") (libMath "v + v + v") (storeModule "\n// The store\n\n\n" "" "")) `shouldBe` Right []
+    it "Changes for every member of a module when the body of one of them changes" $
+      changed (hashes (libTypes "") (libMath "v + v + v") (storeModule "\n" "" "        self->total = self->total + s.value;\n"))
         `shouldBe` Right [("CStore", "count"), ("CStore", "put")]
+    it "Changes for the members that call a function of a module when another function of that module changes" $
+      changed (hashes (libTypes "") (libMath "v + v") (storeModule "\n" "" "")) `shouldBe` Right [("CStore", "count")]
+    it "Changes for the members that use a struct when a struct inside it gets a field" $
+      changed (hashes (libTypes "    kind : u16;\n") (libMath "v + v + v") (storeModule "\n" "" "")) `shouldBe` Right [("CStore", "put")]
     it "Changes for a member that does not use a struct when the struct is the type of a field of its class" $ do
       let countWith headerFields =
-            fmap (M.lookup ("CStore", "count")) (hashes (libTypes headerFields "v + v")
-              (mainModule "\n" "    last : Header;\n" "        self->last = s.hdr;\n        self->total = self->last.len as u32;\n"))
+            fmap (M.lookup ("CStore", "count")) (hashes (libTypes headerFields) (libMath "v + v + v")
+              (storeModule "\n" "    last : Header;\n" "        self->last = s.hdr;\n        self->total = self->last.len as u32;\n"))
       fmap (/= Nothing) (countWith "") `shouldBe` Right True
       countWith "    kind : u16;\n" `shouldNotBe` countWith ""

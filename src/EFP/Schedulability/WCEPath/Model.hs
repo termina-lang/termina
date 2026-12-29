@@ -65,8 +65,8 @@ instance FromJSON PathsFile where
                 namedPaths <- mapM (withObject "path" (\p -> (,) <$> p .: "name" <*> p .: "blocks")) paths
                 return ((cls, name), namedPaths)
 
--- | The SHA-256 of each member, on the trees without annotations of the member and of the functions it calls, and on
--- the definitions of the types they use and of the fields of its class.
+-- | The SHA-256 of each member, on the trees without annotations of its module and of the modules of the functions it
+-- calls, and on the definitions of the types that the member and those functions use and of the fields of its class.
 memberHashes :: [AnnotatedProgram SemanticAnn] -> M.Map (Identifier, Identifier) String
 memberHashes programs =
     M.fromList [ ((cls, member), hashOf key) | key@(Just cls, member) <- M.keys table ]
@@ -77,13 +77,19 @@ memberHashes programs =
 
         types = typeDefinitions programs
 
+        moduleTexts = M.fromList (zip [0 ..] (map (unlines . map textOf) programs))
+
         calls key = [ (Nothing, f) | f <- maybe [] unitCalls (M.lookup key table) ]
 
         hashOf key =
             let reached = [ unit | k <- S.toAscList (closure calls [key]), Just unit <- [M.lookup k table] ]
-                used = closure (maybe [] snd . (`M.lookup` types)) (concatMap unitTypes reached)
-                definitions = [ text | name <- S.toAscList used, Just (text, _) <- [M.lookup name types] ]
-            in "sha256:" ++ sha256Hex (BL.fromStrict (TE.encodeUtf8 (T.pack (unlines (map unitText reached ++ definitions)))))
+                whole = S.fromList (map unitModule reached)
+                sources = [ text | m <- S.toAscList whole, Just text <- [M.lookup m moduleTexts] ]
+                used = closure (maybe [] definitionTypes . (`M.lookup` types)) (concatMap unitTypes reached)
+                -- | The definitions of the modules already taken whole are left out
+                definitions = [ definitionText def | name <- S.toAscList used, Just def <- [M.lookup name types]
+                              , not (S.member (definitionModule def) whole) ]
+            in "sha256:" ++ sha256Hex (BL.fromStrict (TE.encodeUtf8 (T.pack (unlines (sources ++ definitions)))))
 
 -- | The keys reached from some keys through a relation.
 closure :: Ord k => (k -> [k]) -> [k] -> S.Set k
@@ -99,9 +105,10 @@ closure next = go S.empty
 -- | The function or the member of a class, by its class, if any, and its name
 type UnitKey = (Maybe Identifier, Identifier)
 
--- | The text of the tree of a function or of a member of a class, the functions its body calls and the types it uses.
+-- | A function or a member of a class: the position of its module in the project, the functions its body calls and the
+-- types it uses.
 data Unit = Unit {
-    unitText :: String,
+    unitModule :: Int,
     unitCalls :: [Identifier],
     unitTypes :: [Identifier]
   }
@@ -151,41 +158,47 @@ typesUsedIn :: Foldable f => [Parameter SemanticAnn] -> f SemanticAnn -> [Identi
 typesUsedIn params el =
     concatMap (typeNames . terminaType . paramType) params ++ foldMap (maybe [] typeNames . getTypeSemAnn) el
 
--- | The text of the definition of each struct, enum and interface, and of the fields of each class, with the types it
--- names.
-typeDefinitions :: [AnnotatedProgram SemanticAnn] -> M.Map Identifier (String, [Identifier])
-typeDefinitions = M.fromList . concatMap topLevel . concat
+-- | The definition of a type: the position of its module in the project, its text and the types it names.
+data Definition = Definition {
+    definitionModule :: Int,
+    definitionText :: String,
+    definitionTypes :: [Identifier]
+  }
+
+-- | The definition of each struct, enum and interface, and that of each class, which is the one of its fields.
+typeDefinitions :: [AnnotatedProgram SemanticAnn] -> M.Map Identifier Definition
+typeDefinitions programs = M.fromList (concat [ concatMap (topLevel index) program | (index, program) <- zip [0 ..] programs ])
 
     where
 
         named = typeNames . terminaType
 
-        topLevel el =
+        topLevel index el =
             case el of
                 TypeDefinition def@(Struct name fields _) _ ->
-                    [(identName name, (textOf def, concatMap (named . fieldType) fields))]
+                    [(identName name, Definition index (textOf def) (concatMap (named . fieldType) fields))]
                 TypeDefinition def@(Enum name variants _) _ ->
-                    [(identName name, (textOf def, concatMap (concatMap named . assocData) variants))]
+                    [(identName name, Definition index (textOf def) (concatMap (concatMap named . assocData) variants))]
                 TypeDefinition def@(Interface _ name _ members _) _ ->
-                    [(identName name, (textOf def,
-                        concat [ concatMap (named . paramType) params | InterfaceProcedure _ _ params _ _ <- members ]))]
+                    [(identName name, Definition index (textOf def)
+                        (concat [ concatMap (named . paramType) params | InterfaceProcedure _ _ params _ _ <- members ]))]
                 TypeDefinition (Class _ name members _ _) _ ->
                     let fields = [ field | ClassField field <- members ]
-                    in [(identName name, (show (map (fmap (const ())) fields), concatMap (named . fieldType) fields))]
+                    in [(identName name, Definition index (show (map (fmap (const ())) fields)) (concatMap (named . fieldType) fields))]
                 _ -> []
 
 -- | Each function and each member of a class with a body.
 units :: [AnnotatedProgram SemanticAnn] -> M.Map UnitKey Unit
-units = M.fromList . concatMap topLevel . concat
+units programs = M.fromList (concat [ concatMap (topLevel index) program | (index, program) <- zip [0 ..] programs ])
 
     where
 
-        topLevel el =
+        topLevel index el =
             case el of
                 Function name params _ body _ _ ->
-                    [((Nothing, identName name), Unit (textOf el) (functionsCalledIn body) (typesUsedIn params el))]
+                    [((Nothing, identName name), Unit index (functionsCalledIn body) (typesUsedIn params el))]
                 TypeDefinition (Class _ cls members _ _) _ ->
-                    [ ((Just (identName cls), name), Unit (textOf m) (functionsCalledIn body) (identName cls : typesUsedIn (paramsOf m) m))
+                    [ ((Just (identName cls), name), Unit index (functionsCalledIn body) (identName cls : typesUsedIn (paramsOf m) m))
                     | m <- members, Just (name, body) <- [bodyOf m] ]
                 _ -> []
 
