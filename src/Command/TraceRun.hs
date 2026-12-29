@@ -10,10 +10,12 @@ import Command.Provenance (buildInfo, terminaVersion)
 import Command.Utils
 import Configuration.Configuration
 import Runner.Trace (DecodedTrace(..), Trace, decodeTrace, mergePlatformTiming, platformTick, tracePoints, writeDecoded, writeTraceRun)
-import Runner.TraceMembers (memberTimes, membersSummary, readMemberModels)
+import EFP.Schedulability.WCET.Parsing (wcetFileName)
+import Runner.TraceDecode (DispatchSample(..))
+import Runner.TraceMembers (MeasuredRun(..), RemovedTime(..), memberTimes, membersSummary, readMemberModels, worstTimes, writeMergedTimes)
 import Utils.InstrumentationMap (ModuleMap(..), readModuleMaps)
 
-import Control.Monad (unless, when)
+import Control.Monad (forM_, unless, when)
 import Data.Aeson (Key, Value(..), eitherDecode)
 import qualified Data.Aeson.KeyMap as KM
 import qualified Data.ByteString as BS
@@ -56,10 +58,29 @@ keepTrace console config runName fields trace = do
                     let run = decodeTrace points tick (header, cores)
                     -- | The paths of the members, from the files that the build wrote
                     models <- readMemberModels (efpFolder config) (map mapModule moduleMaps)
-                    let members = memberTimes models (runSamples run)
+                    let members = memberTimes (M.unions (M.elems models)) (runSamples run)
                     file <- writeDecoded folder run members
                     putStrLn (infoMessage console ("The trace decoded is in " ++ file))
                     mapM_ putStrLn (membersSummary (runFrequency run) members)
+                    -- | The emulation of the host does not record when a task leaves the processor
+                    unless (platform config == "posix-gcc") $ do
+                        let measured = MeasuredRun (T.unpack (platform config)) terminaVersion osal (takeFileName folder)
+                            seconds cycles = fromIntegral cycles / fromIntegral (runFrequency run) :: Double
+                            paths = worstTimes (runFrequency run) members
+                            dispatches = M.fromListWith max [ (dispatchAction d, seconds (dispatchCost d)) | d <- runDispatches run ]
+                        forM_ (M.toList (M.filter (not . M.null) models)) $ \(mName, moduleModels) -> do
+                            let own = M.keysSet moduleModels
+                            result <- writeMergedTimes (efpFolder config) measured mName moduleModels
+                                (M.restrictKeys paths own) (M.restrictKeys dispatches own)
+                            case result of
+                                Left err -> putStrLn (warnMessage console (labelOf config ++ ": the times of the members were not merged: " ++ err))
+                                Right (written, removed) -> do
+                                    when written $ putStrLn (infoMessage console
+                                        ("The times of the members measured are in " ++ wcetFileName (efpFolder config) mName))
+                                    forM_ removed $ \r -> putStrLn (warnMessage console (labelOf config ++ ": the time of "
+                                        ++ removedClass r ++ "::" ++ removedMember r ++ "::" ++ removedPath r ++ " on " ++ removedPlatform r
+                                        ++ " was removed: " ++ (if removedGone r then "the path no longer exists"
+                                                                   else "the code of the member has changed")))
                     unless (null (platformTiming config)) $ do
                         missing <- mergePlatformTiming timingFile (T.unpack (platform config)) terminaVersion osal
                             (takeFileName folder) (platformTiming config) run

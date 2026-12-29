@@ -3,7 +3,7 @@
 -- | The times of the members by path, from samples and from a file of paths.
 module Runner.TraceMembersSpec (spec) where
 
-import Data.Aeson (Value, eitherDecode)
+import Data.Aeson (Value, eitherDecode, object, (.=))
 import qualified Data.Map.Strict as M
 import qualified Data.Set as S
 import Runner.TraceDecode (Sample(..))
@@ -59,3 +59,64 @@ spec = do
       membersSummary 1000000 (memberTimes models [ sample ("CWorker", "work") 1500 [(27, 9), (29, 17)] 1 0, sample ("CMonitor", "check") 30 [] 0 0 ])
         `shouldBe` [ "CMonitor.check", "    path0  not measured: 1 samples skipped a branch, worst 30.00 us"
                    , "CWorker.work", "    path1     not measured", "    with_sum  1 samples, worst 1.50 ms, mean 1.50 ms, 1 interrupted" ]
+
+  describe "worstTimes" $
+    it "gives the worst sample of each path measured, in seconds, and leaves out the paths with no samples" $
+      worstTimes 1000 (memberTimes models [ sample ("CWorker", "work") 900 [(27, 9), (29, 17)] 0 0
+                                          , sample ("CWorker", "work") 950 [(27, 9), (29, 17)] 2 1 ])
+        `shouldBe` M.fromList [ (("CWorker", "work"), M.fromList [("with_sum", 0.95)]), (("CMonitor", "check"), M.empty) ]
+
+  describe "mergeTimes" $ do
+    let run = MeasuredRun "pynq" "0.8.0" "0.8.1" "run2"
+        work = ("CWorker", "work")
+        merged paths dispatches stored = mergeTimes run "tasks/worker" models (M.fromList paths) (M.fromList dispatches) stored
+        measuredAs value hash termina osal name = object
+            [ "value" .= (value :: Double), "origin" .= ("measured" :: String), "hash" .= (hash :: String)
+            , "termina" .= (termina :: String), "osal" .= (osal :: String), "run" .= (name :: String) ]
+        storedWith plt times = Just (object
+            [ "format" .= (1 :: Int), "module" .= ("tasks/worker" :: String), plt .= object [ "CWorker" .= object times ] ])
+    it "writes the time of each path measured and the dispatch of each action, with the hash of the member and the run" $
+      fst (merged [(work, M.fromList [("with_sum", 0.5)])] [(work, 0.001)] Nothing) `shouldBe` object
+        [ "format" .= (1 :: Int), "module" .= ("tasks/worker" :: String)
+        , "pynq" .= object [ "CWorker" .= object
+            [ "work" .= object [ "with_sum" .= measuredAs 0.5 "sha256:aa" "0.8.0" "0.8.1" "run2" ]
+            , "$dispatch" .= object [ "work" .= measuredAs 0.001 "sha256:aa" "0.8.0" "0.8.1" "run2" ] ] ] ]
+    it "keeps the greater of two times measured on the same code with the same versions, with its run" $ do
+      let stored = storedWith "pynq" [ "work" .= object
+            [ "with_sum" .= measuredAs 0.7 "sha256:aa" "0.8.0" "0.8.1" "run1", "path1" .= measuredAs 0.1 "sha256:aa" "0.8.0" "0.8.1" "run1" ] ]
+      merged [(work, M.fromList [("with_sum", 0.5), ("path1", 0.2)])] [] stored `shouldBe`
+        ( object [ "format" .= (1 :: Int), "module" .= ("tasks/worker" :: String), "pynq" .= object [ "CWorker" .= object [ "work" .= object
+            [ "with_sum" .= measuredAs 0.7 "sha256:aa" "0.8.0" "0.8.1" "run1", "path1" .= measuredAs 0.2 "sha256:aa" "0.8.0" "0.8.1" "run2" ] ] ] ]
+        , [] )
+    it "replaces a time measured with other versions, also by a lower one, and keeps it when its path is not measured" $ do
+      let stored = storedWith "pynq" [ "work" .= object
+            [ "with_sum" .= measuredAs 0.7 "sha256:aa" "0.8.0" "0.8.0" "run1", "path1" .= measuredAs 0.1 "sha256:aa" "0.8.0" "0.8.0" "run1" ] ]
+      merged [(work, M.fromList [("with_sum", 0.5)])] [] stored `shouldBe`
+        ( object [ "format" .= (1 :: Int), "module" .= ("tasks/worker" :: String), "pynq" .= object [ "CWorker" .= object [ "work" .= object
+            [ "with_sum" .= measuredAs 0.5 "sha256:aa" "0.8.0" "0.8.1" "run2", "path1" .= measuredAs 0.1 "sha256:aa" "0.8.0" "0.8.0" "run1" ] ] ] ]
+        , [] )
+    it "removes on every platform the times taken on other code, and gives those that the run does not measure" $ do
+      let stored = Just (object
+            [ "format" .= (1 :: Int), "module" .= ("tasks/worker" :: String)
+            , "pynq" .= object [ "CWorker" .= object
+                [ "work" .= object [ "with_sum" .= measuredAs 0.7 "sha256:old" "0.8.0" "0.8.1" "run1", "path1" .= measuredAs 0.1 "sha256:old" "0.8.0" "0.8.1" "run1" ]
+                , "$dispatch" .= object [ "work" .= measuredAs 0.002 "sha256:old" "0.8.0" "0.8.1" "run1" ] ] ]
+            , "nexys" .= object [ "CWorker" .= object [ "work" .= object [ "with_sum" .= measuredAs 0.9 "sha256:old" "0.8.0" "0.8.1" "run0" ] ] ] ])
+      merged [(work, M.fromList [("with_sum", 0.5)])] [] stored `shouldBe`
+        ( object [ "format" .= (1 :: Int), "module" .= ("tasks/worker" :: String), "pynq" .= object [ "CWorker" .= object [ "work" .= object
+            [ "with_sum" .= measuredAs 0.5 "sha256:aa" "0.8.0" "0.8.1" "run2" ] ] ] ]
+        , [ RemovedTime "nexys" "CWorker" "work" "with_sum" False, RemovedTime "pynq" "CWorker" "$dispatch" "work" False
+          , RemovedTime "pynq" "CWorker" "work" "path1" False ] )
+    it "removes the times of the paths and of the members that no longer exist" $ do
+      let stored = storedWith "pynq" [ "work" .= object [ "path7" .= measuredAs 0.7 "sha256:aa" "0.8.0" "0.8.1" "run1" ]
+                                     , "gone" .= object [ "path0" .= object [ "value" .= (0.3 :: Double), "origin" .= ("manual" :: String) ] ] ]
+      merged [] [] stored `shouldBe`
+        ( object [ "format" .= (1 :: Int), "module" .= ("tasks/worker" :: String) ]
+        , [ RemovedTime "pynq" "CWorker" "gone" "path0" True, RemovedTime "pynq" "CWorker" "work" "path7" True ] )
+    it "keeps a time written by hand with no hash until its path is measured" $ do
+      let manual = object [ "value" .= (0.3 :: Double), "origin" .= ("manual" :: String), "note" .= ("estimate" :: String) ]
+          stored = storedWith "pynq" [ "work" .= object [ "with_sum" .= manual, "path1" .= manual ] ]
+      merged [(work, M.fromList [("with_sum", 0.2)])] [] stored `shouldBe`
+        ( object [ "format" .= (1 :: Int), "module" .= ("tasks/worker" :: String), "pynq" .= object [ "CWorker" .= object [ "work" .= object
+            [ "with_sum" .= measuredAs 0.2 "sha256:aa" "0.8.0" "0.8.1" "run2", "path1" .= manual ] ] ] ]
+        , [] )

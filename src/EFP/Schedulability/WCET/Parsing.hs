@@ -3,6 +3,7 @@
 -- | The file of the worst-case execution times of a module, <module>.wcet.json.
 module EFP.Schedulability.WCET.Parsing (
     wcetFileName,
+    dispatchKey,
     readWCETFile
 ) where
 
@@ -23,6 +24,10 @@ import Utils.Annotations
 wcetFileName :: FilePath -> QualifiedName -> FilePath
 wcetFileName folder mName = folder </> mName <.> "wcet.json"
 
+-- | The key that holds the dispatches of a class, by action, among its members.
+dispatchKey :: String
+dispatchKey = "$dispatch"
+
 -- | The times of a module, each located at its key in the file.
 readWCETFile :: QualifiedName -> FilePath -> T.Text -> Either String [WCETPlatformAssignment Location]
 readWCETFile mName file content =
@@ -41,7 +46,8 @@ readWCETFile mName file content =
                 classes <- objectOf v
                 times <- forM (entries classes) $ \(cls, cv) -> do
                     members <- objectOf cv
-                    fmap concat . forM (entries members) $ \(member, mv) -> do
+                    -- | The dispatches of the class are not times of its members
+                    fmap concat . forM (filter ((/= dispatchKey) . fst) (entries members)) $ \(member, mv) -> do
                         paths <- objectOf mv
                         forM (entries paths) $ \(path, pv) -> do
                             (value, hash) <- withObject "time" (\t -> (,) <$> t .: "value" <*> t .:? "hash") pv
