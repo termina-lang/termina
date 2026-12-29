@@ -71,6 +71,19 @@ Patch versions on either side are interchangeable.
   the interrupts and the times away of the rest. A path is measured by the
   samples that went through all its branches; those that skipped one, as an
   `if` without `else` that was not entered, are counted apart.
+- `termina trace` merges the worst time of each path measured and the worst
+  dispatch of each action, under the key `$dispatch` of its class, into
+  `efp/<module>.wcet.json`, for each module of the project. Each time holds
+  the hash of its member, the versions of termina and of the OSAL and its
+  run. A stored time taken on other code of its member, or whose path no
+  longer exists, is removed on every platform, with a warning if the run did
+  not measure it again. A time measured replaces the stored one, unless that
+  was measured with the same versions and is greater. A time written by hand
+  with no hash is kept until its path is measured. A trace on `posix-gcc`
+  does not write these files.
+- The hash of the code of a member covers its whole module, the modules of
+  the functions it calls and the definitions of the types it uses that
+  belong to other modules, with those of the fields of its class.
 - Every build writes `efp/<module>.twcep.json` for the modules of `src/`
   that it loads, also the builds of the tests and those with coverage or
   with the trace, so a library has the paths of its modules.
