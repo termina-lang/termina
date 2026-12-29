@@ -435,6 +435,8 @@ platformValues run cost = case cost of
     CostTick -> [(platformCostName cost, runTicks run)]
     CostIsrSwitch -> [(platformCostName cost, runIsrSwitches run)]
     CostEventReception -> [(platformCostName cost, runEventReceptions run)]
+    CostTimerToTask -> [(platformCostName cost, windowsTimerToTask (runWindows run))]
+    CostInterruptToTask -> [(platformCostName cost, windowsInterruptToTask (runWindows run))]
     CostContextSwitch ->
         let s = runContextSwitches run in [(platformCostName cost, switchesIn s ++ switchesOut s ++ switchesFromIrq s ++ switchesFromTick s)]
     CostLock kind -> [ (platformCostName cost, map lockCost (runLocks run))

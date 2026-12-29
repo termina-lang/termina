@@ -55,6 +55,13 @@ import Extras.PlantUML.Printer
 import Text.Printf
 import EFP.Schedulability.RT.Printer
 import EFP.Schedulability.MAST.Generator
+import EFP.Schedulability.MAST.Platform (builtinTimes, platformModel)
+import EFP.Schedulability.MAST.Platform.Model (PlatformTimes)
+import EFP.Schedulability.MAST.Platform.Timing (TimeSource(..), readPlatformTimes, timingFileName)
+import Command.Provenance (readOsalVersion)
+import Configuration.Platform (checkPlatform)
+import Data.Maybe (fromMaybe, isJust, isNothing)
+import System.Environment (lookupEnv)
 import EFP.Schedulability.MAST.Printer
 import EFP.Schedulability.TransPath.Utils
 import Control.Concurrent.Async
@@ -362,8 +369,36 @@ genPickedEvents console reduction trPathMap event =
       putStrLn $ "Generating picked events for transaction " ++ transactionId ++ " -> total combinations: " ++ show totalEvents ++ reductionMsg
       return events
 
-writeMASTModels :: Output -> MASTModelReduction -> TerminaConfig -> TerminaProgArch SemanticAnn -> RTSituationMap RTSemAnn -> TransPathMap TRPSemAnn -> IO ()
-writeMASTModels console reduction config arch sitMap trPathMap = do
+-- | The times of the platform of the project: those written in the transpiler, or else those of the files of its
+-- timing, the one of the project before the one of the tests of costs of the OSAL.
+loadPlatformTimes :: Output -> TerminaConfig -> IO PlatformTimes
+loadPlatformTimes console config = do
+  let pltName = T.unpack (platform config)
+  plt <- maybe (dieWithError console ("unknown platform " ++ pltName)) return (checkPlatform pltName)
+  when (isNothing (platformModel plt)) $
+    dieWithError console ("the platform " ++ pltName ++ " has no model for the schedulability analysis")
+  case builtinTimes plt of
+    Just times -> return times
+    Nothing -> do
+      osalDir <- fromMaybe "/opt/termina/osal" <$> lookupEnv "TERMINA_OSAL_DIR"
+      result <- readPlatformTimes
+        [ timingFileName (efpFolder config) pltName
+        , timingFileName (osalDir </> "tests" </> "costs" </> efpFolderName) pltName ]
+      case result of
+        Left err -> dieWithError console err
+        Right (times, sources) -> do
+          installed <- readOsalVersion osalDir
+          forM_ (L.nub (map sourceFile sources)) $ \file ->
+            putStrLn (infoMessage console ("The times of the platform come from " ++ file))
+          forM_ sources $ \source ->
+            when (isJust installed && sourceOsal source /= installed) $
+              putStrLn (warnMessage console ("the time " ++ sourceTime source ++ " of the platform was measured with the OSAL "
+                ++ fromMaybe "of an unknown version" (sourceOsal source) ++ ", and the OSAL of " ++ osalDir ++ " is the "
+                ++ fromMaybe "" installed))
+          return times
+
+writeMASTModels :: Output -> MASTModelReduction -> TerminaConfig -> PlatformTimes -> TerminaProgArch SemanticAnn -> RTSituationMap RTSemAnn -> TransPathMap TRPSemAnn -> IO ()
+writeMASTModels console reduction config times arch sitMap trPathMap = do
   let destinationPath = outputFolder config </> efpFolder config
   forM_ (M.elems sitMap) $ \case
     RTSituation situationName evMap (RTSitTy _) -> do
@@ -374,7 +409,7 @@ writeMASTModels console reduction config arch sitMap trPathMap = do
       putStrLn . infoMessage console $ "Generating scheduling models for situation " ++ situationName
         ++ " -> event combinations: " ++ show numPickedEvents
       zipWithM_ (\peList modelName ->
-        let result = runMASTModelGenerator config arch modelName peList in
+        let result = runMASTModelGenerator config times arch modelName peList in
         case result of
           Left err -> dieWithReport (toText (outputColor console) err M.empty)
           Right model -> do
@@ -470,11 +505,12 @@ genMASTModels
   Output
   -> MASTModelReduction
   -> TerminaConfig
+  -> PlatformTimes
   -> TerminaProgArch SemanticAnn
   -> RTSituationMap RTSemAnn
   -> TransPathMap TRPSemAnn
   -> IO ()
-genMASTModels console reduction config arch sitMap trPathMap = do
+genMASTModels console reduction config times arch sitMap trPathMap = do
   let destinationPath = outputFolder config </> efpFolder config
 
   forM_ (M.elems sitMap) $ \case
@@ -548,7 +584,7 @@ genMASTModels console reduction config arch sitMap trPathMap = do
             let modelName =
                   situationName ++ "__" ++ printf "%0*d" width idx
 
-            case runMASTModelGenerator config arch modelName peList of
+            case runMASTModelGenerator config times arch modelName peList of
               Left err ->
                 dieWithReport (toText (outputColor console) err M.empty)
               Right model -> runMASTAnalyzer console base modelName model
@@ -623,10 +659,11 @@ schedCommand base (SchedCmdArgs rtModelFile chatty plantUML writeIntermediateRT 
     logDebug console $ "Generating transactional paths"
     trPathMap <- mapM (genTransPath console typedRTModule loweredProject programArchitecture config wcepMap wcetMap) flatTrMap
     when plantUML (genPlantUMLModels console reduction config sitMap trPathMap)
+    times <- loadPlatformTimes console config
     if writeMAST then (do
       logDebug console $ "Writing MAST models"
-      writeMASTModels console reduction config programArchitecture sitMap trPathMap)
+      writeMASTModels console reduction config times programArchitecture sitMap trPathMap)
     else (do
       logDebug console $ "Performing schedulability analysis"
-      genMASTModels console reduction config programArchitecture sitMap trPathMap
+      genMASTModels console reduction config times programArchitecture sitMap trPathMap
       logDebug console "Schedulability analysis completed")

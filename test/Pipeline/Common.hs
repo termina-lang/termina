@@ -45,6 +45,9 @@ import EFP.Schedulability.RT.Flatten (runFlattenModule)
 import EFP.Schedulability.RT.Semantic.AST (RTElement(..))
 import EFP.Schedulability.TransPath.Generator (runTransPathGenerator)
 import EFP.Schedulability.MAST.Generator (runMASTModelGenerator)
+import EFP.Schedulability.MAST.Platform (builtinTimes)
+import EFP.Schedulability.MAST.Platform.Timing (platformTimes)
+import Data.Aeson (Value)
 import EFP.Schedulability.MAST.Printer (runMASTPrinter)
 import Command.Sched (MASTModelReduction(..), selectEvents)
 import Control.Monad (foldM, forM)
@@ -198,10 +201,15 @@ runMemberHashes sources = either (Left . failMessage) Right $ do
   return (memberHashes [ elaboratedAST (metadata m) | m <- M.elems (elaboratedModules result) ])
 
 -- | The MAST models that @termina sched@ writes for a project on a platform, by name, given the files of the times of
--- its modules and its scenario.
-runMastModels :: Platform -> [(QualifiedName, String)] -> [(QualifiedName, String)] -> String -> Either Text [(String, Text)]
-runMastModels plt sources times scenario = do
+-- its modules and its scenario, and the file of the timing of the platform if its times are not in the transpiler.
+runMastModels :: Platform -> Maybe Value -> [(QualifiedName, String)] -> [(QualifiedName, String)] -> String -> Either Text [(String, Text)]
+runMastModels plt timing sources times scenario = do
   let cfg = defaultConfig "test" plt
+  platformTimesOf <- case (builtinTimes plt, timing) of
+    (Just builtin, _) -> Right builtin
+    (Nothing, Just file) -> either (Left . pack) (Right . fst) (platformTimes [("timing.json", file)])
+    (Nothing, Nothing) -> Left (pack "the platform has no times")
+  let
       titled :: ErrorMessage e => Either e a -> Either Text a
       titled = either (\e -> Left (errorIdent e <> pack ": " <> errorTitle e)) Right
   result <- either (Left . failMessage) Right (runProjectPipelineOn plt cfg sources)
@@ -221,7 +229,7 @@ runMastModels plt sources times scenario = do
       picked <- either (Left . pack) Right (mapM (selectEvents NoReduction paths) (M.elems events))
       forM (zip [(0 :: Integer) ..] (mapM (\(_, _, selected) -> selected) picked)) $ \(index, selected) -> do
         let modelName = situationName ++ "__" ++ show index
-        model <- titled (runMASTModelGenerator cfg arch modelName selected)
+        model <- titled (runMASTModelGenerator cfg platformTimesOf arch modelName selected)
         return (modelName, runMASTPrinter model)
     _ -> Left (pack "the scenario holds an element that is not a situation")
 

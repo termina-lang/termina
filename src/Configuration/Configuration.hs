@@ -217,6 +217,8 @@ data PlatformCost =
     | CostContextSwitch
     | CostIsrSwitch
     | CostEventReception
+    | CostTimerToTask
+    | CostInterruptToTask
     | CostLock !LockKind
     | CostAlloc !LockKind
     | CostFree !LockKind
@@ -229,6 +231,8 @@ platformCostName cost = case cost of
     CostContextSwitch -> "context-switch"
     CostIsrSwitch -> "isr-switch"
     CostEventReception -> "event-reception"
+    CostTimerToTask -> "timer-to-task"
+    CostInterruptToTask -> "interrupt-to-task"
     CostLock kind -> "lock-" ++ lockName kind
     CostAlloc kind -> "alloc-" ++ lockName kind
     CostFree kind -> "free-" ++ lockName kind
@@ -246,7 +250,7 @@ readPlatformCost costName = lookup costName [ (platformCostName c, c) | c <- eve
 
   where
 
-    everyCost = [CostTick, CostContextSwitch, CostIsrSwitch, CostEventReception]
+    everyCost = [CostTick, CostContextSwitch, CostIsrSwitch, CostEventReception, CostTimerToTask, CostInterruptToTask]
         ++ [ make kind | make <- [CostLock, CostAlloc, CostFree], kind <- [minBound .. maxBound] ]
 
 -- | What a deployment builds. What a test needs and the application does not

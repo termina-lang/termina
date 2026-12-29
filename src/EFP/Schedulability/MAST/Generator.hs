@@ -13,6 +13,7 @@ import Utils.Annotations
 import EFP.Schedulability.MAST.Errors
 import EFP.Schedulability.MAST.Utils
 import EFP.Schedulability.MAST.Platform
+import EFP.Schedulability.MAST.Platform.Model (PlatformTimes)
 import EFP.Schedulability.RT.Semantic.AST
 import Configuration.Configuration
 import Semantic.Types
@@ -425,13 +426,14 @@ genMASTModel modelName peList = do
         , mastSchedulers = scheds
         }
 
-runMASTModelGenerator :: TerminaConfig 
-    -> TerminaProgArch SemanticAnn 
+runMASTModelGenerator :: TerminaConfig
+    -> PlatformTimes
+    -> TerminaProgArch SemanticAnn
     -> Identifier 
     -> [SelectedEvent TRPSemAnn] -> Either MASTGenErrors MASTModel
-runMASTModelGenerator cfg arch modelName peList =
+runMASTModelGenerator cfg times arch modelName peList =
     let pltName = T.unpack (platform cfg)
-        initialState model times = MASTGenEnv
+        initialState model = MASTGenEnv
             {
                 progArch = arch,
                 configParams = cfg,
@@ -448,6 +450,6 @@ runMASTModelGenerator cfg arch modelName peList =
     in
     case checkPlatform pltName of
         Nothing -> Left (annotateError Internal (EUnknownPlatform pltName))
-        Just plt -> case (platformModel plt, builtinTimes plt) of
-            (Just model, Just times) -> ST.evalState (runExceptT (genMASTModel modelName peList)) (initialState model times)
-            _ -> Left (annotateError Internal (EUnsupportedPlatform (show plt)))
+        Just plt -> case platformModel plt of
+            Just model -> ST.evalState (runExceptT (genMASTModel modelName peList)) (initialState model)
+            Nothing -> Left (annotateError Internal (EUnsupportedPlatform (show plt)))

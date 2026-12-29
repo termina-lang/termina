@@ -1,0 +1,259 @@
+Model(
+    Model_Name => sit0tr_fasttr_slow__0,
+    Model_Date => 2025-01-01
+);
+
+Processing_Resource(
+    Type => Regular_Processor,
+    Name => cpu0,
+    Speed_Factor => 1.0,
+    Worst_ISR_Switch => 1.1899999999999998e-6,
+    Avg_ISR_Switch => 1.1899999999999998e-6,
+    Best_ISR_Switch => 1.1899999999999998e-6,
+    Max_Interrupt_Priority => 256,
+    Min_Interrupt_Priority => 256,
+    System_Timer => (
+        Type => Ticker,
+        Worst_Overhead => 3.2e-6,
+        Avg_Overhead => 3.2e-6,
+        Best_Overhead => 3.2e-6,
+        Period => 1.0e-2
+    )
+);
+
+Scheduler(
+    Type => Primary_Scheduler,
+    Name => RTEMS,
+    Policy => (
+        Type => Fixed_Priority,
+        Worst_Context_Switch => 1.61e-6,
+        Avg_Context_Switch => 1.61e-6,
+        Best_Context_Switch => 1.61e-6,
+        Max_Priority => 255,
+        Min_Priority => 1
+    ),
+    Host => cpu0
+);
+
+
+Scheduling_Server(
+    Type => Regular,
+    Name => monitor,
+    Server_Sched_Parameters => (
+        Type => Fixed_Priority_Policy,
+        The_Priority => 236,
+        Preassigned => Yes
+    ),
+    Scheduler => RTEMS
+);
+
+Scheduling_Server(
+    Type => Regular,
+    Name => timer_top_half__server,
+    Server_Sched_Parameters => (
+        Type => Interrupt_FP_Policy,
+        The_Priority => 256,
+        Preassigned => Yes
+    ),
+    Scheduler => RTEMS
+);
+
+Scheduling_Server(
+    Type => Regular,
+    Name => worker,
+    Server_Sched_Parameters => (
+        Type => Fixed_Priority_Policy,
+        The_Priority => 246,
+        Preassigned => Yes
+    ),
+    Scheduler => RTEMS
+);
+
+Shared_Resource(
+    Type => Immediate_Ceiling_Resource,
+    Name => store,
+    Ceiling => 246
+);
+
+Operation(
+    Type => Simple,
+    Name => mutex_lock_op__store,
+    Worst_Case_Execution_Time => 1.87e-6,
+    Avg_Case_Execution_Time => 1.87e-6,
+    Best_Case_Execution_Time => 1.87e-6,
+    Shared_Resources_To_Lock => (
+        store
+    )
+);
+
+Operation(
+    Type => Simple,
+    Name => mutex_unlock_op__store,
+    Worst_Case_Execution_Time => 1.35e-6,
+    Avg_Case_Execution_Time => 1.35e-6,
+    Best_Case_Execution_Time => 1.35e-6,
+    Shared_Resources_To_Unlock => (
+        store
+    )
+);
+
+Operation(
+    Type => Composite,
+    Name => op__tr_fast__0__step0__store__add__path0,
+    Composite_Operation_List => (
+        mutex_lock_op__store,
+        op__tr_fast__0__step0__store__add__path0__body,
+        mutex_unlock_op__store
+    )
+);
+
+Operation(
+    Type => Simple,
+    Name => op__tr_fast__0__step0__store__add__path0__body,
+    Worst_Case_Execution_Time => 2.0e-6,
+    Avg_Case_Execution_Time => 2.0e-6,
+    Best_Case_Execution_Time => 2.0e-6
+);
+
+Operation(
+    Type => Enclosing,
+    Name => op__tr_fast__0__step0__worker__work__path0,
+    Worst_Case_Execution_Time => 5.2000000000000004e-5,
+    Avg_Case_Execution_Time => 5.2000000000000004e-5,
+    Best_Case_Execution_Time => 5.2000000000000004e-5,
+    Composite_Operation_List => (
+        op__tr_fast__0__step0__store__add__path0
+    )
+);
+
+Operation(
+    Type => Enclosing,
+    Name => op__tr_slow__0__step2__monitor__work__path0,
+    Worst_Case_Execution_Time => 5.2000000000000004e-5,
+    Avg_Case_Execution_Time => 5.2000000000000004e-5,
+    Best_Case_Execution_Time => 5.2000000000000004e-5,
+    Composite_Operation_List => (
+        op__tr_slow__0__step2__store__add__path0
+    )
+);
+
+Operation(
+    Type => Composite,
+    Name => op__tr_slow__0__step2__store__add__path0,
+    Composite_Operation_List => (
+        mutex_lock_op__store,
+        op__tr_slow__0__step2__store__add__path0__body,
+        mutex_unlock_op__store
+    )
+);
+
+Operation(
+    Type => Simple,
+    Name => op__tr_slow__0__step2__store__add__path0__body,
+    Worst_Case_Execution_Time => 2.0e-6,
+    Avg_Case_Execution_Time => 2.0e-6,
+    Best_Case_Execution_Time => 2.0e-6
+);
+
+Operation(
+    Type => Simple,
+    Name => syscall_op__clock_get_uptime,
+    Worst_Case_Execution_Time => 0.0,
+    Avg_Case_Execution_Time => 0.0,
+    Best_Case_Execution_Time => 0.0
+);
+
+Operation(
+    Type => Simple,
+    Name => timer_top_half__op,
+    Worst_Case_Execution_Time => 2.4100000000000002e-6,
+    Avg_Case_Execution_Time => 2.4100000000000002e-6,
+    Best_Case_Execution_Time => 2.4100000000000002e-6
+);
+
+Transaction(
+    Type =>  Regular,
+    Name => tr_fast__0,
+    External_Events => (
+        (
+            Type => Periodic,
+            Name => ext_evt__ev_fast,
+            Period => 5.0e-2
+        )
+    ),
+    Internal_Events => (
+        (
+            Type => Regular,
+            Name => int_evt__step1,
+            Timing_Requirements => (
+                Type => Hard_Global_Deadline,
+                Deadline => 5.0e-2,
+                Referenced_Event => ext_evt__ev_fast
+            )
+        ),
+        (
+            Type => Regular,
+            Name => int_evt__step0
+        )
+    ),
+    Event_Handlers => (
+        (
+            Type => Activity,
+            Input_Event => int_evt__step0,
+            Output_Event => int_evt__step1,
+            Activity_Operation => op__tr_fast__0__step0__worker__work__path0,
+            Activity_Server => worker
+        ),
+        (
+            Type => System_Timed_Activity,
+            Input_Event => ext_evt__ev_fast,
+            Output_Event => int_evt__step0,
+            Activity_Operation => timer_top_half__op,
+            Activity_Server => timer_top_half__server
+        )
+    )
+);
+
+Transaction(
+    Type =>  Regular,
+    Name => tr_slow__0,
+    External_Events => (
+        (
+            Type => Periodic,
+            Name => ext_evt__ev_slow,
+            Period => 0.1
+        )
+    ),
+    Internal_Events => (
+        (
+            Type => Regular,
+            Name => int_evt__step3,
+            Timing_Requirements => (
+                Type => Hard_Global_Deadline,
+                Deadline => 0.1,
+                Referenced_Event => ext_evt__ev_slow
+            )
+        ),
+        (
+            Type => Regular,
+            Name => int_evt__step2
+        )
+    ),
+    Event_Handlers => (
+        (
+            Type => Activity,
+            Input_Event => int_evt__step2,
+            Output_Event => int_evt__step3,
+            Activity_Operation => op__tr_slow__0__step2__monitor__work__path0,
+            Activity_Server => monitor
+        ),
+        (
+            Type => System_Timed_Activity,
+            Input_Event => ext_evt__ev_slow,
+            Output_Event => int_evt__step2,
+            Activity_Operation => timer_top_half__op,
+            Activity_Server => timer_top_half__server
+        )
+    )
+);
+

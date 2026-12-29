@@ -14,6 +14,19 @@ Patch versions on either side are interchangeable.
 ## [Unreleased]
 
 ### Added
+- `termina sched` generates the MAST model of an application for the
+  PYNQ-Z2 with RTEMS 6. The times of the platform come from
+  `efp/<platform>.timing.json`, value by value from the file of the project
+  before the one of the tests of costs of the OSAL (`TERMINA_OSAL_DIR`, or
+  `/opt/termina/osal`): the tick, the interrupt switch, the context switch,
+  the lock and the unlock of each type, the `alloc` and the `free` of each
+  type, and the routines of a timer and of an interrupt connected to a task.
+  A time that no file holds stops the command with its name, and a time
+  measured with another version of the OSAL gives a warning. The interrupts
+  and the clock, whose interrupt runs the timers, share one priority above
+  the tasks.
+- `platform-timing` takes `timer-to-task` and `interrupt-to-task`, the
+  routine of a periodic timer and of an interrupt that wake a task.
 
 - `termina trace --build-only` builds the application in `output/trace/app`,
   always in the release profile, with `TERMINA_TRACE=1` in its Makefile, so
@@ -164,6 +177,8 @@ Patch versions on either side are interchangeable.
 
 ### Fixed
 
+- The period of a periodic event goes into the MAST model in seconds, as the
+  execution times and the deadlines; it went in milliseconds.
 - The editor finds the declaration of a `constexpr` from its uses, lists the
   uses among its references, and shows their type on hover.
 - A command sent to GDB waits for the result that carries its own token, and

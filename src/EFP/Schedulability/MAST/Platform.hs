@@ -13,6 +13,7 @@ import Utils.Annotations
 import EFP.Schedulability.MAST.Errors
 import EFP.Schedulability.MAST.Platform.Model
 import qualified EFP.Schedulability.MAST.Platform.RTEMS5LEON3SFNEXYSA7 as RTEMS5LEON3SFNEXYSA7
+import qualified EFP.Schedulability.MAST.Platform.RTEMS6ZYNQ7000PYNQZ2 as RTEMS6ZYNQ7000PYNQZ2
 import Control.Monad.State
 import EFP.Schedulability.MAST.Utils
 
@@ -21,9 +22,11 @@ platformModel :: Platform -> Maybe PlatformModel
 platformModel plt =
     case plt of
         RTEMS5LEON3SFNEXYSA7 -> Just RTEMS5LEON3SFNEXYSA7.model
+        RTEMS6ZYNQ7000PYNQZ2 -> Just RTEMS6ZYNQ7000PYNQZ2.model
         _ -> Nothing
 
--- | The times of a platform that are written in the transpiler, if it has them.
+-- | The times of a platform that are written in the transpiler, if it has them; those of the others come from the
+-- files of their timing.
 builtinTimes :: Platform -> Maybe PlatformTimes
 builtinTimes plt =
     case plt of

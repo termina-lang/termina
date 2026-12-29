@@ -7,7 +7,11 @@ import Pipeline.Common
 import Golden
 
 import Configuration.Platform (Platform(..))
+import Data.Aeson (Value, object, (.=))
+import qualified Data.Aeson.Key as K
 import qualified Data.Text as T
+import EFP.Schedulability.MAST.Platform.Model (PlatformTimes(..))
+import EFP.Schedulability.MAST.Platform.Timing (TimeSource(..), platformTimes)
 import Test.Hspec
 
 -- | A resource that two tasks share.
@@ -92,12 +96,46 @@ scenario =
     "    }\n" ++
     "};"
 
+-- | A file of the timing of a platform with a value, in microseconds, for each of the names given.
+timingWith :: [(String, Double)] -> Value
+timingWith values = object
+    [ "format" .= (1 :: Int), "platform" .= ("rtems6-zynq7000-pynqz2" :: String)
+    , "values" .= object [ K.fromString name .= object [ "worst" .= (microseconds * 1.0e-6), "osal" .= ("0.8.1" :: String) ]
+                         | (name, microseconds) <- values ] ]
+
+-- | Every time that the model of a platform takes from the file of its timing.
+everyTime :: [(String, Double)]
+everyTime =
+    [ ("tick", 3.2), ("isr-switch", 1.19), ("context-switch", 1.61), ("timer-to-task", 2.41), ("interrupt-to-task", 1.56)
+    , ("lock-irq", 0.46), ("unlock-irq", 0.4), ("lock-mutex", 1.87), ("unlock-mutex", 1.35)
+    , ("alloc-none", 0.49), ("free-none", 0.56), ("alloc-irq", 0.54), ("free-irq", 0.6), ("alloc-mutex", 1.74), ("free-mutex", 1.77) ]
+
 spec :: Spec
 spec = do
   describe "MAST model of an application" $ do
     it "Gives the model of two tasks with periodic timers that share a resource on the Nexys A7" $
-      case runMastModels RTEMS5LEON3SFNEXYSA7 sources (times "rtems5-leon3sf-nexysa7") scenario of
+      case runMastModels RTEMS5LEON3SFNEXYSA7 Nothing sources (times "rtems5-leon3sf-nexysa7") scenario of
         Left err -> expectationFailure (T.unpack err)
         Right models -> do
           map fst models `shouldBe` ["sit0tr_fasttr_slow__0"]
           mapM_ (goldenModel "mast_two_tasks_nexysa7" . snd) models
+    it "Gives the model of the same application on the PYNQ-Z2 with the times of the file of its timing" $
+      case runMastModels RTEMS6ZYNQ7000PYNQZ2 (Just (timingWith everyTime)) sources (times "rtems6-zynq7000-pynqz2") scenario of
+        Left err -> expectationFailure (T.unpack err)
+        Right models -> mapM_ (goldenModel "mast_two_tasks_pynqz2" . snd) models
+
+  describe "Times of a platform from the files of its timing" $ do
+    it "Takes each time from the first file that holds it, and says where each comes from" $ do
+      let project = timingWith [("tick", 5.0)]
+          osal = timingWith everyTime
+      case platformTimes [("efp/pynq.timing.json", project), ("osal/pynq.timing.json", osal)] of
+        Left err -> expectationFailure err
+        Right (platform, origins) -> do
+          timeTick platform `shouldBe` 5.0 * 1.0e-6
+          timeContextSwitch platform `shouldBe` 1.61 * 1.0e-6
+          lookup "tick" [ (sourceTime s, sourceFile s) | s <- origins ] `shouldBe` Just "efp/pynq.timing.json"
+          lookup "context-switch" [ (sourceTime s, sourceFile s) | s <- origins ] `shouldBe` Just "osal/pynq.timing.json"
+          map sourceOsal origins `shouldSatisfy` all (== Just "0.8.1")
+    it "Names the times that no file holds" $
+      either id (const "") (platformTimes [("osal/pynq.timing.json", timingWith (filter ((`notElem` ["timer-to-task", "interrupt-to-task"]) . fst) everyTime))])
+        `shouldBe` "the timing of the platform does not give timer-to-task, interrupt-to-task: looked in osal/pynq.timing.json"
