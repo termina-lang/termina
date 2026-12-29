@@ -8,6 +8,7 @@ import EFP.Schedulability.TransPath.AST
 import EFP.Schedulability.RT.Semantic.Types
 import qualified Data.Map.Strict as M
 import EFP.Schedulability.MAST.AST
+import EFP.Schedulability.MAST.Platform.Model
 import qualified Control.Monad.State as ST
 import EFP.Schedulability.RT.Semantic.AST
 import EFP.Schedulability.TransPath.Types (TRPSemAnn)
@@ -22,6 +23,8 @@ data MASTGenEnv = MASTGenEnv
     {
         progArch :: TerminaProgArch SemanticAnn
         , configParams :: TerminaConfig
+        , envModel :: PlatformModel
+        , envTimes :: PlatformTimes
         , resourceLockingMap :: ResourceLockingMap
         , stepMap :: TRPStepMap TRPSemAnn 
         , deadlinesMap :: RTDeadlineMap RTSemAnn

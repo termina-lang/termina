@@ -1,163 +1,138 @@
+-- | The parts of a MAST model that depend on the platform, built from its structure and its times.
 module EFP.Schedulability.MAST.Platform where
 
 import EFP.Schedulability.MAST.AST
 import qualified Data.Map.Strict as M
 import Configuration.Platform
 import ControlFlow.Architecture.Types
+import ControlFlow.Architecture.Utils
 import EFP.Schedulability.MAST.Monad
 import Control.Monad.Except
-import qualified Data.Text as T
 import Configuration.Configuration
 import Utils.Annotations
 import EFP.Schedulability.MAST.Errors
+import EFP.Schedulability.MAST.Platform.Model
 import qualified EFP.Schedulability.MAST.Platform.RTEMS5LEON3SFNEXYSA7 as RTEMS5LEON3SFNEXYSA7
 import Control.Monad.State
 import EFP.Schedulability.MAST.Utils
 
-getPlatform :: MASTGenMonad Platform
-getPlatform = do
-    config <- gets configParams
-    let pltName = T.unpack $ platform config
-    maybe (throwError . annotateError Internal $ EUnknownPlatform pltName) return $ checkPlatform pltName
+-- | The structure of the model of a platform, if it has one.
+platformModel :: Platform -> Maybe PlatformModel
+platformModel plt =
+    case plt of
+        RTEMS5LEON3SFNEXYSA7 -> Just RTEMS5LEON3SFNEXYSA7.model
+        _ -> Nothing
+
+-- | The times of a platform that are written in the transpiler, if it has them.
+builtinTimes :: Platform -> Maybe PlatformTimes
+builtinTimes plt =
+    case plt of
+        RTEMS5LEON3SFNEXYSA7 -> Just RTEMS5LEON3SFNEXYSA7.times
+        _ -> Nothing
 
 getProcessingResources :: MASTGenMonad (M.Map Identifier MASTProcessingResource)
 getProcessingResources = do
-    plt <- getPlatform
+    model <- gets envModel
+    times <- gets envTimes
     tick <- gets (microsecondsPerTick . configParams)
-    case plt of
-        RTEMS5LEON3SFNEXYSA7 -> return $ RTEMS5LEON3SFNEXYSA7.getProcessingResources (fromIntegral tick / 1.0e6)
-        _ -> throwError . annotateError Internal $ EUnsupportedPlatform (show plt)
+    let (lowest, highest) = modelInterruptPriorities model
+    return $ M.singleton (modelProcessor model) MASTRegularProcessor
+        { prName = modelProcessor model
+        , prSpeedFactor = 1.0
+        , prWorstISRSwitch = timeInterruptSwitch times
+        , prMaxInterruptPriority = highest
+        , prMinInterruptPriority = lowest
+        , prSytemTimer = MASTTicker (timeTick times) (fromIntegral tick / 1.0e6)
+        }
 
 getSchedulers :: MASTGenMonad (M.Map Identifier MASTScheduler)
 getSchedulers = do
-    plt <- getPlatform
-    case plt of
-        RTEMS5LEON3SFNEXYSA7 -> return RTEMS5LEON3SFNEXYSA7.getSchedulers
-        _ -> throwError . annotateError Internal $ EUnsupportedPlatform (show plt)
-
-getTaskPriority :: TPTask a -> MASTGenMonad Priority
-getTaskPriority task = do
-    plt <- getPlatform
-    case plt of
-        RTEMS5LEON3SFNEXYSA7 -> return $ RTEMS5LEON3SFNEXYSA7.getTaskPriority task
-        _ -> throwError . annotateError Internal $ EUnsupportedPlatform (show plt)
-
-getEmitterPriority :: TPEmitter a -> MASTGenMonad Priority
-getEmitterPriority (TPInterruptEmitter emitterId _) = do
-    plt <- getPlatform
-    case plt of
-        RTEMS5LEON3SFNEXYSA7 -> RTEMS5LEON3SFNEXYSA7.getIrqPriority emitterId
-        _ -> throwError . annotateError Internal $ EUnsupportedPlatform (show plt)
-getEmitterPriority (TPPeriodicTimerEmitter {}) = do
-    plt <- getPlatform
-    case plt of
-        RTEMS5LEON3SFNEXYSA7 -> RTEMS5LEON3SFNEXYSA7.getTimerIrqPriority
-        _ -> throwError . annotateError Internal $ EUnsupportedPlatform (show plt)
-getEmitterPriority (TPSystemInitEmitter {}) = throwError . annotateError Internal $ EUnsupportedSystemInitEmitter
-getEmitterPriority (TPSystemExceptEmitter {}) = throwError . annotateError Internal $ EUnsupportedSystemExceptEmitter
+    model <- gets envModel
+    times <- gets envTimes
+    let (lowest, highest) = modelPriorities model
+    return $ M.singleton (modelScheduler model) (MASTPrimaryScheduler (modelScheduler model)
+        (MASTFixedPriority (timeContextSwitch times) highest lowest) (modelProcessor model))
 
 genTaskSchedulingServer :: TPTask a -> MASTGenMonad MASTSchedulingServer
 genTaskSchedulingServer task = do
-    plt <- getPlatform
-    case plt of
-        RTEMS5LEON3SFNEXYSA7 -> return $ RTEMS5LEON3SFNEXYSA7.genTaskSchedulingServer task
-        _ -> throwError . annotateError Internal $ EUnsupportedPlatform (show plt)
+    model <- gets envModel
+    let TInteger priority _ = getPriority task
+    return $ MASTRegularSchedulingServer
+        { serverName = taskName task
+        , serverSchedParams = MASTFixedPrioPolicy (modelTaskPriority model priority)
+        , severScheduler = modelScheduler model
+        }
 
-getProcessingResource :: Identifier -> MASTGenMonad Identifier
-getProcessingResource componentId = do
-    plt <- getPlatform
-    case plt of
-        RTEMS5LEON3SFNEXYSA7 -> return $ RTEMS5LEON3SFNEXYSA7.getProcessingResource componentId
-        _ -> throwError . annotateError Internal $ EUnsupportedPlatform (show plt)
+-- | The operations that lock and unlock a resource, and the resource with its ceiling.
+genSharedResource :: Identifier -> Identifier -> (PlatformTimes -> NormalizedExecutionTime) -> (PlatformTimes -> NormalizedExecutionTime)
+    -> Identifier -> AnyPriority -> MASTGenMonad ()
+genSharedResource lockId unlockId lockTime unlockTime resourceId ceil = do
+    times <- gets envTimes
+    insertOperation (MASTSimpleOperation lockId (lockTime times) [resourceId] [])
+    insertOperation (MASTSimpleOperation unlockId (unlockTime times) [] [resourceId])
+    insertSharedResource (MASTImmediateCeilingResource resourceId ceil)
 
 genIrqLockSharedResource :: Identifier -> MASTGenMonad ()
 genIrqLockSharedResource resourceId = do
-    plt <- getPlatform
-    case plt of
-        RTEMS5LEON3SFNEXYSA7 -> do
-            let irqLockOperation = RTEMS5LEON3SFNEXYSA7.genIrqLockOperation resourceId
-            insertOperation irqLockOperation
-            let irqUnlockOperation = RTEMS5LEON3SFNEXYSA7.genIrqUnlockOperation resourceId
-            insertOperation irqUnlockOperation
-            let sharedResource = RTEMS5LEON3SFNEXYSA7.genIrqSharedResource resourceId
-            insertSharedResource sharedResource
-        _ -> throwError . annotateError Internal $ EUnsupportedPlatform (show plt)
+    model <- gets envModel
+    genSharedResource (getIrqLockMASTOperationId resourceId) (getIrqUnlockMASTOperationId resourceId)
+        timeLockIrq timeUnlockIrq resourceId (modelInterruptCeiling model)
 
 genMutexLockSharedResource :: Identifier -> AnyPriority -> MASTGenMonad ()
 genMutexLockSharedResource resourceId ceil = do
-    plt <- getPlatform
-    case plt of
-        RTEMS5LEON3SFNEXYSA7 -> do
-            let mutexLockOperation = RTEMS5LEON3SFNEXYSA7.genMutexLockOperation resourceId
-            insertOperation mutexLockOperation
-            let mutexUnlockOperation = RTEMS5LEON3SFNEXYSA7.genMutexUnlockOperation resourceId
-            insertOperation mutexUnlockOperation
-            let sharedResource = RTEMS5LEON3SFNEXYSA7.genMutexSharedResource resourceId ceil
-            insertSharedResource sharedResource
-        _ -> throwError . annotateError Internal $ EUnsupportedPlatform (show plt)
+    model <- gets envModel
+    genSharedResource (getMutexLockMASTOperationId resourceId) (getMutexUnlockMASTOperationId resourceId)
+        timeLockMutex timeUnlockMutex resourceId (modelMutexCeiling model ceil)
+
+-- | The operations of the alloc and the free of a pool, which lock the resources given during the call.
+genPoolOperations :: (PlatformTimes -> NormalizedExecutionTime) -> (PlatformTimes -> NormalizedExecutionTime) -> [Identifier]
+    -> Identifier -> MASTGenMonad ()
+genPoolOperations allocTime freeTime locked poolId = do
+    times <- gets envTimes
+    insertOperation (MASTSimpleOperation (getAllocBoxMASTOperationId poolId) (allocTime times) locked locked)
+    insertOperation (MASTSimpleOperation (getFreeBoxMASTOperationId poolId) (freeTime times) locked locked)
 
 genUnprotectedPool :: Identifier -> MASTGenMonad ()
-genUnprotectedPool poolId = do
-    plt <- getPlatform
-    case plt of
-        RTEMS5LEON3SFNEXYSA7 -> do
-            insertOperation $ RTEMS5LEON3SFNEXYSA7.genUnprotectedAllocBoxOperation poolId
-            insertOperation $ RTEMS5LEON3SFNEXYSA7.genUnprotectedFreeBoxOperation poolId
-        _ -> throwError . annotateError Internal $ EUnsupportedPlatform (show plt)
+genUnprotectedPool = genPoolOperations timeAllocNone timeFreeNone []
 
 genIrqLockSharedPool :: Identifier -> MASTGenMonad ()
 genIrqLockSharedPool poolId = do
-    plt <- getPlatform
-    case plt of
-        RTEMS5LEON3SFNEXYSA7 -> do
-            insertOperation $ RTEMS5LEON3SFNEXYSA7.genIrqLockAllocBoxOperation poolId
-            insertOperation $ RTEMS5LEON3SFNEXYSA7.genIrqUnlockFreeBoxOperation poolId
-            let sharedResource = RTEMS5LEON3SFNEXYSA7.genIrqSharedResource poolId
-            insertSharedResource sharedResource
-        _ -> throwError . annotateError Internal $ EUnsupportedPlatform (show plt)
+    model <- gets envModel
+    genPoolOperations timeAllocIrq timeFreeIrq [poolId] poolId
+    insertSharedResource (MASTImmediateCeilingResource poolId (modelInterruptCeiling model))
 
 genMutexLockSharedPool :: Identifier -> AnyPriority -> MASTGenMonad ()
 genMutexLockSharedPool poolId ceil = do
-    plt <- getPlatform
-    case plt of
-        RTEMS5LEON3SFNEXYSA7 -> do
-            insertOperation $ RTEMS5LEON3SFNEXYSA7.genMutexLockAllocBoxOperation poolId
-            insertOperation $ RTEMS5LEON3SFNEXYSA7.genMutexUnlockFreeBoxOperation poolId
-            let sharedResource = RTEMS5LEON3SFNEXYSA7.genMutexSharedResource poolId ceil
-            insertSharedResource sharedResource
-        _ -> throwError . annotateError Internal $ EUnsupportedPlatform (show plt)
+    model <- gets envModel
+    genPoolOperations timeAllocMutex timeFreeMutex [poolId] poolId
+    insertSharedResource (MASTImmediateCeilingResource poolId (modelMutexCeiling model ceil))
 
 genTimerTopHalfMASTOperation :: MASTGenMonad MASTOperation
 genTimerTopHalfMASTOperation = do
-    plt <- getPlatform
-    case plt of
-        RTEMS5LEON3SFNEXYSA7 -> return RTEMS5LEON3SFNEXYSA7.timerTopHalfMASTOperation
-        _ -> throwError . annotateError Internal $ EUnsupportedPlatform (show plt)
+    times <- gets envTimes
+    return (MASTSimpleOperation timerTopHalfMASTOperationId (timeTimerToTask times) [] [])
 
 genTimerTopHalfSchedulingServer :: MASTGenMonad MASTSchedulingServer
 genTimerTopHalfSchedulingServer = do
-    plt <- getPlatform
-    case plt of
-        RTEMS5LEON3SFNEXYSA7 -> return RTEMS5LEON3SFNEXYSA7.timerTopHalfSchedulingServer
-        _ -> throwError . annotateError Internal $ EUnsupportedPlatform (show plt)
+    model <- gets envModel
+    return (MASTRegularSchedulingServer timerTopHalfSchedulingServerId (modelTimerServer model) (modelScheduler model))
 
 genIrqTopHalfMASTOperation :: Identifier -> MASTGenMonad MASTOperation
 genIrqTopHalfMASTOperation emitterId = do
-    plt <- getPlatform
-    case plt of
-        RTEMS5LEON3SFNEXYSA7 -> return $ RTEMS5LEON3SFNEXYSA7.irqTopHalfMASTOperation emitterId
-        _ -> throwError . annotateError Internal $ EUnsupportedPlatform (show plt)
+    times <- gets envTimes
+    return (MASTSimpleOperation (irqTopHalfMASTOperationId emitterId) (timeInterruptToTask times) [] [])
 
 genIrqHandlerSchedulingServer :: Identifier -> MASTGenMonad MASTSchedulingServer
 genIrqHandlerSchedulingServer emitterId = do
-    plt <- getPlatform
-    case plt of
-        RTEMS5LEON3SFNEXYSA7 -> RTEMS5LEON3SFNEXYSA7.genIrqHandlerSchedulingServer emitterId
-        _ -> throwError . annotateError Internal $ EUnsupportedPlatform (show plt)
+    model <- gets envModel
+    case modelInterruptPriority model emitterId of
+        Just priority -> return (MASTRegularSchedulingServer (irqHandlerSchedulerServerId emitterId)
+            (MASTIrqFixedPrioPolicy priority) (modelScheduler model))
+        Nothing -> throwError . annotateError Internal $ EUnknownEmitter emitterId
 
 genSystemCallMASTOperations :: MASTGenMonad (M.Map Identifier MASTOperation)
 genSystemCallMASTOperations = do
-    plt <- getPlatform
-    case plt of
-        RTEMS5LEON3SFNEXYSA7 -> return $ M.fromList RTEMS5LEON3SFNEXYSA7.genSystemCallMASTOperations
-        _ -> throwError . annotateError Internal $ EUnsupportedPlatform (show plt)
+    times <- gets envTimes
+    return $ M.fromList
+        [ (opId, MASTSimpleOperation opId time [] [])
+        | (call, time) <- timeSystemCalls times, let opId = getSystemCallMASTOperationId call ]

@@ -19,6 +19,8 @@ import Semantic.Types
 import ControlFlow.Architecture.Utils
 import qualified Control.Monad.State as ST
 import EFP.Schedulability.TransPath.Types
+import Configuration.Platform (checkPlatform)
+import qualified Data.Text as T
 
 
 data SelectedEvent a =
@@ -428,10 +430,13 @@ runMASTModelGenerator :: TerminaConfig
     -> Identifier 
     -> [SelectedEvent TRPSemAnn] -> Either MASTGenErrors MASTModel
 runMASTModelGenerator cfg arch modelName peList =
-    let initialState = MASTGenEnv
+    let pltName = T.unpack (platform cfg)
+        initialState model times = MASTGenEnv
             {
                 progArch = arch,
                 configParams = cfg,
+                envModel = model,
+                envTimes = times,
                 resourceLockingMap = genResourceLockings arch,
                 schedulingServers = M.empty,
                 operations = M.empty,
@@ -441,4 +446,8 @@ runMASTModelGenerator cfg arch modelName peList =
                 deadlinesMap = M.empty
             }
     in
-    ST.evalState (runExceptT (genMASTModel modelName peList)) initialState
+    case checkPlatform pltName of
+        Nothing -> Left (annotateError Internal (EUnknownPlatform pltName))
+        Just plt -> case (platformModel plt, builtinTimes plt) of
+            (Just model, Just times) -> ST.evalState (runExceptT (genMASTModel modelName peList)) (initialState model times)
+            _ -> Left (annotateError Internal (EUnsupportedPlatform (show plt)))
