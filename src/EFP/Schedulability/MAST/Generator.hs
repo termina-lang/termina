@@ -259,16 +259,14 @@ genMASTTransaction (SelectedEventBursty eventId emitterId transactionId initialS
 
     case initialOperation of
         TRPTaskOperation {} -> do
-            -- | If the timer is connected to a task, we need to generate two event handlers:
-            -- | 1. An external event handler for the timer's top half
-            -- | 2. An internal event handler for the task's activity
-            -- | First, we generate the top half operation in case it does not exist
-            unless (M.member (irqTopHalfMASTOperationId emitterId) ops) $ 
+            -- | An interrupt connected to a task has an event handler for the routine of the interrupt, which the
+            -- | hardware releases, and another for the activity of the task
+            unless (M.member (irqTopHalfMASTOperationId emitterId) ops) $
                 genIrqTopHalfMASTOperation emitterId >>= insertOperation
             unless (M.member (irqHandlerSchedulerServerId emitterId) schServers) $
                 genIrqHandlerSchedulingServer emitterId >>= insertSchedulingServer
             -- | Now we have to create the external event handler
-            let externalEventHandler = MASTTimedActivityEventHandler
+            let externalEventHandler = MASTActivityEventHandler
                     externalEventId -- ^ event handler id
                     (getMASTInternalEventId initialStepId) -- ^ output event
                     (irqTopHalfMASTOperationId emitterId) -- ^ operation
@@ -371,7 +369,7 @@ genMASTTransaction (SelectedEventPeriodic eventId emitterId transactionId initia
                 [c] -> do
                     unless (M.member timerTopHalfSchedulingServerId schServers) $ 
                         genTimerTopHalfSchedulingServer >>= insertSchedulingServer
-                    let externalEventHandler = MASTActivityEventHandler
+                    let externalEventHandler = MASTTimedActivityEventHandler
                             externalEventId -- ^ event handler id
                             (getMASTInternalEventId c) -- ^ output event
                             opId -- ^ operation
@@ -390,7 +388,7 @@ genMASTTransaction (SelectedEventPeriodic eventId emitterId transactionId initia
                     unless (M.member timerTopHalfSchedulingServerId schServers) $ 
                         genTimerTopHalfSchedulingServer >>= insertSchedulingServer
 
-                    let externalEventHandler = MASTActivityEventHandler
+                    let externalEventHandler = MASTTimedActivityEventHandler
                             externalEventId -- ^ event handler id
                             (genMASTMulticastEventId initialStepId) -- ^ output event
                             opId

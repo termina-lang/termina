@@ -6,7 +6,7 @@ import EFP.Schedulability.MAST.Platform.Model
 import Text.Read (readMaybe)
 
 -- | The tasks take the priorities up to 255, and the interrupts irq_1 to irq_15 the fifteen above them. The timers
--- run on a server of their own with the priority of irq_8.
+-- run in the interrupt of the clock, with the priority of irq_8.
 model :: PlatformModel
 model = PlatformModel {
     modelProcessor = "cpu0",
@@ -15,7 +15,7 @@ model = PlatformModel {
     modelPriorities = (1, 256 + 16),
     modelTaskPriority = \priority -> 256 - priority,
     modelInterruptPriority = interruptPriority,
-    modelTimerServer = MASTFixedPrioPolicy (256 + 16 - 8),
+    modelTimerServer = MASTIrqFixedPrioPolicy (256 + 16 - 8),
     modelInterruptCeiling = 256 + 16,
     modelMutexCeiling = \priority -> 256 - priority
   }

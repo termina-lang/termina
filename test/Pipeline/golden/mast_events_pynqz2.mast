@@ -177,7 +177,7 @@ Transaction(
             Activity_Server => counter
         ),
         (
-            Type => Activity,
+            Type => System_Timed_Activity,
             Input_Event => ext_evt__ev_beat,
             Output_Event => int_evt__step1,
             Activity_Operation => op__tr_beat__0__step0__ticker__on_timer__path0,
@@ -221,7 +221,7 @@ Transaction(
             Activity_Server => receiver
         ),
         (
-            Type => System_Timed_Activity,
+            Type => Activity,
             Input_Event => ext_evt__ev_irq,
             Output_Event => int_evt__step3,
             Activity_Operation => irq_top_half__uart_0_irq__op,

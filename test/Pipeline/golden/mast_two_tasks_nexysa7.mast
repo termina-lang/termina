@@ -51,7 +51,7 @@ Scheduling_Server(
     Type => Regular,
     Name => timer_top_half__server,
     Server_Sched_Parameters => (
-        Type => Fixed_Priority_Policy,
+        Type => Interrupt_FP_Policy,
         The_Priority => 264,
         Preassigned => Yes
     ),
