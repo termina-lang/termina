@@ -66,48 +66,52 @@ genTaskSchedulingServer task = do
         , severScheduler = modelScheduler model
         }
 
--- | The operations that lock and unlock a resource, and the resource with its ceiling.
-genSharedResource :: Identifier -> Identifier -> (PlatformTimes -> NormalizedExecutionTime) -> (PlatformTimes -> NormalizedExecutionTime)
-    -> Identifier -> AnyPriority -> MASTGenMonad ()
-genSharedResource lockId unlockId lockTime unlockTime resourceId ceil = do
-    times <- gets envTimes
-    insertOperation (MASTSimpleOperation lockId (lockTime times) [resourceId] [])
-    insertOperation (MASTSimpleOperation unlockId (unlockTime times) [] [resourceId])
+-- | The operations that lock and unlock a resource, with the times of its way of locking, and the resource with its
+-- ceiling.
+genSharedResource :: Identifier -> Identifier -> LockTimes -> Identifier -> AnyPriority -> MASTGenMonad ()
+genSharedResource lockId unlockId times resourceId ceil = do
+    insertOperation (MASTSimpleOperation lockId (timeLock times) [resourceId] [])
+    insertOperation (MASTSimpleOperation unlockId (timeUnlock times) [] [resourceId])
     insertSharedResource (MASTImmediateCeilingResource resourceId ceil)
 
 genIrqLockSharedResource :: Identifier -> MASTGenMonad ()
 genIrqLockSharedResource resourceId = do
     model <- gets envModel
-    genSharedResource (getIrqLockMASTOperationId resourceId) (getIrqUnlockMASTOperationId resourceId)
-        timeLockIrq timeUnlockIrq resourceId (modelInterruptCeiling model)
+    times <- gets (timesIrq . envTimes)
+    genSharedResource (getIrqLockMASTOperationId resourceId) (getIrqUnlockMASTOperationId resourceId) times
+        resourceId (modelInterruptCeiling model)
 
 genMutexLockSharedResource :: Identifier -> AnyPriority -> MASTGenMonad ()
 genMutexLockSharedResource resourceId ceil = do
     model <- gets envModel
-    genSharedResource (getMutexLockMASTOperationId resourceId) (getMutexUnlockMASTOperationId resourceId)
-        timeLockMutex timeUnlockMutex resourceId (modelMutexCeiling model ceil)
+    times <- gets (timesMutex . envTimes)
+    genSharedResource (getMutexLockMASTOperationId resourceId) (getMutexUnlockMASTOperationId resourceId) times
+        resourceId (modelMutexCeiling model ceil)
 
--- | The operations of the alloc and the free of a pool, which lock the resources given during the call.
-genPoolOperations :: (PlatformTimes -> NormalizedExecutionTime) -> (PlatformTimes -> NormalizedExecutionTime) -> [Identifier]
-    -> Identifier -> MASTGenMonad ()
-genPoolOperations allocTime freeTime locked poolId = do
-    times <- gets envTimes
-    insertOperation (MASTSimpleOperation (getAllocBoxMASTOperationId poolId) (allocTime times) locked locked)
-    insertOperation (MASTSimpleOperation (getFreeBoxMASTOperationId poolId) (freeTime times) locked locked)
+-- | The operations of the alloc and the free of a pool, with the times of its way of locking, which lock the resources
+-- given during the call.
+genPoolOperations :: LockTimes -> [Identifier] -> Identifier -> MASTGenMonad ()
+genPoolOperations times locked poolId = do
+    insertOperation (MASTSimpleOperation (getAllocBoxMASTOperationId poolId) (timeAlloc times) locked locked)
+    insertOperation (MASTSimpleOperation (getFreeBoxMASTOperationId poolId) (timeFree times) locked locked)
 
 genUnprotectedPool :: Identifier -> MASTGenMonad ()
-genUnprotectedPool = genPoolOperations timeAllocNone timeFreeNone []
+genUnprotectedPool poolId = do
+    times <- gets (timesNone . envTimes)
+    genPoolOperations times [] poolId
 
 genIrqLockSharedPool :: Identifier -> MASTGenMonad ()
 genIrqLockSharedPool poolId = do
     model <- gets envModel
-    genPoolOperations timeAllocIrq timeFreeIrq [poolId] poolId
+    times <- gets (timesIrq . envTimes)
+    genPoolOperations times [poolId] poolId
     insertSharedResource (MASTImmediateCeilingResource poolId (modelInterruptCeiling model))
 
 genMutexLockSharedPool :: Identifier -> AnyPriority -> MASTGenMonad ()
 genMutexLockSharedPool poolId ceil = do
     model <- gets envModel
-    genPoolOperations timeAllocMutex timeFreeMutex [poolId] poolId
+    times <- gets (timesMutex . envTimes)
+    genPoolOperations times [poolId] poolId
     insertSharedResource (MASTImmediateCeilingResource poolId (modelMutexCeiling model ceil))
 
 genTimerTopHalfMASTOperation :: MASTGenMonad MASTOperation

@@ -47,9 +47,11 @@ platformTimes files =
 
     unlock kind = "un" ++ platformCostName (CostLock kind)
 
+    -- | The names of the times of a way of locking: its lock, its unlock, its alloc and its free
+    lockNames kind = [platformCostName (CostLock kind), unlock kind, platformCostName (CostAlloc kind), platformCostName (CostFree kind)]
+
     names = map platformCostName [CostIsrSwitch, CostTick, CostContextSwitch, CostTimerToTask, CostInterruptToTask]
-        ++ concat [ [platformCostName (CostLock kind), unlock kind] | kind <- [LockIrq, LockMutex] ]
-        ++ [ platformCostName (cost kind) | kind <- [LockNone, LockIrq, LockMutex], cost <- [CostAlloc, CostFree] ]
+        ++ concatMap lockNames [minBound .. maxBound]
 
     found = [ (name, firstOf name files) | name <- names ]
 
@@ -74,20 +76,20 @@ platformTimes files =
 
     time = timeOf . platformCostName
 
+    locking kind = LockTimes {
+        timeLock = time (CostLock kind),
+        timeUnlock = timeOf (unlock kind),
+        timeAlloc = time (CostAlloc kind),
+        timeFree = time (CostFree kind)
+      }
+
     times = PlatformTimes {
         timeInterruptSwitch = time CostIsrSwitch,
         timeTick = time CostTick,
         timeContextSwitch = time CostContextSwitch,
-        timeLockIrq = time (CostLock LockIrq),
-        timeUnlockIrq = timeOf (unlock LockIrq),
-        timeLockMutex = time (CostLock LockMutex),
-        timeUnlockMutex = timeOf (unlock LockMutex),
-        timeAllocNone = time (CostAlloc LockNone),
-        timeFreeNone = time (CostFree LockNone),
-        timeAllocIrq = time (CostAlloc LockIrq),
-        timeFreeIrq = time (CostFree LockIrq),
-        timeAllocMutex = time (CostAlloc LockMutex),
-        timeFreeMutex = time (CostFree LockMutex),
+        timesNone = locking LockNone,
+        timesIrq = locking LockIrq,
+        timesMutex = locking LockMutex,
         timeTimerToTask = time CostTimerToTask,
         timeInterruptToTask = time CostInterruptToTask,
         timeSystemCalls = [("clock_get_uptime", 0)]

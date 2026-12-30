@@ -29,22 +29,15 @@ model = PlatformModel {
                 Nothing -> Nothing
             _ -> Nothing
 
--- | Times estimated by hand.
+-- | Times estimated by hand, to be replaced by those of the file of the timing of the platform once it is measured.
 times :: PlatformTimes
 times = PlatformTimes {
     timeInterruptSwitch = 1.0E-5,
     timeTick = 1.0E-5,
     timeContextSwitch = 1.0E-5,
-    timeLockIrq = 1.0E-5,
-    timeUnlockIrq = 1.0E-5,
-    timeLockMutex = 2.0E-5,
-    timeUnlockMutex = 2.0E-5,
-    timeAllocNone = 1.0E-4,
-    timeFreeNone = 1.0E-4,
-    timeAllocIrq = 1.2E-4,
-    timeFreeIrq = 1.2E-4,
-    timeAllocMutex = 1.2E-4,
-    timeFreeMutex = 1.2E-4,
+    timesNone = LockTimes { timeLock = 1.0E-5, timeUnlock = 1.0E-5, timeAlloc = 1.0E-4, timeFree = 1.0E-4 },
+    timesIrq = LockTimes { timeLock = 1.0E-5, timeUnlock = 1.0E-5, timeAlloc = 1.2E-4, timeFree = 1.2E-4 },
+    timesMutex = LockTimes { timeLock = 2.0E-5, timeUnlock = 2.0E-5, timeAlloc = 1.2E-4, timeFree = 1.2E-4 },
     timeTimerToTask = 1.0E-5,
     timeInterruptToTask = 1.0E-5,
     timeSystemCalls = [("clock_get_uptime", 5.0E-5)]

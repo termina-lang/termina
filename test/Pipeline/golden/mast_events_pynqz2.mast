@@ -83,6 +83,22 @@ Scheduling_Server(
 
 Operation(
     Type => Simple,
+    Name => alloc_box_op__irq_pool,
+    Worst_Case_Execution_Time => 4.9e-7,
+    Avg_Case_Execution_Time => 4.9e-7,
+    Best_Case_Execution_Time => 4.9e-7
+);
+
+Operation(
+    Type => Simple,
+    Name => free_box_op__irq_pool,
+    Worst_Case_Execution_Time => 5.6e-7,
+    Avg_Case_Execution_Time => 5.6e-7,
+    Best_Case_Execution_Time => 5.6e-7
+);
+
+Operation(
+    Type => Simple,
     Name => irq_top_half__uart_0_irq__op,
     Worst_Case_Execution_Time => 1.5599999999999999e-6,
     Avg_Case_Execution_Time => 1.5599999999999999e-6,
@@ -100,9 +116,9 @@ Operation(
 Operation(
     Type => Enclosing,
     Name => op__tr_beat__0__step1__counter__count__path0,
-    Worst_Case_Execution_Time => 2.1000000000000002e-5,
-    Avg_Case_Execution_Time => 2.1000000000000002e-5,
-    Best_Case_Execution_Time => 2.1000000000000002e-5,
+    Worst_Case_Execution_Time => 2.178e-5,
+    Avg_Case_Execution_Time => 2.178e-5,
+    Best_Case_Execution_Time => 2.178e-5,
     Composite_Operation_List => (
         op__tr_beat__0__step1__ticks_journal__note__path0
     )
@@ -127,10 +143,12 @@ Operation(
 Operation(
     Type => Enclosing,
     Name => op__tr_irq__0__step3__receiver__on_irq__path0,
-    Worst_Case_Execution_Time => 2.1000000000000002e-5,
-    Avg_Case_Execution_Time => 2.1000000000000002e-5,
-    Best_Case_Execution_Time => 2.1000000000000002e-5,
+    Worst_Case_Execution_Time => 2.8170000000000003e-5,
+    Avg_Case_Execution_Time => 2.8170000000000003e-5,
+    Best_Case_Execution_Time => 2.8170000000000003e-5,
     Composite_Operation_List => (
+        alloc_box_op__irq_pool,
+        free_box_op__irq_pool,
         op__tr_irq__0__step3__irq_journal__note__path0
     )
 );

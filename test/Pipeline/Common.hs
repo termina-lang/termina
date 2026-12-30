@@ -223,7 +223,7 @@ runMastModels plt timing sources times scenario = do
   parsed <- either (Left . pack . show) Right (runParser terminaRTParser "scenario.rt" "scenario.rt" scenario)
   typed <- titled (runRTTypeChecking arch wcepMap parsed)
   (transactions, situations) <- titled (runFlattenModule arch wcepMap typed)
-  paths <- titled (mapM (runTransPathGenerator arch cfg wcepMap wcetMap) transactions)
+  paths <- titled (mapM (runTransPathGenerator arch cfg platformTimesOf wcepMap wcetMap) transactions)
   fmap concat . forM (M.elems situations) $ \situation -> case situation of
     RTSituation situationName events _ -> do
       picked <- either (Left . pack) Right (mapM (selectEvents NoReduction paths) (M.elems events))

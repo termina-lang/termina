@@ -1,6 +1,7 @@
 -- | The model of a platform for the schedulability analysis: its structure and its times.
 module EFP.Schedulability.MAST.Platform.Model where
 
+import ControlFlow.Architecture.Types (ResourceLock(..))
 import EFP.Schedulability.MAST.AST
 
 -- | The structure of the MAST model of a platform, which follows from its processor, its board support package and
@@ -26,6 +27,14 @@ data PlatformModel = PlatformModel {
     modelMutexCeiling :: Integer -> AnyPriority
   }
 
+-- | The times of the operations on a resource or a pool locked in one way, in seconds.
+data LockTimes = LockTimes {
+    timeLock :: NormalizedExecutionTime,
+    timeUnlock :: NormalizedExecutionTime,
+    timeAlloc :: NormalizedExecutionTime,
+    timeFree :: NormalizedExecutionTime
+  } deriving Show
+
 -- | The times of a platform, in seconds.
 data PlatformTimes = PlatformTimes {
     -- | The switch to an interrupt or back from it
@@ -34,20 +43,24 @@ data PlatformTimes = PlatformTimes {
     timeTick :: NormalizedExecutionTime,
     -- | The context switch between two tasks
     timeContextSwitch :: NormalizedExecutionTime,
-    timeLockIrq :: NormalizedExecutionTime,
-    timeUnlockIrq :: NormalizedExecutionTime,
-    timeLockMutex :: NormalizedExecutionTime,
-    timeUnlockMutex :: NormalizedExecutionTime,
-    timeAllocNone :: NormalizedExecutionTime,
-    timeFreeNone :: NormalizedExecutionTime,
-    timeAllocIrq :: NormalizedExecutionTime,
-    timeFreeIrq :: NormalizedExecutionTime,
-    timeAllocMutex :: NormalizedExecutionTime,
-    timeFreeMutex :: NormalizedExecutionTime,
+    -- | A resource or a pool with a single user
+    timesNone :: LockTimes,
+    -- | A resource or a pool locked by disabling the interrupts
+    timesIrq :: LockTimes,
+    -- | A resource or a pool locked with a mutex
+    timesMutex :: LockTimes,
     -- | The routine of a periodic timer connected to a task
     timeTimerToTask :: NormalizedExecutionTime,
     -- | The routine of an interrupt connected to a task
     timeInterruptToTask :: NormalizedExecutionTime,
     -- | The system calls, by name
     timeSystemCalls :: [(Identifier, NormalizedExecutionTime)]
-  }
+  } deriving Show
+
+-- | The times of the operations on a resource or a pool, by the way it is locked.
+lockTimes :: PlatformTimes -> ResourceLock -> LockTimes
+lockTimes times lock =
+    case lock of
+        ResourceLockNone -> timesNone times
+        ResourceLockIrq -> timesIrq times
+        ResourceLockMutex _ -> timesMutex times

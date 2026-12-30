@@ -136,9 +136,21 @@ eventsModule =
     "task class CReceiver {\n" ++
     "    irq : sink u32 triggers on_irq;\n" ++
     "    journal : access IJournal;\n" ++
+    "    pool : access Allocator<u32>;\n" ++
     "\n" ++
-    "    action on_irq(&priv self, vector : u32) {\n" ++
-    "        self->journal.note(vector);\n" ++
+    "    action on_irq(&priv self, _vector : u32) {\n" ++
+    "        var slot : Option<box u32>;\n" ++
+    "        for i : usize in 0 : usize .. 4 : usize {\n" ++
+    "            self->journal.note(i as u32);\n" ++
+    "        }\n" ++
+    "        self->pool.alloc(&out slot);\n" ++
+    "        match slot {\n" ++
+    "            case Some(b) => {\n" ++
+    "                self->pool.free(b);\n" ++
+    "            }\n" ++
+    "            case None => {\n" ++
+    "            }\n" ++
+    "        }\n" ++
     "        return;\n" ++
     "    }\n" ++
     "};"
@@ -159,13 +171,15 @@ eventsApp interrupt =
     "\n" ++
     "resource irq_journal : CJournal = { total = 0 : u32 };\n" ++
     "\n" ++
+    "resource irq_pool : Pool<u32, 4>;\n" ++
+    "\n" ++
     "handler ticker : CTicker = { timer <- beat, ticks -> ticks_channel };\n" ++
     "\n" ++
     "#[priority(10)]\n" ++
     "task counter : CCounter = { ticks <- ticks_channel, journal <-> ticks_journal };\n" ++
     "\n" ++
     "#[priority(5)]\n" ++
-    "task receiver : CReceiver = { irq <- " ++ interrupt ++ ", journal <-> irq_journal };"
+    "task receiver : CReceiver = { irq <- " ++ interrupt ++ ", journal <-> irq_journal, pool <-> irq_pool };"
 
 eventsTimes :: String -> [(String, String)]
 eventsTimes plt =
@@ -207,7 +221,7 @@ timingWith values = object
 everyTime :: [(String, Double)]
 everyTime =
     [ ("tick", 3.2), ("isr-switch", 1.19), ("context-switch", 1.61), ("timer-to-task", 2.41), ("interrupt-to-task", 1.56)
-    , ("lock-irq", 0.46), ("unlock-irq", 0.4), ("lock-mutex", 1.87), ("unlock-mutex", 1.35)
+    , ("lock-none", 0.37), ("unlock-none", 0.41), ("lock-irq", 0.46), ("unlock-irq", 0.4), ("lock-mutex", 1.87), ("unlock-mutex", 1.35)
     , ("alloc-none", 0.49), ("free-none", 0.56), ("alloc-irq", 0.54), ("free-irq", 0.6), ("alloc-mutex", 1.74), ("free-mutex", 1.77) ]
 
 spec :: Spec

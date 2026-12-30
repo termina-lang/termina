@@ -24,6 +24,8 @@ import EFP.Schedulability.WCET.Types
 import qualified Control.Monad.State as ST
 import ControlFlow.Architecture.Utils
 import Data.Foldable
+import Data.Maybe (fromMaybe)
+import EFP.Schedulability.MAST.Platform.Model (LockTimes(..), PlatformTimes(..), lockTimes)
 import qualified Data.Set as S
 
 -- | Follows an access port invocation to determine the target component.
@@ -154,6 +156,15 @@ getWCETForPath loc platformId componentClass memberName pathId = do
                         Nothing -> throwError . annotateError loc $ ENoWCETForPath componentClass memberName pathId platformId
                         Just (TransactionalWCET _ _ _ wcet _ _) -> return wcet
 
+-- | The times of the platform for the operations on a resource or a pool, by the way it is locked.
+lockTimesOf :: Location -> Identifier -> TRPGenMonad LockTimes
+lockTimesOf loc component = do
+    times <- gets platformTimes
+    resLockMap <- gets resourceLockingMap
+    case M.lookup component resLockMap of
+        Just lock -> return (lockTimes times lock)
+        Nothing -> throwError . annotateError loc $ EUnknownComponent component
+
 genPaths :: Identifier
     -> WCEPathBlock WCEPSemAnn
     -> TRPGenMonad [(WCETime, TransPathBlock TRPSemAnn)]
@@ -188,6 +199,8 @@ genPaths componentName (WCEPProcedureInvoke portName procedureName pos ann) = do
         Just ResourceLockNone -> return False
         Just _ -> return True
         Nothing -> throwError . annotateError (getLocation ann) $ EUnknownComponent targetComponent
+    locks <- lockTimesOf (getLocation ann) targetComponent
+    let locking = timeLock locks + timeUnlock locks
     componentClass <- getComponentClass targetComponent
     case M.lookup (componentClass, procedureName) transPathsMap of
         Just pathsMap -> do
@@ -201,7 +214,8 @@ genPaths componentName (WCEPProcedureInvoke portName procedureName pos ann) = do
                         else S.empty
                     lockSet <- foldlM getResourceLockSet initialLockSet blocks
                     let act = TRPResourceOperation targetComponent procedureName pathId (reverse blocks) wcet' (TRPOperationTy lockSet)
-                    return (wcet', TPBlockProcedureInvoke act pos TRPBlockTy)) paths)
+                    -- | The caller takes the body of the procedure with the lock and the unlock around it
+                    return (wcet' + locking, TPBlockProcedureInvoke act pos TRPBlockTy)) paths)
         Nothing -> throwError . annotateError (getLocation ann) $ ENoPathsFound componentClass procedureName
 genPaths componentName (WCEPathCondIf innerBlocks pos _ann) = do
     innerPaths <- genTPaths componentName [(0, [])] innerBlocks
@@ -227,23 +241,20 @@ genPaths componentName (WCEPathMatchCase innerBlocks pos _ann) = do
 genPaths _ (WCEPSendMessage _portName _pos _ann) =
     -- | Continuations are directly defined by the user when defining the transaction
     return []
-genPaths componentName (WCEPAllocBox portName pos _ann) = do
+genPaths componentName (WCEPAllocBox portName pos ann) = do
     targetComponent <- followInvoke componentName portName
-    -- | TODO: We set the wcet to 0 for the time being.
-    -- We should later obtain the WCET of the allocation operation from the
-    -- platform model.
-    return [(0, TPBlockAllocBox targetComponent pos TRPBlockTy)]
-genPaths componentName (WCEPFreeBox poolName pos _ann) = do
+    locks <- lockTimesOf (getLocation ann) targetComponent
+    return [(timeAlloc locks, TPBlockAllocBox targetComponent pos TRPBlockTy)]
+genPaths componentName (WCEPFreeBox poolName pos ann) = do
     targetComponent <- followInvoke componentName poolName
-    return [(0, TPBlockFreeBox targetComponent pos TRPBlockTy)]
+    locks <- lockTimesOf (getLocation ann) targetComponent
+    return [(timeFree locks, TPBlockFreeBox targetComponent pos TRPBlockTy)]
 genPaths _ (WCEPRegularBlock _pos _ann) =
     -- | Regular blocks do not contribute to the transitional path
     return []
 genPaths _ (WCEPSystemCall sysCallName pos _ann) = do
-    -- | TODO: We set the wcet to 0 for the time being.
-    -- We should later obtain the WCET of the system call from the
-    -- platform model.
-    return [(0, TPBlockSystemCall sysCallName pos TRPBlockTy)]
+    times <- gets platformTimes
+    return [(fromMaybe 0 (lookup sysCallName (timeSystemCalls times)), TPBlockSystemCall sysCallName pos TRPBlockTy)]
 genPaths _ (WCEPReturn pos _ann) = return [(0, TPBlockReturn pos TRPBlockTy)]
 genPaths _ (WCEPContinue _actionName _pos _ann) =
     -- | Continuations are directly defined by the user when defining the transaction
@@ -307,16 +318,17 @@ genTPActivitiesFromAction _ = throwError . annotateError Internal $ EInvalidTran
 
 runTransPathGenerator :: TerminaProgArch SemanticAnn
     -> TerminaConfig
+    -> PlatformTimes
     -> WCEPathMap WCEPSemAnn
     -> WCETimesMap WCETSemAnn
     -> RTElement RTSemAnn
     -> Either TRPGenErrors (TransactionPath TRPSemAnn)
-runTransPathGenerator arch config wcepMap wcetMap (RTTransaction _ initialStep@(RTTransStepAction stepName _ _ _ _ _) _) =
-    let initialState = TRPGenState arch config (genResourceLockings arch) wcepMap wcetMap M.empty in
+runTransPathGenerator arch config times wcepMap wcetMap (RTTransaction _ initialStep@(RTTransStepAction stepName _ _ _ _ _) _) =
+    let initialState = TRPGenState arch config times (genResourceLockings arch) wcepMap wcetMap M.empty in
     case ST.runState (runExceptT (genTPActivitiesFromAction initialStep)) initialState of
         (Left err, _) -> Left err
         (_, st) -> Right $ SimpleTransactionPath stepName (operationMap st) TRPTransactionsPathTy
-runTransPathGenerator arch config wcepMap wcetMap (RTTransaction _ (RTTransStepConditional branches _) _) =
+runTransPathGenerator arch config times wcepMap wcetMap (RTTransaction _ (RTTransStepConditional branches _) _) =
     flip CondTransactionPath TRPTransactionsPathTy <$> generateBranches branches
 
     where
@@ -327,10 +339,10 @@ runTransPathGenerator arch config wcepMap wcetMap (RTTransaction _ (RTTransStepC
         generateBranches [] = Right []
         generateBranches ((condExpr, initialStep@(RTTransStepAction stepName _ _ _ _ _)) : xs) = do
             rest <- generateBranches xs
-            let initialState = TRPGenState arch config (genResourceLockings arch) wcepMap wcetMap M.empty
+            let initialState = TRPGenState arch config times (genResourceLockings arch) wcepMap wcetMap M.empty
             case ST.runState (runExceptT (genTPActivitiesFromAction initialStep)) initialState of
                 (Left err, _) -> Left err
                 (Right _, st) -> Right $ (condExpr, stepName, operationMap st) : rest
         generateBranches (_ : _) = Left $ annotateError Internal EInvalidRTElementForTransPath
-runTransPathGenerator _ _ _ _ _ =
+runTransPathGenerator _ _ _ _ _ _ =
     Left $ annotateError Internal EInvalidRTElementForTransPath

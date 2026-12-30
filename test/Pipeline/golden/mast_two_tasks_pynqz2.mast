@@ -118,9 +118,9 @@ Operation(
 Operation(
     Type => Enclosing,
     Name => op__tr_fast__0__step0__worker__work__path0,
-    Worst_Case_Execution_Time => 5.2000000000000004e-5,
-    Avg_Case_Execution_Time => 5.2000000000000004e-5,
-    Best_Case_Execution_Time => 5.2000000000000004e-5,
+    Worst_Case_Execution_Time => 5.522e-5,
+    Avg_Case_Execution_Time => 5.522e-5,
+    Best_Case_Execution_Time => 5.522e-5,
     Composite_Operation_List => (
         op__tr_fast__0__step0__store__add__path0
     )
@@ -129,9 +129,9 @@ Operation(
 Operation(
     Type => Enclosing,
     Name => op__tr_slow__0__step2__monitor__work__path0,
-    Worst_Case_Execution_Time => 5.2000000000000004e-5,
-    Avg_Case_Execution_Time => 5.2000000000000004e-5,
-    Best_Case_Execution_Time => 5.2000000000000004e-5,
+    Worst_Case_Execution_Time => 5.522e-5,
+    Avg_Case_Execution_Time => 5.522e-5,
+    Best_Case_Execution_Time => 5.522e-5,
     Composite_Operation_List => (
         op__tr_slow__0__step2__store__add__path0
     )

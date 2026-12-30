@@ -10,11 +10,13 @@ import qualified Control.Monad.State as ST
 import EFP.Schedulability.TransPath.Types
 import Configuration.Configuration
 import EFP.Schedulability.WCET.Types
+import EFP.Schedulability.MAST.Platform.Model (PlatformTimes)
 
 data TRPGenState = TRPGenState
     {
         progArch :: TerminaProgArch SemanticAnn
         , configParams :: TerminaConfig
+        , platformTimes :: PlatformTimes
         , resourceLockingMap :: ResourceLockingMap
         , transPaths :: WCEPathMap WCEPSemAnn
         , transWCETs :: WCETimesMap WCETSemAnn

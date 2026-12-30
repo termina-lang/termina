@@ -183,11 +183,12 @@ genTransPath :: Output
   -> LoweredProject
   -> TerminaProgArch SemanticAnn
   -> TerminaConfig
+  -> PlatformTimes
   -> WCEPathMap WCEPSemAnn
   -> WCETimesMap WCETSemAnn
   -> RTElement RTSemAnn -> IO (TransactionPath TRPSemAnn)
-genTransPath console rtModule loweredProject arch config wcepMap wcetMap transaction = do
-    let transPathResult = runTransPathGenerator arch config wcepMap wcetMap transaction
+genTransPath console rtModule loweredProject arch config times wcepMap wcetMap transaction = do
+    let transPathResult = runTransPathGenerator arch config times wcepMap wcetMap transaction
     case transPathResult of
         Left err ->
             -- | Create the source files map. This map will be used to obtain the source files that
@@ -656,10 +657,10 @@ schedCommand base (SchedCmdArgs rtModelFile chatty plantUML writeIntermediateRT 
     (flatTrMap, sitMap) <- flattenRTModule console programArchitecture wcepMap typedRTModule
     logDebug console $ "RT model flattened successfully"
     when writeIntermediateRT $ writeIntermediateRTModel rtModelFile config flatTrMap sitMap
-    logDebug console $ "Generating transactional paths"
-    trPathMap <- mapM (genTransPath console typedRTModule loweredProject programArchitecture config wcepMap wcetMap) flatTrMap
-    when plantUML (genPlantUMLModels console reduction config sitMap trPathMap)
     times <- loadPlatformTimes console config
+    logDebug console $ "Generating transactional paths"
+    trPathMap <- mapM (genTransPath console typedRTModule loweredProject programArchitecture config times wcepMap wcetMap) flatTrMap
+    when plantUML (genPlantUMLModels console reduction config sitMap trPathMap)
     if writeMAST then (do
       logDebug console $ "Writing MAST models"
       writeMASTModels console reduction config times programArchitecture sitMap trPathMap)

@@ -179,6 +179,16 @@ Patch versions on either side are interchangeable.
 
 - The period of a periodic event goes into the MAST model in seconds, as the
   execution times and the deadlines; it went in milliseconds.
+- The execution time of a path in the MAST model holds, besides the time of
+  its member and of the bodies of the procedures it calls, the lock and the
+  unlock of each call by the way the resource is locked, and each `alloc`,
+  `free` and system call, with the times of the platform. They were left
+  out, since MAST does not add the operations that an enclosing operation
+  holds to its execution time.
+- In the MAST model, the routine of an interrupt connected to a task is an
+  ordinary activity, a periodic timer connected to a handler is a timed
+  activity, and on the Nexys A7 the server of the timers takes the interrupt
+  policy.
 - The editor finds the declaration of a `constexpr` from its uses, lists the
   uses among its references, and shows their type on hover.
 - A command sent to GDB waits for the result that carries its own token, and
