@@ -43,8 +43,8 @@ void termina__task_entry__CSender(void * const arg) {
 
     termina__event_t event;
 
-    Level run__msg_data;
     Pin on_pin__msg_data;
+    Level run__msg_data;
 
     for (;;) {
         

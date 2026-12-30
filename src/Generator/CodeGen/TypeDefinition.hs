@@ -593,11 +593,15 @@ genTaskClassCode (TypeDefinition (Class TaskClass (Ident classId _) members _pro
             else
                 return $ no_cr $ var (action <::> "msg_data") cDataType
 
-        getMsgDataVariables :: [(Identifier, TerminaType SemanticAnn, Identifier)] -> CGenerator [CCompoundBlockItem]
+        -- | The actions that a port triggers with a datum, each once, with the type of the datum
+        triggered :: [(Identifier, TerminaType SemanticAnn)]
+        triggered = M.toList (M.fromList [ (action, dts) | (_, dts, action) <- actions, not (sameTy dts TUnit) ])
+
+        getMsgDataVariables :: [(Identifier, TerminaType SemanticAnn)] -> CGenerator [CCompoundBlockItem]
         getMsgDataVariables [] = return []
-        getMsgDataVariables ((_identifier, dts, action) : xs) = do
+        getMsgDataVariables ((action, dts) : xs) = do
             decl <- getMsgDataVariable True action dts
-            rest <- mapM (uncurry (getMsgDataVariable False) . (\(_, dts', action') -> (action', dts'))) xs
+            rest <- mapM (uncurry (getMsgDataVariable False)) xs
             return $ decl : rest
 
         genCase :: (Identifier, TerminaType SemanticAnn, Identifier) -> CGenerator [CCompoundBlockItem]
@@ -703,7 +707,7 @@ genTaskClassCode (TypeDefinition (Class TaskClass (Ident classId _) members _pro
 
         genBody :: CGenerator [CCompoundBlockItem]
         genBody = do
-            msgDataVars <- getMsgDataVariables [a | a@(_, dts, _) <- actions, not (sameTy dts TUnit)]
+            msgDataVars <- getMsgDataVariables triggered
             loop <- genLoop
             return $ [
                     -- ClassIdentifier * self = (ClassIdentifier *)&arg;

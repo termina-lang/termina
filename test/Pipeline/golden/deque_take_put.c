@@ -143,8 +143,8 @@ void termina__task_entry__T(void * const arg) {
 
     termina__event_t event;
 
-    TimeVal tick__msg_data;
     TimeVal offer__msg_data;
+    TimeVal tick__msg_data;
 
     for (;;) {
         
