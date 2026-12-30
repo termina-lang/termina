@@ -77,10 +77,14 @@ keepTrace console config runName fields trace = do
                                 Right (written, removed) -> do
                                     when written $ putStrLn (infoMessage console
                                         ("The times of the members measured are in " ++ wcetFileName (efpFolder config) mName))
-                                    forM_ removed $ \r -> putStrLn (warnMessage console (labelOf config ++ ": the time of "
-                                        ++ removedClass r ++ "::" ++ removedMember r ++ "::" ++ removedPath r ++ " on " ++ removedPlatform r
-                                        ++ " was removed: " ++ (if removedGone r then "the path no longer exists"
-                                                                   else "the code of the member has changed")))
+                                    forM_ removed $ \r -> do
+                                        let (subject, gone) = case removedMember r of
+                                                Just member -> ("the time of " ++ removedClass r ++ "::" ++ member ++ "::" ++ removedPath r,
+                                                                "the path no longer exists")
+                                                Nothing -> ("the dispatch of " ++ removedClass r ++ "::" ++ removedPath r,
+                                                            "the action no longer exists")
+                                        putStrLn (warnMessage console (labelOf config ++ ": " ++ subject ++ " on " ++ removedPlatform r
+                                            ++ " was removed: " ++ (if removedGone r then gone else "the code of the member has changed")))
                     unless (null (platformTiming config)) $ do
                         missing <- mergePlatformTiming timingFile (T.unpack (platform config)) terminaVersion osal
                             (takeFileName folder) (platformTiming config) run

@@ -73,50 +73,54 @@ spec = do
         measuredAs value hash termina osal name = object
             [ "value" .= (value :: Double), "origin" .= ("measured" :: String), "hash" .= (hash :: String)
             , "termina" .= (termina :: String), "osal" .= (osal :: String), "run" .= (name :: String) ]
-        storedWith plt times = Just (object
-            [ "format" .= (1 :: Int), "module" .= ("tasks/worker" :: String), plt .= object [ "CWorker" .= object times ] ])
+        -- | The file of the module with the platforms given
+        fileOf platforms = object ([ "format" .= (1 :: Int), "module" .= ("tasks/worker" :: String) ] ++ platforms)
+        -- | A platform with the times of the paths of work, and with the dispatches of the class given
+        pathsOf plt paths = plt .= object [ "members" .= object [ "CWorker" .= object [ "work" .= object paths ] ] ]
+        pathsAnd plt paths dispatches = plt .= object
+            [ "members" .= object [ "CWorker" .= object [ "work" .= object paths ] ]
+            , "dispatch" .= object [ "CWorker" .= object dispatches ] ]
     it "writes the time of each path measured and the dispatch of each action, with the hash of the member and the run" $
-      fst (merged [(work, M.fromList [("with_sum", 0.5)])] [(work, 0.001)] Nothing) `shouldBe` object
-        [ "format" .= (1 :: Int), "module" .= ("tasks/worker" :: String)
-        , "pynq" .= object [ "CWorker" .= object
-            [ "work" .= object [ "with_sum" .= measuredAs 0.5 "sha256:aa" "0.8.0" "0.8.1" "run2" ]
-            , "$dispatch" .= object [ "work" .= measuredAs 0.001 "sha256:aa" "0.8.0" "0.8.1" "run2" ] ] ] ]
+      fst (merged [(work, M.fromList [("with_sum", 0.5)])] [(work, 0.001)] Nothing) `shouldBe`
+        fileOf [ pathsAnd "pynq" [ "with_sum" .= measuredAs 0.5 "sha256:aa" "0.8.0" "0.8.1" "run2" ]
+                                 [ "work" .= measuredAs 0.001 "sha256:aa" "0.8.0" "0.8.1" "run2" ] ]
     it "keeps the greater of two times measured on the same code with the same versions, with its run" $ do
-      let stored = storedWith "pynq" [ "work" .= object
-            [ "with_sum" .= measuredAs 0.7 "sha256:aa" "0.8.0" "0.8.1" "run1", "path1" .= measuredAs 0.1 "sha256:aa" "0.8.0" "0.8.1" "run1" ] ]
+      let stored = Just (fileOf [ pathsOf "pynq"
+            [ "with_sum" .= measuredAs 0.7 "sha256:aa" "0.8.0" "0.8.1" "run1", "path1" .= measuredAs 0.1 "sha256:aa" "0.8.0" "0.8.1" "run1" ] ])
       merged [(work, M.fromList [("with_sum", 0.5), ("path1", 0.2)])] [] stored `shouldBe`
-        ( object [ "format" .= (1 :: Int), "module" .= ("tasks/worker" :: String), "pynq" .= object [ "CWorker" .= object [ "work" .= object
-            [ "with_sum" .= measuredAs 0.7 "sha256:aa" "0.8.0" "0.8.1" "run1", "path1" .= measuredAs 0.2 "sha256:aa" "0.8.0" "0.8.1" "run2" ] ] ] ]
+        ( fileOf [ pathsOf "pynq"
+            [ "with_sum" .= measuredAs 0.7 "sha256:aa" "0.8.0" "0.8.1" "run1", "path1" .= measuredAs 0.2 "sha256:aa" "0.8.0" "0.8.1" "run2" ] ]
         , [] )
     it "replaces a time measured with other versions, also by a lower one, and keeps it when its path is not measured" $ do
-      let stored = storedWith "pynq" [ "work" .= object
-            [ "with_sum" .= measuredAs 0.7 "sha256:aa" "0.8.0" "0.8.0" "run1", "path1" .= measuredAs 0.1 "sha256:aa" "0.8.0" "0.8.0" "run1" ] ]
+      let stored = Just (fileOf [ pathsOf "pynq"
+            [ "with_sum" .= measuredAs 0.7 "sha256:aa" "0.8.0" "0.8.0" "run1", "path1" .= measuredAs 0.1 "sha256:aa" "0.8.0" "0.8.0" "run1" ] ])
       merged [(work, M.fromList [("with_sum", 0.5)])] [] stored `shouldBe`
-        ( object [ "format" .= (1 :: Int), "module" .= ("tasks/worker" :: String), "pynq" .= object [ "CWorker" .= object [ "work" .= object
-            [ "with_sum" .= measuredAs 0.5 "sha256:aa" "0.8.0" "0.8.1" "run2", "path1" .= measuredAs 0.1 "sha256:aa" "0.8.0" "0.8.0" "run1" ] ] ] ]
+        ( fileOf [ pathsOf "pynq"
+            [ "with_sum" .= measuredAs 0.5 "sha256:aa" "0.8.0" "0.8.1" "run2", "path1" .= measuredAs 0.1 "sha256:aa" "0.8.0" "0.8.0" "run1" ] ]
         , [] )
     it "removes on every platform the times taken on other code, and gives those that the run does not measure" $ do
-      let stored = Just (object
-            [ "format" .= (1 :: Int), "module" .= ("tasks/worker" :: String)
-            , "pynq" .= object [ "CWorker" .= object
-                [ "work" .= object [ "with_sum" .= measuredAs 0.7 "sha256:old" "0.8.0" "0.8.1" "run1", "path1" .= measuredAs 0.1 "sha256:old" "0.8.0" "0.8.1" "run1" ]
-                , "$dispatch" .= object [ "work" .= measuredAs 0.002 "sha256:old" "0.8.0" "0.8.1" "run1" ] ] ]
-            , "nexys" .= object [ "CWorker" .= object [ "work" .= object [ "with_sum" .= measuredAs 0.9 "sha256:old" "0.8.0" "0.8.1" "run0" ] ] ] ])
+      let stored = Just (fileOf
+            [ pathsAnd "pynq"
+                [ "with_sum" .= measuredAs 0.7 "sha256:old" "0.8.0" "0.8.1" "run1", "path1" .= measuredAs 0.1 "sha256:old" "0.8.0" "0.8.1" "run1" ]
+                [ "work" .= measuredAs 0.002 "sha256:old" "0.8.0" "0.8.1" "run1" ]
+            , pathsOf "nexys" [ "with_sum" .= measuredAs 0.9 "sha256:old" "0.8.0" "0.8.1" "run0" ] ])
       merged [(work, M.fromList [("with_sum", 0.5)])] [] stored `shouldBe`
-        ( object [ "format" .= (1 :: Int), "module" .= ("tasks/worker" :: String), "pynq" .= object [ "CWorker" .= object [ "work" .= object
-            [ "with_sum" .= measuredAs 0.5 "sha256:aa" "0.8.0" "0.8.1" "run2" ] ] ] ]
-        , [ RemovedTime "nexys" "CWorker" "work" "with_sum" False, RemovedTime "pynq" "CWorker" "$dispatch" "work" False
-          , RemovedTime "pynq" "CWorker" "work" "path1" False ] )
-    it "removes the times of the paths and of the members that no longer exist" $ do
-      let stored = storedWith "pynq" [ "work" .= object [ "path7" .= measuredAs 0.7 "sha256:aa" "0.8.0" "0.8.1" "run1" ]
-                                     , "gone" .= object [ "path0" .= object [ "value" .= (0.3 :: Double), "origin" .= ("manual" :: String) ] ] ]
+        ( fileOf [ pathsOf "pynq" [ "with_sum" .= measuredAs 0.5 "sha256:aa" "0.8.0" "0.8.1" "run2" ] ]
+        , [ RemovedTime "nexys" "CWorker" (Just "work") "with_sum" False, RemovedTime "pynq" "CWorker" Nothing "work" False
+          , RemovedTime "pynq" "CWorker" (Just "work") "path1" False ] )
+    it "removes the times of the paths, of the members and of the actions that no longer exist" $ do
+      let stored = Just (fileOf [ "pynq" .= object
+            [ "members" .= object [ "CWorker" .= object
+                [ "work" .= object [ "path7" .= measuredAs 0.7 "sha256:aa" "0.8.0" "0.8.1" "run1" ]
+                , "gone" .= object [ "path0" .= object [ "value" .= (0.3 :: Double), "origin" .= ("manual" :: String) ] ] ] ]
+            , "dispatch" .= object [ "CWorker" .= object [ "gone" .= measuredAs 0.001 "sha256:aa" "0.8.0" "0.8.1" "run1" ] ] ] ])
       merged [] [] stored `shouldBe`
-        ( object [ "format" .= (1 :: Int), "module" .= ("tasks/worker" :: String) ]
-        , [ RemovedTime "pynq" "CWorker" "gone" "path0" True, RemovedTime "pynq" "CWorker" "work" "path7" True ] )
+        ( fileOf []
+        , [ RemovedTime "pynq" "CWorker" Nothing "gone" True, RemovedTime "pynq" "CWorker" (Just "gone") "path0" True
+          , RemovedTime "pynq" "CWorker" (Just "work") "path7" True ] )
     it "keeps a time written by hand with no hash until its path is measured" $ do
       let manual = object [ "value" .= (0.3 :: Double), "origin" .= ("manual" :: String), "note" .= ("estimate" :: String) ]
-          stored = storedWith "pynq" [ "work" .= object [ "with_sum" .= manual, "path1" .= manual ] ]
+          stored = Just (fileOf [ pathsOf "pynq" [ "with_sum" .= manual, "path1" .= manual ] ])
       merged [(work, M.fromList [("with_sum", 0.2)])] [] stored `shouldBe`
-        ( object [ "format" .= (1 :: Int), "module" .= ("tasks/worker" :: String), "pynq" .= object [ "CWorker" .= object [ "work" .= object
-            [ "with_sum" .= measuredAs 0.2 "sha256:aa" "0.8.0" "0.8.1" "run2", "path1" .= manual ] ] ] ]
+        ( fileOf [ pathsOf "pynq" [ "with_sum" .= measuredAs 0.2 "sha256:aa" "0.8.0" "0.8.1" "run2", "path1" .= manual ] ]
         , [] )

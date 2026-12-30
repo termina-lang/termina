@@ -3,7 +3,8 @@
 -- | The file of the worst-case execution times of a module, <module>.wcet.json.
 module EFP.Schedulability.WCET.Parsing (
     wcetFileName,
-    dispatchKey,
+    membersSection,
+    dispatchSection,
     readWCETFile
 ) where
 
@@ -24,9 +25,13 @@ import Utils.Annotations
 wcetFileName :: FilePath -> QualifiedName -> FilePath
 wcetFileName folder mName = folder </> mName <.> "wcet.json"
 
--- | The key that holds the dispatches of a class, by action, among its members.
-dispatchKey :: String
-dispatchKey = "$dispatch"
+-- | The section of a platform that holds the times of the members, by class, member and path.
+membersSection :: String
+membersSection = "members"
+
+-- | The section of a platform that holds the dispatches of the task classes, by class and action.
+dispatchSection :: String
+dispatchSection = "dispatch"
 
 -- | The times of a module, each located at its key in the file.
 readWCETFile :: QualifiedName -> FilePath -> T.Text -> Either String [WCETPlatformAssignment Location]
@@ -43,15 +48,15 @@ readWCETFile mName file content =
             fileModule <- o .: "module"
             unless (fileModule == mName) (fail ("the file is of module " ++ fileModule))
             forM (entries (KM.delete "format" (KM.delete "module" o))) $ \(plt, v) -> do
-                classes <- objectOf v
+                sections <- objectOf v
+                classes <- maybe (return KM.empty) objectOf (KM.lookup (K.fromString membersSection) sections)
                 times <- forM (entries classes) $ \(cls, cv) -> do
                     members <- objectOf cv
-                    -- | The dispatches of the class are not times of its members
-                    fmap concat . forM (filter ((/= dispatchKey) . fst) (entries members)) $ \(member, mv) -> do
+                    fmap concat . forM (entries members) $ \(member, mv) -> do
                         paths <- objectOf mv
                         forM (entries paths) $ \(path, pv) -> do
                             (value, hash) <- withObject "time" (\t -> (,) <$> t .: "value" <*> t .:? "hash") pv
-                            return (TransactionalWCET cls member path value hash (located [plt, cls, member, path]))
+                            return (TransactionalWCET cls member path value hash (located [plt, membersSection, cls, member, path]))
                 return (WCETPlatformAssignment plt (concat times) (located [plt]))
 
         objectOf :: Value -> Parser Object

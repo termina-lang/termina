@@ -73,10 +73,10 @@ sources = [("resources/store", storeModule), ("tasks/worker", workerModule), ("a
 -- | The times of the paths of the two modules on a platform.
 times :: String -> [(String, String)]
 times plt =
-    [ ("resources/store", "{ \"format\": 1, \"module\": \"resources/store\", \"" ++ plt ++ "\": { \"CStore\": { \"add\": {\
-        \ \"path0\": { \"value\": 2.0e-6 } } } } }")
-    , ("tasks/worker", "{ \"format\": 1, \"module\": \"tasks/worker\", \"" ++ plt ++ "\": { \"CWorker\": { \"work\": {\
-        \ \"path0\": { \"value\": 5.0e-5 } } } } }") ]
+    [ ("resources/store", "{ \"format\": 1, \"module\": \"resources/store\", \"" ++ plt ++ "\": { \"members\": {\
+        \ \"CStore\": { \"add\": { \"path0\": { \"value\": 2.0e-6 } } } } } }")
+    , ("tasks/worker", "{ \"format\": 1, \"module\": \"tasks/worker\", \"" ++ plt ++ "\": { \"members\": {\
+        \ \"CWorker\": { \"work\": { \"path0\": { \"value\": 5.0e-5 } } } } } }") ]
 
 scenario :: String
 scenario =
@@ -186,11 +186,11 @@ eventsApp interrupt =
 
 eventsTimes :: String -> [(String, String)]
 eventsTimes plt =
-    [ ("demo/events", "{ \"format\": 1, \"module\": \"demo/events\", \"" ++ plt ++ "\": {\
+    [ ("demo/events", "{ \"format\": 1, \"module\": \"demo/events\", \"" ++ plt ++ "\": { \"members\": {\
         \ \"CJournal\": { \"note\": { \"path0\": { \"value\": 1.0e-6 } } },\
         \ \"CTicker\": { \"on_timer\": { \"path0\": { \"value\": 3.0e-6 } } },\
         \ \"CCounter\": { \"count\": { \"path0\": { \"value\": 2.0e-5 } } },\
-        \ \"CReceiver\": { \"on_irq\": { \"path0\": { \"value\": 2.0e-5 } } } } }") ]
+        \ \"CReceiver\": { \"on_irq\": { \"path0\": { \"value\": 2.0e-5 } } } } } }") ]
 
 -- | A timer that triggers a handler, whose message triggers a task, and bursts of an interrupt that triggers a task.
 eventsScenario :: String -> String

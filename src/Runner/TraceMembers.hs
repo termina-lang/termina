@@ -33,7 +33,7 @@ import System.Directory (createDirectoryIfMissing, doesFileExist)
 import System.FilePath (takeDirectory)
 
 import EFP.Schedulability.WCEPath.Model (pathsFileName)
-import EFP.Schedulability.WCET.Parsing (dispatchKey, wcetFileName)
+import EFP.Schedulability.WCET.Parsing (dispatchSection, membersSection, wcetFileName)
 import Runner.TraceDecode (Sample(..), pathsOf)
 
 -- | The hash of a member and its paths, each with its name and the starts of its branches.
@@ -214,12 +214,13 @@ data MeasuredRun = MeasuredRun {
     measuredRun :: String
   }
 
--- | A time removed from the file of a module: its platform, class, member and path, and whether the path no longer
--- exists; otherwise the code of its member has changed.
+-- | A time removed from the file of a module: its platform, its class, its member and its path, or no member and its
+-- action for a dispatch, and whether the path or the action no longer exists; otherwise the code of its member has
+-- changed.
 data RemovedTime = RemovedTime {
     removedPlatform :: String,
     removedClass :: String,
-    removedMember :: String,
+    removedMember :: Maybe String,
     removedPath :: String,
     removedGone :: Bool
   } deriving (Eq, Show)
@@ -244,11 +245,21 @@ mergeTimes run mName models paths dispatches stored = (file, removed)
 
   where
 
-    -- | The stored times, by platform, class, member or key of the dispatches, and path or action
-    entries = M.fromList
-        [ ((plt, cls, member, path), time)
-        | (plt, Object classes) <- fields (maybe KM.empty objectOf stored), plt `notElem` ["format", "module"]
-        , (cls, Object members) <- fields classes, (member, Object times) <- fields members, (path, Object time) <- fields times ]
+    -- | The sections of each platform of the stored file
+    platforms = [ (plt, sections) | (plt, Object sections) <- fields (maybe KM.empty objectOf stored), plt `notElem` ["format", "module"] ]
+
+    section name sections = case KM.lookup (K.fromString name) sections of
+        Just (Object classes) -> fields classes
+        _ -> []
+
+    -- | The stored times, by platform, class, member and path, and with no member and by action for a dispatch
+    entries = M.fromList (
+        [ ((plt, cls, Just member, path), time)
+        | (plt, sections) <- platforms, (cls, Object members) <- section membersSection sections
+        , (member, Object times) <- fields members, (path, Object time) <- fields times ]
+        ++ [ ((plt, cls, Nothing, action), time)
+           | (plt, sections) <- platforms, (cls, Object actions) <- section dispatchSection sections
+           , (action, Object time) <- fields actions ])
 
     objectOf v = case v of
         Object o -> o
@@ -258,8 +269,9 @@ mergeTimes run mName models paths dispatches stored = (file, removed)
 
     -- | The hash of the code that a time depends on, if its path or its action exists
     currentHash (cls, member, path) =
-        if member == dispatchKey then modelHash <$> M.lookup (cls, path) models
-            else case M.lookup (cls, member) models of
+        case member of
+            Nothing -> modelHash <$> M.lookup (cls, path) models
+            Just name -> case M.lookup (cls, name) models of
                 Just model -> if path `elem` map fst (modelPaths model) then Just (modelHash model) else Nothing
                 Nothing -> Nothing
 
@@ -276,10 +288,10 @@ mergeTimes run mName models paths dispatches stored = (file, removed)
     (kept, stale) = M.partitionWithKey holds entries
 
     measured = M.fromList (
-        [ ((measuredPlatform run, cls, member, path), (value, hash))
-        | ((cls, member), times) <- M.toList paths, (path, value) <- M.toList times, Just hash <- [currentHash (cls, member, path)] ]
-        ++ [ ((measuredPlatform run, cls, dispatchKey, action), (value, hash))
-           | ((cls, action), value) <- M.toList dispatches, Just hash <- [currentHash (cls, dispatchKey, action)] ])
+        [ ((measuredPlatform run, cls, Just member, path), (value, hash))
+        | ((cls, member), times) <- M.toList paths, (path, value) <- M.toList times, Just hash <- [currentHash (cls, Just member, path)] ]
+        ++ [ ((measuredPlatform run, cls, Nothing, action), (value, hash))
+           | ((cls, action), value) <- M.toList dispatches, Just hash <- [currentHash (cls, Nothing, action)] ])
 
     entry (value, hash) = KM.fromList
         [ "value" .= value, "origin" .= ("measured" :: String), "hash" .= hash, "termina" .= measuredTermina run
@@ -299,10 +311,20 @@ mergeTimes run mName models paths dispatches stored = (file, removed)
     removed = [ RemovedTime plt cls member path (currentHash (cls, member, path) == Nothing)
               | (key@(plt, cls, member, path), _) <- M.toList stale, not (M.member key measured) ]
 
-    nested = M.fromListWith (M.unionWith (M.unionWith M.union))
-        [ (plt, M.singleton cls (M.singleton member (M.singleton path time))) | ((plt, cls, member, path), time) <- M.toList merged ]
+    -- | The times of the members of each platform, by class, member and path
+    memberTimesOf = M.fromListWith (M.unionWith (M.unionWith M.union))
+        [ (plt, M.singleton cls (M.singleton member (M.singleton path time))) | ((plt, cls, Just member, path), time) <- M.toList merged ]
 
-    file = object ([ "format" .= (1 :: Int), "module" .= mName ] ++ [ K.fromString plt .= classes | (plt, classes) <- M.toList nested ])
+    -- | The dispatches of each platform, by class and action
+    dispatchesOf = M.fromListWith (M.unionWith M.union)
+        [ (plt, M.singleton cls (M.singleton action time)) | ((plt, cls, Nothing, action), time) <- M.toList merged ]
+
+    platformValue plt = object (
+        [ K.fromString membersSection .= classes | Just classes <- [M.lookup plt memberTimesOf] ]
+        ++ [ K.fromString dispatchSection .= classes | Just classes <- [M.lookup plt dispatchesOf] ])
+
+    file = object ([ "format" .= (1 :: Int), "module" .= mName ]
+        ++ [ K.fromString plt .= platformValue plt | plt <- S.toList (M.keysSet memberTimesOf `S.union` M.keysSet dispatchesOf) ])
 
 -- | Merges the times of a run into the file of the times of a module under the folder, and writes it if it changes.
 -- Gives whether the file was written and the times removed, or the error of a file that cannot be read, which is left
@@ -320,7 +342,7 @@ writeMergedTimes folder run mName models paths dispatches = do
             let (merged, removed) = mergeTimes run mName models paths dispatches previous
                 empty = fst (mergeTimes run mName M.empty M.empty M.empty Nothing)
                 written = Just merged /= previous && (exists || merged /= empty)
-                keys = ["format", "module", "value", "origin", "hash", "termina", "osal", "run", "note"]
+                keys = ["format", "module", "members", "dispatch", "value", "origin", "hash", "termina", "osal", "run", "note"]
             if written
                 then do
                     createDirectoryIfMissing True (takeDirectory file)

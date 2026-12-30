@@ -89,8 +89,10 @@ Patch versions on either side are interchangeable.
   samples that went through all its branches; those that skipped one, as an
   `if` without `else` that was not entered, are counted apart.
 - `termina trace` merges the worst time of each path measured and the worst
-  dispatch of each action, under the key `$dispatch` of its class, into
-  `efp/<module>.wcet.json`, for each module of the project. Each time holds
+  dispatch of each action into `efp/<module>.wcet.json`, for each module of
+  the project. Each platform of the file has the section `members`, with the
+  times by class, member and path, and the section `dispatch`, with the
+  dispatches by class and action. Each time holds
   the hash of its member, the versions of termina and of the OSAL and its
   run. A stored time taken on other code of its member, or whose path no
   longer exists, is removed on every platform, with a warning if the run did
@@ -181,6 +183,8 @@ Patch versions on either side are interchangeable.
 
 ### Fixed
 
+- Two ports of a task class can trigger the same action: the generated C
+  declared the datum of the action once for each port and did not compile.
 - The period of a periodic event goes into the MAST model in seconds, as the
   execution times and the deadlines; it went in milliseconds.
 - The execution time of a path in the MAST model holds, besides the time of
