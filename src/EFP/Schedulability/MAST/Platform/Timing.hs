@@ -22,10 +22,12 @@ import System.FilePath ((</>), (<.>))
 import Configuration.Configuration (LockKind(..), PlatformCost(..), platformCostName)
 import EFP.Schedulability.MAST.Platform.Model
 
--- | Where a time of a platform comes from: its name, its file and the version of the OSAL it was measured with.
+-- | Where a time of a platform comes from: its name, its file, whether it was measured or written by hand, and the
+-- version of the OSAL it was measured with.
 data TimeSource = TimeSource {
     sourceTime :: String,
     sourceFile :: FilePath,
+    sourceMeasured :: Bool,
     sourceOsal :: Maybe String
   } deriving (Eq, Show)
 
@@ -34,12 +36,12 @@ timingFileName :: FilePath -> String -> FilePath
 timingFileName folder plt = folder </> plt <.> "timing" <.> "json"
 
 -- | The times of a platform from the files of its timing, each one the worst value of the first file that holds it,
--- with where each comes from, or the times that no file holds. The system calls cost nothing: their time stays in
--- the member that makes them.
+-- with where each comes from, or the times that no file holds. A value whose origin is manual was written by hand.
+-- The system calls cost nothing: their time stays in the member that makes them.
 platformTimes :: [(FilePath, Value)] -> Either String (PlatformTimes, [TimeSource])
 platformTimes files =
     case [ name | (name, Nothing) <- found ] of
-        [] -> Right (times, [ TimeSource name file osal | (name, Just (_, file, osal)) <- found ])
+        [] -> Right (times, [ TimeSource name file measured osal | (name, Just (_, file, measured, osal)) <- found ])
         missing -> Left ("the timing of the platform does not give " ++ intercalate ", " missing ++ ": looked in "
             ++ (if null files then "no file" else intercalate ", " (map fst files)))
 
@@ -60,7 +62,8 @@ platformTimes files =
             [] -> Nothing
             (file, content) : rest -> case field "values" content >>= field (K.fromString name) of
                 Just value -> case field "worst" value of
-                    Just (Number worst) -> Just (realToFrac worst :: Double, file, textOf (field "osal" value))
+                    Just (Number worst) -> Just (realToFrac worst :: Double, file,
+                        textOf (field "origin" value) /= Just "manual", textOf (field "osal" value))
                     _ -> firstOf name rest
                 Nothing -> firstOf name rest
 
@@ -72,7 +75,7 @@ platformTimes files =
         Just (String s) -> Just (T.unpack s)
         _ -> Nothing
 
-    timeOf name = maybe 0 (\(value, _, _) -> value) (firstOf name files)
+    timeOf name = maybe 0 (\(value, _, _, _) -> value) (firstOf name files)
 
     time = timeOf . platformCostName
 

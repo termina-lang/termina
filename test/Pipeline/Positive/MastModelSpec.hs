@@ -217,6 +217,21 @@ timingWith values = object
     , "values" .= object [ K.fromString name .= object [ "worst" .= (microseconds * 1.0e-6), "osal" .= ("0.8.1" :: String) ]
                          | (name, microseconds) <- values ] ]
 
+-- | A file of the timing of a platform with a value written by hand, in seconds, for each of the names given.
+estimatedWith :: [(String, Double)] -> Value
+estimatedWith values = object
+    [ "format" .= (1 :: Int), "platform" .= ("rtems5-leon3sf-nexysa7" :: String)
+    , "values" .= object [ K.fromString name .= object [ "worst" .= seconds, "origin" .= ("manual" :: String) ]
+                         | (name, seconds) <- values ] ]
+
+-- | The times of the Nexys A7, which are estimates.
+nexysTimes :: [(String, Double)]
+nexysTimes =
+    [ ("tick", 1.0e-5), ("isr-switch", 1.0e-5), ("context-switch", 1.0e-5), ("timer-to-task", 1.0e-5), ("interrupt-to-task", 1.0e-5)
+    , ("lock-none", 1.0e-5), ("unlock-none", 1.0e-5), ("lock-irq", 1.0e-5), ("unlock-irq", 1.0e-5)
+    , ("lock-mutex", 2.0e-5), ("unlock-mutex", 2.0e-5), ("alloc-none", 1.0e-4), ("free-none", 1.0e-4)
+    , ("alloc-irq", 1.2e-4), ("free-irq", 1.2e-4), ("alloc-mutex", 1.2e-4), ("free-mutex", 1.2e-4) ]
+
 -- | Every time that the model of a platform takes from the file of its timing.
 everyTime :: [(String, Double)]
 everyTime =
@@ -228,22 +243,22 @@ spec :: Spec
 spec = do
   describe "MAST model of an application" $ do
     it "Gives the model of two tasks with periodic timers that share a resource on the Nexys A7" $
-      case runMastModels RTEMS5LEON3SFNEXYSA7 Nothing sources (times "rtems5-leon3sf-nexysa7") scenario of
+      case runMastModels RTEMS5LEON3SFNEXYSA7 (estimatedWith nexysTimes) sources (times "rtems5-leon3sf-nexysa7") scenario of
         Left err -> expectationFailure (T.unpack err)
         Right models -> do
           map fst models `shouldBe` ["sit0tr_fasttr_slow__0"]
           mapM_ (goldenModel "mast_two_tasks_nexysa7" . snd) models
     it "Gives the model of the same application on the PYNQ-Z2 with the times of the file of its timing" $
-      case runMastModels RTEMS6ZYNQ7000PYNQZ2 (Just (timingWith everyTime)) sources (times "rtems6-zynq7000-pynqz2") scenario of
+      case runMastModels RTEMS6ZYNQ7000PYNQZ2 (timingWith everyTime) sources (times "rtems6-zynq7000-pynqz2") scenario of
         Left err -> expectationFailure (T.unpack err)
         Right models -> mapM_ (goldenModel "mast_two_tasks_pynqz2" . snd) models
     it "Gives the model of a timer with a handler and of an interrupt with a task on the Nexys A7" $
-      case runMastModels RTEMS5LEON3SFNEXYSA7 Nothing [("demo/events", eventsModule), ("app", eventsApp "irq_2")]
+      case runMastModels RTEMS5LEON3SFNEXYSA7 (estimatedWith nexysTimes) [("demo/events", eventsModule), ("app", eventsApp "irq_2")]
              (eventsTimes "rtems5-leon3sf-nexysa7") (eventsScenario "irq_2") of
         Left err -> expectationFailure (T.unpack err)
         Right models -> mapM_ (goldenModel "mast_events_nexysa7" . snd) models
     it "Gives the model of a timer with a handler and of an interrupt with a task on the PYNQ-Z2" $
-      case runMastModels RTEMS6ZYNQ7000PYNQZ2 (Just (timingWith everyTime)) [("demo/events", eventsModule), ("app", eventsApp "uart_0_irq")]
+      case runMastModels RTEMS6ZYNQ7000PYNQZ2 (timingWith everyTime) [("demo/events", eventsModule), ("app", eventsApp "uart_0_irq")]
              (eventsTimes "rtems6-zynq7000-pynqz2") (eventsScenario "uart_0_irq") of
         Left err -> expectationFailure (T.unpack err)
         Right models -> mapM_ (goldenModel "mast_events_pynqz2" . snd) models
@@ -260,6 +275,10 @@ spec = do
           lookup "tick" [ (sourceTime s, sourceFile s) | s <- origins ] `shouldBe` Just "efp/pynq.timing.json"
           lookup "context-switch" [ (sourceTime s, sourceFile s) | s <- origins ] `shouldBe` Just "osal/pynq.timing.json"
           map sourceOsal origins `shouldSatisfy` all (== Just "0.8.1")
+          map sourceMeasured origins `shouldSatisfy` and
+    it "Tells the times written by hand from those measured" $
+      fmap (map sourceMeasured . snd) (platformTimes [("osal/nexys.timing.json", estimatedWith nexysTimes)])
+        `shouldBe` Right (replicate (length nexysTimes) False)
     it "Names the times that no file holds" $
       either id (const "") (platformTimes [("osal/pynq.timing.json", timingWith (filter ((`notElem` ["timer-to-task", "interrupt-to-task"]) . fst) everyTime))])
         `shouldBe` "the timing of the platform does not give timer-to-task, interrupt-to-task: looked in osal/pynq.timing.json"

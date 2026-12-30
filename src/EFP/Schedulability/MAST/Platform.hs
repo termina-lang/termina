@@ -25,14 +25,6 @@ platformModel plt =
         RTEMS6ZYNQ7000PYNQZ2 -> Just RTEMS6ZYNQ7000PYNQZ2.model
         _ -> Nothing
 
--- | The times of a platform that are written in the transpiler, if it has them; those of the others come from the
--- files of their timing.
-builtinTimes :: Platform -> Maybe PlatformTimes
-builtinTimes plt =
-    case plt of
-        RTEMS5LEON3SFNEXYSA7 -> Just RTEMS5LEON3SFNEXYSA7.times
-        _ -> Nothing
-
 getProcessingResources :: MASTGenMonad (M.Map Identifier MASTProcessingResource)
 getProcessingResources = do
     model <- gets envModel

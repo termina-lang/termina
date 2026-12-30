@@ -55,7 +55,7 @@ import Extras.PlantUML.Printer
 import Text.Printf
 import EFP.Schedulability.RT.Printer
 import EFP.Schedulability.MAST.Generator
-import EFP.Schedulability.MAST.Platform (builtinTimes, platformModel)
+import EFP.Schedulability.MAST.Platform (platformModel)
 import EFP.Schedulability.MAST.Platform.Model (PlatformTimes)
 import EFP.Schedulability.MAST.Platform.Timing (TimeSource(..), readPlatformTimes, timingFileName)
 import Command.Provenance (readOsalVersion)
@@ -370,33 +370,33 @@ genPickedEvents console reduction trPathMap event =
       putStrLn $ "Generating picked events for transaction " ++ transactionId ++ " -> total combinations: " ++ show totalEvents ++ reductionMsg
       return events
 
--- | The times of the platform of the project: those written in the transpiler, or else those of the files of its
--- timing, the one of the project before the one of the tests of costs of the OSAL.
+-- | The times of the platform of the project, from the files of its timing: the one of the project before the one of
+-- the tests of costs of the OSAL.
 loadPlatformTimes :: Output -> TerminaConfig -> IO PlatformTimes
 loadPlatformTimes console config = do
   let pltName = T.unpack (platform config)
   plt <- maybe (dieWithError console ("unknown platform " ++ pltName)) return (checkPlatform pltName)
   when (isNothing (platformModel plt)) $
     dieWithError console ("the platform " ++ pltName ++ " has no model for the schedulability analysis")
-  case builtinTimes plt of
-    Just times -> return times
-    Nothing -> do
-      osalDir <- fromMaybe "/opt/termina/osal" <$> lookupEnv "TERMINA_OSAL_DIR"
-      result <- readPlatformTimes
-        [ timingFileName (efpFolder config) pltName
-        , timingFileName (osalDir </> "tests" </> "costs" </> efpFolderName) pltName ]
-      case result of
-        Left err -> dieWithError console err
-        Right (times, sources) -> do
-          installed <- readOsalVersion osalDir
-          forM_ (L.nub (map sourceFile sources)) $ \file ->
-            putStrLn (infoMessage console ("The times of the platform come from " ++ file))
-          forM_ sources $ \source ->
-            when (isJust installed && sourceOsal source /= installed) $
-              putStrLn (warnMessage console ("the time " ++ sourceTime source ++ " of the platform was measured with the OSAL "
-                ++ fromMaybe "of an unknown version" (sourceOsal source) ++ ", and the OSAL of " ++ osalDir ++ " is the "
-                ++ fromMaybe "" installed))
-          return times
+  osalDir <- fromMaybe "/opt/termina/osal" <$> lookupEnv "TERMINA_OSAL_DIR"
+  result <- readPlatformTimes
+    [ timingFileName (efpFolder config) pltName
+    , timingFileName (osalDir </> "tests" </> "costs" </> efpFolderName) pltName ]
+  case result of
+    Left err -> dieWithError console err
+    Right (times, sources) -> do
+      installed <- readOsalVersion osalDir
+      forM_ (L.nub (map sourceFile sources)) $ \file -> do
+        putStrLn (infoMessage console ("The times of the platform come from " ++ file))
+        let estimated = length [ () | source <- sources, sourceFile source == file, not (sourceMeasured source) ]
+        when (estimated > 0) $
+          putStrLn (warnMessage console (show estimated ++ " times of the platform in " ++ file ++ " are written by hand and not measured"))
+      forM_ (filter sourceMeasured sources) $ \source ->
+        when (isJust installed && sourceOsal source /= installed) $
+          putStrLn (warnMessage console ("the time " ++ sourceTime source ++ " of the platform was measured with the OSAL "
+            ++ fromMaybe "of an unknown version" (sourceOsal source) ++ ", and the OSAL of " ++ osalDir ++ " is the "
+            ++ fromMaybe "" installed))
+      return times
 
 writeMASTModels :: Output -> MASTModelReduction -> TerminaConfig -> PlatformTimes -> TerminaProgArch SemanticAnn -> RTSituationMap RTSemAnn -> TransPathMap TRPSemAnn -> IO ()
 writeMASTModels console reduction config times arch sitMap trPathMap = do

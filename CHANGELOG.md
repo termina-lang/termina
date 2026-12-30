@@ -15,16 +15,20 @@ Patch versions on either side are interchangeable.
 
 ### Added
 - `termina sched` generates the MAST model of an application for the
-  PYNQ-Z2 with RTEMS 6. The times of the platform come from
+  PYNQ-Z2 with RTEMS 6. The interrupts and the clock, whose interrupt runs
+  the timers, share one priority above the tasks.
+- `termina sched` takes the times of every platform from
   `efp/<platform>.timing.json`, value by value from the file of the project
   before the one of the tests of costs of the OSAL (`TERMINA_OSAL_DIR`, or
   `/opt/termina/osal`): the tick, the interrupt switch, the context switch,
-  the lock and the unlock of each type, the `alloc` and the `free` of each
-  type, and the routines of a timer and of an interrupt connected to a task.
-  A time that no file holds stops the command with its name, and a time
-  measured with another version of the OSAL gives a warning. The interrupts
-  and the clock, whose interrupt runs the timers, share one priority above
-  the tasks.
+  the lock, the unlock, the `alloc` and the `free` of each way of locking,
+  and the routines of a timer and of an interrupt connected to a task. A
+  time that no file holds stops the command with its name, a time measured
+  with another version of the OSAL gives a warning, and so do the times
+  written by hand, those whose `origin` is `manual`. The times of the
+  Nexys A7, which were written in the transpiler, are in its file of the
+  OSAL as estimates, and its system calls cost nothing in the model, as on
+  the other platforms.
 - `platform-timing` takes `timer-to-task` and `interrupt-to-task`, the
   routine of a periodic timer and of an interrupt that wake a task.
 

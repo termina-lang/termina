@@ -156,9 +156,9 @@ Operation(
 Operation(
     Type => Simple,
     Name => syscall_op__clock_get_uptime,
-    Worst_Case_Execution_Time => 5.0e-5,
-    Avg_Case_Execution_Time => 5.0e-5,
-    Best_Case_Execution_Time => 5.0e-5
+    Worst_Case_Execution_Time => 0.0,
+    Avg_Case_Execution_Time => 0.0,
+    Best_Case_Execution_Time => 0.0
 );
 
 Transaction(

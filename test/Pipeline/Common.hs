@@ -45,7 +45,6 @@ import EFP.Schedulability.RT.Flatten (runFlattenModule)
 import EFP.Schedulability.RT.Semantic.AST (RTElement(..))
 import EFP.Schedulability.TransPath.Generator (runTransPathGenerator)
 import EFP.Schedulability.MAST.Generator (runMASTModelGenerator)
-import EFP.Schedulability.MAST.Platform (builtinTimes)
 import EFP.Schedulability.MAST.Platform.Timing (platformTimes)
 import Data.Aeson (Value)
 import EFP.Schedulability.MAST.Printer (runMASTPrinter)
@@ -201,14 +200,11 @@ runMemberHashes sources = either (Left . failMessage) Right $ do
   return (memberHashes [ elaboratedAST (metadata m) | m <- M.elems (elaboratedModules result) ])
 
 -- | The MAST models that @termina sched@ writes for a project on a platform, by name, given the files of the times of
--- its modules and its scenario, and the file of the timing of the platform if its times are not in the transpiler.
-runMastModels :: Platform -> Maybe Value -> [(QualifiedName, String)] -> [(QualifiedName, String)] -> String -> Either Text [(String, Text)]
+-- its modules, its scenario and the file of the timing of the platform.
+runMastModels :: Platform -> Value -> [(QualifiedName, String)] -> [(QualifiedName, String)] -> String -> Either Text [(String, Text)]
 runMastModels plt timing sources times scenario = do
   let cfg = defaultConfig "test" plt
-  platformTimesOf <- case (builtinTimes plt, timing) of
-    (Just builtin, _) -> Right builtin
-    (Nothing, Just file) -> either (Left . pack) (Right . fst) (platformTimes [("timing.json", file)])
-    (Nothing, Nothing) -> Left (pack "the platform has no times")
+  platformTimesOf <- either (Left . pack) (Right . fst) (platformTimes [("timing.json", timing)])
   let
       titled :: ErrorMessage e => Either e a -> Either Text a
       titled = either (\e -> Left (errorIdent e <> pack ": " <> errorTitle e)) Right
