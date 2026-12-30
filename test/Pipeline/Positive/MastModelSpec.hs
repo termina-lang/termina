@@ -126,9 +126,12 @@ eventsModule =
     "task class CCounter {\n" ++
     "    ticks : in u32 triggers count;\n" ++
     "    journal : access IJournal;\n" ++
+    "    sys : access SystemAPI;\n" ++
     "\n" ++
     "    action count(&priv self, n : u32) {\n" ++
-    "        self->journal.note(n);\n" ++
+    "        var now : TimeVal;\n" ++
+    "        self->sys.clock_get_uptime(&out now);\n" ++
+    "        self->journal.note(n + now.tv_sec);\n" ++
     "        return;\n" ++
     "    }\n" ++
     "};\n" ++
@@ -176,7 +179,7 @@ eventsApp interrupt =
     "handler ticker : CTicker = { timer <- beat, ticks -> ticks_channel };\n" ++
     "\n" ++
     "#[priority(10)]\n" ++
-    "task counter : CCounter = { ticks <- ticks_channel, journal <-> ticks_journal };\n" ++
+    "task counter : CCounter = { ticks <- ticks_channel, journal <-> ticks_journal, sys <-> system_entry };\n" ++
     "\n" ++
     "#[priority(5)]\n" ++
     "task receiver : CReceiver = { irq <- " ++ interrupt ++ ", journal <-> irq_journal, pool <-> irq_pool };"
@@ -230,14 +233,16 @@ nexysTimes =
     [ ("tick", 1.0e-5), ("isr-switch", 1.0e-5), ("context-switch", 1.0e-5), ("timer-to-task", 1.0e-5), ("interrupt-to-task", 1.0e-5)
     , ("lock-none", 1.0e-5), ("unlock-none", 1.0e-5), ("lock-irq", 1.0e-5), ("unlock-irq", 1.0e-5)
     , ("lock-mutex", 2.0e-5), ("unlock-mutex", 2.0e-5), ("alloc-none", 1.0e-4), ("free-none", 1.0e-4)
-    , ("alloc-irq", 1.2e-4), ("free-irq", 1.2e-4), ("alloc-mutex", 1.2e-4), ("free-mutex", 1.2e-4) ]
+    , ("alloc-irq", 1.2e-4), ("free-irq", 1.2e-4), ("alloc-mutex", 1.2e-4), ("free-mutex", 1.2e-4)
+    , ("syscall-clock_get_uptime", 5.0e-5) ]
 
 -- | Every time that the model of a platform takes from the file of its timing.
 everyTime :: [(String, Double)]
 everyTime =
     [ ("tick", 3.2), ("isr-switch", 1.19), ("context-switch", 1.61), ("timer-to-task", 2.41), ("interrupt-to-task", 1.56)
     , ("lock-none", 0.37), ("unlock-none", 0.41), ("lock-irq", 0.46), ("unlock-irq", 0.4), ("lock-mutex", 1.87), ("unlock-mutex", 1.35)
-    , ("alloc-none", 0.49), ("free-none", 0.56), ("alloc-irq", 0.54), ("free-irq", 0.6), ("alloc-mutex", 1.74), ("free-mutex", 1.77) ]
+    , ("alloc-none", 0.49), ("free-none", 0.56), ("alloc-irq", 0.54), ("free-irq", 0.6), ("alloc-mutex", 1.74), ("free-mutex", 1.77)
+    , ("syscall-clock_get_uptime", 0.3) ]
 
 spec :: Spec
 spec = do

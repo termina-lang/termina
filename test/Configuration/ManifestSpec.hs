@@ -146,7 +146,8 @@ spec = describe "Manifest" $ do
     it "rejects a time of the platform that does not exist" $
       (project ++ app ++ "tests:\n  hk:\n    platforms: [posix-gcc]\n    timeout: 10\n    platform-timing: [lock-spin]\n")
         `failsWith` ("tests.hk.platform-timing[0]: lock-spin is not a time of the platform: tick, context-switch, isr-switch, "
-                     ++ "event-reception, timer-to-task, interrupt-to-task, or lock, alloc or free with the type of lock, as lock-irq")
+                     ++ "event-reception, timer-to-task, interrupt-to-task, lock, alloc or free with the type of lock, as lock-irq, "
+                     ++ "or syscall with the name of the system call, as syscall-clock_get_uptime")
 
     it "reads the linker script of a test on one of its platforms" $
       fmap (M.map testLinkerScripts . manifestTests)

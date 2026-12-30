@@ -1018,9 +1018,8 @@ genBasicBlock (NoReturnCall expr ann) = do
             pre_cr $ termina__exec__handover @@ [] |>> getLocation ann,
             no_cr cExpr |>> getLocation ann
         ]
--- | A system call is generated as any other call through an access port: the
--- block only tells the schedulability analysis that it calls the platform.
-genBasicBlock (SystemCall obj ident args ann) = genAccessPortCall obj ident args ann
+-- | A system call is generated as any other call through an access port, between two points of the trace.
+genBasicBlock (SystemCall obj ident args ann) = aroundCall "syscall" ident (getLocation ann) (genAccessPortCall obj ident args ann)
 
 -- | The test of a case of a match, with its witness and its index when the module has coverage.
 matchTest :: Location -> CExpression -> CGenerator (CExpression, Maybe Integer)

@@ -116,11 +116,12 @@ Operation(
 Operation(
     Type => Enclosing,
     Name => op__tr_beat__0__step1__counter__count__path0,
-    Worst_Case_Execution_Time => 2.178e-5,
-    Avg_Case_Execution_Time => 2.178e-5,
-    Best_Case_Execution_Time => 2.178e-5,
+    Worst_Case_Execution_Time => 2.2080000000000002e-5,
+    Avg_Case_Execution_Time => 2.2080000000000002e-5,
+    Best_Case_Execution_Time => 2.2080000000000002e-5,
     Composite_Operation_List => (
-        op__tr_beat__0__step1__ticks_journal__note__path0
+        op__tr_beat__0__step1__ticks_journal__note__path0,
+        syscall_op__clock_get_uptime
     )
 );
 
@@ -156,9 +157,9 @@ Operation(
 Operation(
     Type => Simple,
     Name => syscall_op__clock_get_uptime,
-    Worst_Case_Execution_Time => 0.0,
-    Avg_Case_Execution_Time => 0.0,
-    Best_Case_Execution_Time => 0.0
+    Worst_Case_Execution_Time => 3.0e-7,
+    Avg_Case_Execution_Time => 3.0e-7,
+    Best_Case_Execution_Time => 3.0e-7
 );
 
 Transaction(

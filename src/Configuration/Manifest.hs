@@ -445,7 +445,8 @@ platformCostParser :: Value -> Parser PlatformCost
 platformCostParser v = do
     costName <- parseJSON v
     maybe (fail (costName ++ " is not a time of the platform: tick, context-switch, isr-switch, event-reception, "
-                 ++ "timer-to-task, interrupt-to-task, or lock, alloc or free with the type of lock, as lock-irq"))
+                 ++ "timer-to-task, interrupt-to-task, lock, alloc or free with the type of lock, as lock-irq, "
+                 ++ "or syscall with the name of the system call, as syscall-clock_get_uptime"))
           return (readPlatformCost costName)
 
 -- | An XSDB script: a path inside the project, on a platform prepared through

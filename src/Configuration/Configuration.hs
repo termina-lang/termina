@@ -29,6 +29,7 @@ module Configuration.Configuration (
     LockKind(..),
     platformCostName,
     readPlatformCost,
+    systemCallPrefix,
     instrumentationFolderName,
     defaultSysPrintOutputBufferSize,
     defaultSysReadInputBufferSize,
@@ -46,7 +47,7 @@ module Configuration.Configuration (
 import qualified Data.Text as T
 import qualified Data.Map.Strict as M
 import Data.Yaml
-import Data.List (nub, tails)
+import Data.List (nub, stripPrefix, tails)
 import System.FilePath (isRelative, splitDirectories, takeDirectory, takeFileName, (</>))
 
 import Configuration.Platform
@@ -222,6 +223,7 @@ data PlatformCost =
     | CostLock !LockKind
     | CostAlloc !LockKind
     | CostFree !LockKind
+    | CostSystemCall !String -- ^ The name of the system call
   deriving (Eq, Ord, Show)
 
 -- | The name of a time of the platform in the manifest and in the file of the timing of the platform.
@@ -236,6 +238,7 @@ platformCostName cost = case cost of
     CostLock kind -> "lock-" ++ lockName kind
     CostAlloc kind -> "alloc-" ++ lockName kind
     CostFree kind -> "free-" ++ lockName kind
+    CostSystemCall call -> systemCallPrefix ++ call
 
   where
 
@@ -244,9 +247,16 @@ platformCostName cost = case cost of
         LockIrq -> "irq"
         LockMutex -> "mutex"
 
+-- | The start of the name of the time of a system call, which its name follows.
+systemCallPrefix :: String
+systemCallPrefix = "syscall-"
+
 -- | The time of the platform of a name.
 readPlatformCost :: String -> Maybe PlatformCost
-readPlatformCost costName = lookup costName [ (platformCostName c, c) | c <- everyCost ]
+readPlatformCost costName =
+    case stripPrefix systemCallPrefix costName of
+        Just call -> if null call then Nothing else Just (CostSystemCall call)
+        Nothing -> lookup costName [ (platformCostName c, c) | c <- everyCost ]
 
   where
 

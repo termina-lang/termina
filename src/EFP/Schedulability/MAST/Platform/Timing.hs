@@ -37,7 +37,6 @@ timingFileName folder plt = folder </> plt <.> "timing" <.> "json"
 
 -- | The times of a platform from the files of its timing, each one the worst value of the first file that holds it,
 -- with where each comes from, or the times that no file holds. A value whose origin is manual was written by hand.
--- The system calls cost nothing: their time stays in the member that makes them.
 platformTimes :: [(FilePath, Value)] -> Either String (PlatformTimes, [TimeSource])
 platformTimes files =
     case [ name | (name, Nothing) <- found ] of
@@ -52,7 +51,11 @@ platformTimes files =
     -- | The names of the times of a way of locking: its lock, its unlock, its alloc and its free
     lockNames kind = [platformCostName (CostLock kind), unlock kind, platformCostName (CostAlloc kind), platformCostName (CostFree kind)]
 
-    names = map platformCostName [CostIsrSwitch, CostTick, CostContextSwitch, CostTimerToTask, CostInterruptToTask]
+    -- | The system calls of the platforms with a model
+    systemCalls = ["clock_get_uptime"]
+
+    names = map platformCostName ([CostIsrSwitch, CostTick, CostContextSwitch, CostTimerToTask, CostInterruptToTask]
+            ++ map CostSystemCall systemCalls)
         ++ concatMap lockNames [minBound .. maxBound]
 
     found = [ (name, firstOf name files) | name <- names ]
@@ -95,7 +98,7 @@ platformTimes files =
         timesMutex = locking LockMutex,
         timeTimerToTask = time CostTimerToTask,
         timeInterruptToTask = time CostInterruptToTask,
-        timeSystemCalls = [("clock_get_uptime", 0)]
+        timeSystemCalls = [ (call, time (CostSystemCall call)) | call <- systemCalls ]
       }
 
 -- | The times of a platform from those of the files given that exist, in their order. A file that cannot be read is

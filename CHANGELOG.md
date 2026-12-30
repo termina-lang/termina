@@ -22,15 +22,15 @@ Patch versions on either side are interchangeable.
   before the one of the tests of costs of the OSAL (`TERMINA_OSAL_DIR`, or
   `/opt/termina/osal`): the tick, the interrupt switch, the context switch,
   the lock, the unlock, the `alloc` and the `free` of each way of locking,
-  and the routines of a timer and of an interrupt connected to a task. A
-  time that no file holds stops the command with its name, a time measured
-  with another version of the OSAL gives a warning, and so do the times
-  written by hand, those whose `origin` is `manual`. The times of the
-  Nexys A7, which were written in the transpiler, are in its file of the
-  OSAL as estimates, and its system calls cost nothing in the model, as on
-  the other platforms.
+  the routines of a timer and of an interrupt connected to a task, and the
+  system call `clock_get_uptime`. A time that no file holds stops the
+  command with its name, a time measured with another version of the OSAL
+  gives a warning, and so do the times written by hand, those whose `origin`
+  is `manual`. The times of the Nexys A7, which were written in the
+  transpiler, are in its file of the OSAL as estimates.
 - `platform-timing` takes `timer-to-task` and `interrupt-to-task`, the
-  routine of a periodic timer and of an interrupt that wake a task.
+  routine of a periodic timer and of an interrupt that wake a task, and
+  `syscall` with the name of a system call, as `syscall-clock_get_uptime`.
 
 - `termina trace --build-only` builds the application in `output/trace/app`,
   always in the release profile, with `TERMINA_TRACE=1` in its Makefile, so
@@ -39,8 +39,8 @@ Patch versions on either side are interchangeable.
   return, continue, reboot or call that does not return, a procedure four around its lock, the branches of an
   `if` or a `match` that open paths one each, and the loop of a task one
   before each reception, the emitter of the event and one after it. A call to
-  `alloc` or `free` has a point before it and one after it; a system call
-  has none, and its time is part of the member that makes it.
+  `alloc` or `free`, or a system call, has a point before it and one after
+  it, so its time is taken out of the member that makes it.
   The ID of a point carries the number of its module in its upper 16 bits,
   and the map of each module in `output/trace/app/map/` gives the kind, the
   class, the member and, for a branch or an exit, the position of each point,

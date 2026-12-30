@@ -443,6 +443,8 @@ platformValues run cost = case cost of
                      , ("un" ++ platformCostName (CostLock kind), map unlockCost (runLocks run)) ]
     CostAlloc _ -> [(platformCostName cost, [ callCost c | c <- runCalls run, callOperation c == "alloc" ])]
     CostFree _ -> [(platformCostName cost, [ callCost c | c <- runCalls run, callOperation c == "free" ])]
+    CostSystemCall call ->
+        [(platformCostName cost, [ callCost c | c <- runCalls run, callOperation c == "syscall", callTarget c == call ])]
 
 -- | Merges the times of the platform that a run measures into the file of the timing of the platform of the project,
 -- value by value: with the same versions of termina and of the OSAL, the values of both runs are combined; otherwise the
