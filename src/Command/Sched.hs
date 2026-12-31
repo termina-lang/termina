@@ -38,7 +38,7 @@ import Semantic.Types
 import EFP.Schedulability.WCEPath.Types
 import ControlFlow.Architecture.Types
 import EFP.Schedulability.WCET.AST (TransactionalWCET(..))
-import EFP.Schedulability.WCET.Parsing (readWCETFile, wcetFileName)
+import EFP.Schedulability.WCET.Parsing (DispatchTime(..), readDispatchTimes, readWCETFile, wcetFileName)
 import EFP.Schedulability.WCET.TypeChecking
 import EFP.Schedulability.WCET.Types
 import Options.Applicative
@@ -281,6 +281,21 @@ warnStaleTimes console hashes wcetMap = do
     putStrLn . warnMessage console $ show unknown ++ " of " ++ show (length times) ++
       " times have no hash of the code they were taken on"
 
+-- | The time of the dispatch of each action on the platform of the project, by task class and action, from the files
+-- of the times of the modules. Warns of each dispatch taken on other code of its action.
+loadDispatchTimes :: Output -> TerminaConfig -> M.Map (Identifier, Identifier) String -> WCETProject
+  -> IO (M.Map (Identifier, Identifier) Double)
+loadDispatchTimes console config hashes wcetProject = do
+  let pltName = T.unpack (platform config)
+  dispatches <- fmap concat . forM (M.elems wcetProject) $ \wcetModule ->
+    either (dieWithError console) return (readDispatchTimes (fullPath wcetModule) (sourcecode wcetModule))
+  let ours = filter ((== pltName) . dispatchPlatform) dispatches
+  forM_ ours $ \d ->
+    when (isJust (dispatchHash d) && dispatchHash d /= M.lookup (dispatchClass d, dispatchAction d) hashes) $
+      putStrLn . warnMessage console $ "the dispatch of " ++ dispatchClass d ++ "::" ++ dispatchAction d ++
+        " on " ++ pltName ++ " was taken on another version of the code of the action"
+  return (M.fromList [ ((dispatchClass d, dispatchAction d), dispatchValue d) | d <- ours ])
+
 genPlantUMLModels :: Output -> MASTModelReduction -> TerminaConfig -> RTSituationMap RTSemAnn -> TransPathMap TRPSemAnn -> IO ()
 genPlantUMLModels console reduction config sitMap trPathMap = do
   let destinationPath = outputFolder config </> efpFolder config
@@ -398,8 +413,9 @@ loadPlatformTimes console config = do
             ++ fromMaybe "" installed))
       return times
 
-writeMASTModels :: Output -> MASTModelReduction -> TerminaConfig -> PlatformTimes -> TerminaProgArch SemanticAnn -> RTSituationMap RTSemAnn -> TransPathMap TRPSemAnn -> IO ()
-writeMASTModels console reduction config times arch sitMap trPathMap = do
+writeMASTModels :: Output -> MASTModelReduction -> TerminaConfig -> PlatformTimes -> M.Map (Identifier, Identifier) Double
+  -> TerminaProgArch SemanticAnn -> RTSituationMap RTSemAnn -> TransPathMap TRPSemAnn -> IO ()
+writeMASTModels console reduction config times dispatches arch sitMap trPathMap = do
   let destinationPath = outputFolder config </> efpFolder config
   forM_ (M.elems sitMap) $ \case
     RTSituation situationName evMap (RTSitTy _) -> do
@@ -410,7 +426,7 @@ writeMASTModels console reduction config times arch sitMap trPathMap = do
       putStrLn . infoMessage console $ "Generating scheduling models for situation " ++ situationName
         ++ " -> event combinations: " ++ show numPickedEvents
       zipWithM_ (\peList modelName ->
-        let result = runMASTModelGenerator config times arch modelName peList in
+        let result = runMASTModelGenerator config times dispatches arch modelName peList in
         case result of
           Left err -> dieWithReport (toText (outputColor console) err M.empty)
           Right model -> do
@@ -507,11 +523,12 @@ genMASTModels
   -> MASTModelReduction
   -> TerminaConfig
   -> PlatformTimes
+  -> M.Map (Identifier, Identifier) Double
   -> TerminaProgArch SemanticAnn
   -> RTSituationMap RTSemAnn
   -> TransPathMap TRPSemAnn
   -> IO ()
-genMASTModels console reduction config times arch sitMap trPathMap = do
+genMASTModels console reduction config times dispatches arch sitMap trPathMap = do
   let destinationPath = outputFolder config </> efpFolder config
 
   forM_ (M.elems sitMap) $ \case
@@ -585,7 +602,7 @@ genMASTModels console reduction config times arch sitMap trPathMap = do
             let modelName =
                   situationName ++ "__" ++ printf "%0*d" width idx
 
-            case runMASTModelGenerator config times arch modelName peList of
+            case runMASTModelGenerator config times dispatches arch modelName peList of
               Left err ->
                 dieWithReport (toText (outputColor console) err M.empty)
               Right model -> runMASTAnalyzer console base modelName model
@@ -661,10 +678,11 @@ schedCommand base (SchedCmdArgs rtModelFile chatty plantUML writeIntermediateRT 
     logDebug console $ "Generating transactional paths"
     trPathMap <- mapM (genTransPath console typedRTModule loweredProject programArchitecture config times wcepMap wcetMap) flatTrMap
     when plantUML (genPlantUMLModels console reduction config sitMap trPathMap)
+    dispatches <- loadDispatchTimes console config hashes wcetProject
     if writeMAST then (do
       logDebug console $ "Writing MAST models"
-      writeMASTModels console reduction config times programArchitecture sitMap trPathMap)
+      writeMASTModels console reduction config times dispatches programArchitecture sitMap trPathMap)
     else (do
       logDebug console $ "Performing schedulability analysis"
-      genMASTModels console reduction config times programArchitecture sitMap trPathMap
+      genMASTModels console reduction config times dispatches programArchitecture sitMap trPathMap
       logDebug console "Schedulability analysis completed")

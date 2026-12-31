@@ -54,7 +54,7 @@ platformTimes files =
     -- | The system calls of the platforms with a model
     systemCalls = ["clock_get_uptime"]
 
-    names = map platformCostName ([CostIsrSwitch, CostTick, CostContextSwitch, CostTimerToTask, CostInterruptToTask]
+    names = map platformCostName ([CostIsrSwitch, CostTick, CostContextSwitch, CostTimerToTask, CostInterruptToTask, CostEventReception]
             ++ map CostSystemCall systemCalls)
         ++ concatMap lockNames [minBound .. maxBound]
 
@@ -98,6 +98,7 @@ platformTimes files =
         timesMutex = locking LockMutex,
         timeTimerToTask = time CostTimerToTask,
         timeInterruptToTask = time CostInterruptToTask,
+        timeEventReception = time CostEventReception,
         timeSystemCalls = [ (call, time (CostSystemCall call)) | call <- systemCalls ]
       }
 

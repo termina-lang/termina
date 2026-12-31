@@ -29,6 +29,7 @@ data Error
     | EUnsupportedPlatform Identifier -- ^ Unsupported platform for MAST code generation
     | EUnsupportedSystemInitEmitter -- ^ System initialization emitter is not supported for MAST code generation
     | EUnsupportedSystemExceptEmitter -- ^ System exception emitter is not supported for MAST code generation
+    | ENoDispatchTime Identifier Identifier Identifier -- ^ No time of the dispatch of an action of a task class on a platform
     deriving Show
 
 type MASTGenErrors = AnnotatedError Error Location
@@ -45,6 +46,11 @@ instance Diagnosable Error where
     describe EUnsupportedSystemExceptEmitter =
         diagnostic "MSTE-003" "system exception emitter is not supported for MAST code generation"
             "MAST code generation does not support system exception emitters."
+    describe (ENoDispatchTime taskClass actionName plt) =
+        diagnostic "MSTE-004" "no time of the dispatch found"
+            ("No time found for the dispatch of action " <>
+                emph (T.pack taskClass <> "::" <> T.pack actionName) <>
+                " on platform " <> emph (T.pack plt) <> ".")
     -- | Everything else is a broken invariant of the compiler, which has no code
     -- of its own.
     describe _ = diagnosticWithoutDetail "Internal" "internal error"

@@ -77,7 +77,7 @@ genBlock _currentCmp acc (TPBlockSystemCall {}) = do
     return acc
 
 genOperation :: Identifier -> TRPOperation a -> PlantUMLGenMonad [PlantUMLSeqDiagStatement]
-genOperation prevCmp (TRPTaskOperation stepName taskName actionName pathName blocks nextSteps _ _) = do
+genOperation prevCmp (TRPTaskOperation stepName taskName actionName pathName blocks nextSteps _ _ _) = do
     nextActivities <- mapM (\actId -> do
         stMap <- ST.gets stepMap
         case M.lookup actId stMap of

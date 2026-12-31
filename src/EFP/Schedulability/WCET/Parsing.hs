@@ -5,6 +5,8 @@ module EFP.Schedulability.WCET.Parsing (
     wcetFileName,
     membersSection,
     dispatchSection,
+    DispatchTime(..),
+    readDispatchTimes,
     readWCETFile
 ) where
 
@@ -32,6 +34,38 @@ membersSection = "members"
 -- | The section of a platform that holds the dispatches of the task classes, by class and action.
 dispatchSection :: String
 dispatchSection = "dispatch"
+
+-- | The time of the dispatch of an action of a task class on a platform, with the hash of the code it was taken on.
+data DispatchTime = DispatchTime {
+    dispatchPlatform :: Identifier,
+    dispatchClass :: Identifier,
+    dispatchAction :: Identifier,
+    dispatchValue :: Double,
+    dispatchHash :: Maybe String
+  } deriving (Eq, Show)
+
+-- | The dispatches of the file of the times of a module.
+readDispatchTimes :: FilePath -> T.Text -> Either String [DispatchTime]
+readDispatchTimes file content =
+    either (\e -> Left (file ++ ": " ++ e)) Right $
+        eitherDecodeStrict (TE.encodeUtf8 content) >>= parseEither top
+
+    where
+
+        top :: Value -> Parser [DispatchTime]
+        top = withObject "times" $ \o ->
+            fmap concat . forM (entries (KM.delete "format" (KM.delete "module" o))) $ \(plt, v) -> do
+                sections <- objectOf v
+                classes <- maybe (return KM.empty) objectOf (KM.lookup (K.fromString dispatchSection) sections)
+                fmap concat . forM (entries classes) $ \(cls, cv) -> do
+                    actions <- objectOf cv
+                    forM (entries actions) $ \(action, av) ->
+                        withObject "time" (\t -> DispatchTime plt cls action <$> t .: "value" <*> t .:? "hash") av
+
+        objectOf :: Value -> Parser Object
+        objectOf = withObject "object" return
+
+        entries o = [ (K.toString k, v) | (k, v) <- KM.toList o ]
 
 -- | The times of a module, each located at its key in the file.
 readWCETFile :: QualifiedName -> FilePath -> T.Text -> Either String [WCETPlatformAssignment Location]

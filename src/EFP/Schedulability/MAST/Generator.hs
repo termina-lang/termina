@@ -13,7 +13,7 @@ import Utils.Annotations
 import EFP.Schedulability.MAST.Errors
 import EFP.Schedulability.MAST.Utils
 import EFP.Schedulability.MAST.Platform
-import EFP.Schedulability.MAST.Platform.Model (PlatformTimes)
+import EFP.Schedulability.MAST.Platform.Model (PlatformTimes(..))
 import EFP.Schedulability.RT.Semantic.AST
 import Configuration.Configuration
 import Semantic.Types
@@ -116,8 +116,32 @@ genBodyOperation bodyOpId enclosingOps wcet = do
             enclosingOps
     insertOperation operation
 
+-- | The operation of the dispatch of an action of a task, with the time measured for its class.
+genDispatchOperation :: Identifier -> Identifier -> MASTGenMonad Identifier
+genDispatchOperation taskId actionId = do
+    arch <- gets progArch
+    taskClassId <- case M.lookup taskId (tasks arch) of
+        Just task -> return (taskClass task)
+        Nothing -> throwError . annotateError Internal $ EUnknownTask taskId
+    let opId = dispatchMASTOperationId taskClassId actionId
+    ops <- gets operations
+    dispatches <- gets envDispatches
+    case (M.member opId ops, M.lookup (taskClassId, actionId) dispatches) of
+        (True, _) -> return opId
+        (False, Just time) -> insertOperation (MASTSimpleOperation opId time [] []) >> return opId
+        (False, Nothing) -> do
+            plt <- gets (T.unpack . platform . configParams)
+            throwError . annotateError Internal $ ENoDispatchTime taskClassId actionId plt
+
+-- | The operation of the reception of an event that a task finds in its queue.
+genEventReceptionOperation :: MASTGenMonad Identifier
+genEventReceptionOperation = do
+    times <- gets envTimes
+    insertOperation (MASTSimpleOperation eventReceptionMASTOperationId (timeEventReception times) [] [])
+    return eventReceptionMASTOperationId
+
 genMASTOperation :: Identifier -> Identifier -> Bool -> TRPOperation a -> MASTGenMonad Identifier
-genMASTOperation transactionId stepId _isInvoke (TRPTaskOperation _stepName taskId actionId pathId blks _ wcet _) = do
+genMASTOperation transactionId stepId _isInvoke (TRPTaskOperation _stepName taskId actionId pathId blks _ wcet arrival _) = do
     -- | The operation identifier is the name of the step defined in the transaction
     let opId = getTaskMASTOperationId transactionId stepId taskId actionId pathId
     ops <- gets operations
@@ -125,8 +149,15 @@ genMASTOperation transactionId stepId _isInvoke (TRPTaskOperation _stepName task
         Just _ -> return opId
         Nothing -> do
             enclosingOps <- foldM (getEnclosingOperations transactionId stepId) S.empty blks
-            genBodyOperation opId (S.toList enclosingOps) wcet
-            >> return opId
+            case arrival of
+                -- | The action runs in the activation of the one that continues to it
+                ByContinue -> genBodyOperation opId (S.toList enclosingOps) wcet
+                _ -> do
+                    genBodyOperation (actionMASTOperationId opId) (S.toList enclosingOps) wcet
+                    dispatchId <- genDispatchOperation taskId actionId
+                    reception <- if arrival == ByOwnMessage then (: []) <$> genEventReceptionOperation else return []
+                    insertOperation (MASTCompositeOperation opId (reception ++ [dispatchId, actionMASTOperationId opId]))
+            return opId
 genMASTOperation transactionId stepId _isInvoke (TRPHandlerOperation _stepName handlerId actionId pathId blks _ wcet _) = do
     let opId = getHandlerMASTOperationId transactionId stepId handlerId actionId pathId
     ops <- gets operations
@@ -192,7 +223,7 @@ genMASTTransactionStep (MASTRegularTransaction transactionId [extEvent] intEvent
     internalEvent <- genMASTInternalEvent externalEventId stepName
     stMap <- gets stepMap
     case M.lookup stepName stMap of
-        Just op@(TRPTaskOperation _ taskId _ _ _ continuations _ _) -> do
+        Just op@(TRPTaskOperation _ taskId _ _ _ continuations _ _ _) -> do
             tsk <- case M.lookup taskId (tasks arch) of
                 Just t -> return t
                 Nothing -> throwError . annotateError Internal $ EUnknownTask taskId
@@ -426,10 +457,11 @@ genMASTModel modelName peList = do
 
 runMASTModelGenerator :: TerminaConfig
     -> PlatformTimes
+    -> M.Map (Identifier, Identifier) NormalizedExecutionTime
     -> TerminaProgArch SemanticAnn
-    -> Identifier 
+    -> Identifier
     -> [SelectedEvent TRPSemAnn] -> Either MASTGenErrors MASTModel
-runMASTModelGenerator cfg times arch modelName peList =
+runMASTModelGenerator cfg times dispatches arch modelName peList =
     let pltName = T.unpack (platform cfg)
         initialState model = MASTGenEnv
             {
@@ -437,6 +469,7 @@ runMASTModelGenerator cfg times arch modelName peList =
                 configParams = cfg,
                 envModel = model,
                 envTimes = times,
+                envDispatches = dispatches,
                 resourceLockingMap = genResourceLockings arch,
                 schedulingServers = M.empty,
                 operations = M.empty,

@@ -76,7 +76,8 @@ times plt =
     [ ("resources/store", "{ \"format\": 1, \"module\": \"resources/store\", \"" ++ plt ++ "\": { \"members\": {\
         \ \"CStore\": { \"add\": { \"path0\": { \"value\": 2.0e-6 } } } } } }")
     , ("tasks/worker", "{ \"format\": 1, \"module\": \"tasks/worker\", \"" ++ plt ++ "\": { \"members\": {\
-        \ \"CWorker\": { \"work\": { \"path0\": { \"value\": 5.0e-5 } } } } } }") ]
+        \ \"CWorker\": { \"work\": { \"path0\": { \"value\": 5.0e-5 } } } },\
+        \ \"dispatch\": { \"CWorker\": { \"work\": { \"value\": 7.2e-7 } } } } }") ]
 
 scenario :: String
 scenario =
@@ -136,6 +137,27 @@ eventsModule =
     "    }\n" ++
     "};\n" ++
     "\n" ++
+    "task class CChain {\n" ++
+    "    timer : sink TimeVal triggers first;\n" ++
+    "    again_out : out u32;\n" ++
+    "    again_in : in u32 triggers third;\n" ++
+    "    total : u32;\n" ++
+    "\n" ++
+    "    action first(&priv self, now : TimeVal) {\n" ++
+    "        continue self->second(now.tv_sec);\n" ++
+    "    }\n" ++
+    "\n" ++
+    "    action second(&priv self, n : u32) {\n" ++
+    "        self->again_out.send(n);\n" ++
+    "        return;\n" ++
+    "    }\n" ++
+    "\n" ++
+    "    action third(&priv self, n : u32) {\n" ++
+    "        self->total = self->total + n;\n" ++
+    "        return;\n" ++
+    "    }\n" ++
+    "};\n" ++
+    "\n" ++
     "task class CReceiver {\n" ++
     "    irq : sink u32 triggers on_irq;\n" ++
     "    journal : access IJournal;\n" ++
@@ -176,6 +198,15 @@ eventsApp interrupt =
     "\n" ++
     "resource irq_pool : Pool<u32, 4>;\n" ++
     "\n" ++
+    "emitter chain_timer : PeriodicTimer = {\n" ++
+    "    period = {tv_sec = 0 : u32, tv_usec = 200000 : u32} : TimeVal\n" ++
+    "} : PeriodicTimer;\n" ++
+    "\n" ++
+    "channel again_channel : MsgQueue<u32, 2>;\n" ++
+    "\n" ++
+    "#[priority(15)]\n" ++
+    "task chain : CChain = { timer <- chain_timer, again_out -> again_channel, again_in <- again_channel, total = 0 : u32 };\n" ++
+    "\n" ++
     "handler ticker : CTicker = { timer <- beat, ticks -> ticks_channel };\n" ++
     "\n" ++
     "#[priority(10)]\n" ++
@@ -184,21 +215,38 @@ eventsApp interrupt =
     "#[priority(5)]\n" ++
     "task receiver : CReceiver = { irq <- " ++ interrupt ++ ", journal <-> irq_journal, pool <-> irq_pool };"
 
-eventsTimes :: String -> [(String, String)]
-eventsTimes plt =
+-- | The times of the paths of the events on a platform, with the dispatches given.
+eventsTimes :: String -> String -> [(String, String)]
+eventsTimes plt dispatches =
     [ ("demo/events", "{ \"format\": 1, \"module\": \"demo/events\", \"" ++ plt ++ "\": { \"members\": {\
         \ \"CJournal\": { \"note\": { \"path0\": { \"value\": 1.0e-6 } } },\
         \ \"CTicker\": { \"on_timer\": { \"path0\": { \"value\": 3.0e-6 } } },\
         \ \"CCounter\": { \"count\": { \"path0\": { \"value\": 2.0e-5 } } },\
-        \ \"CReceiver\": { \"on_irq\": { \"path0\": { \"value\": 2.0e-5 } } } } } }") ]
+        \ \"CReceiver\": { \"on_irq\": { \"path0\": { \"value\": 2.0e-5 } } },\
+        \ \"CChain\": { \"first\": { \"path0\": { \"value\": 4.0e-6 } }, \"second\": { \"path0\": { \"value\": 5.0e-6 } },\
+        \ \"third\": { \"path0\": { \"value\": 6.0e-6 } } } },\
+        \ \"dispatch\": {" ++ dispatches ++ " } } }") ]
+
+-- | The dispatches of the actions of the events that a port triggers: the action second of the chain has none.
+eventsDispatches :: String
+eventsDispatches =
+    " \"CCounter\": { \"count\": { \"value\": 7.0e-7 } }, \"CReceiver\": { \"on_irq\": { \"value\": 8.0e-7 } },\
+    \ \"CChain\": { \"first\": { \"value\": 6.0e-7 }, \"third\": { \"value\": 6.5e-7 } }"
 
 -- | A timer that triggers a handler, whose message triggers a task, and bursts of an interrupt that triggers a task.
 eventsScenario :: String -> String
 eventsScenario interrupt =
     "transaction tr_beat = step0#ticker.on_timer::path0 -> step1#counter.count::path0 -> step2#end;\n" ++
     "transaction tr_irq = step3#receiver.on_irq::path0 -> step4#end;\n" ++
+    "transaction tr_chain = step5#chain.first::path0 -> step6#chain.second::path0\n" ++
+    "    -> step7#chain.third::path0 -> step8#end;\n" ++
     "\n" ++
     "rts sit0 = {\n" ++
+    "    periodic ev_chain = {\n" ++
+    "        emitter = chain_timer,\n" ++
+    "        transaction = tr_chain,\n" ++
+    "        deadlines = { step8 = 0.2 }\n" ++
+    "    },\n" ++
     "    periodic ev_beat = {\n" ++
     "        emitter = beat,\n" ++
     "        transaction = tr_beat,\n" ++
@@ -234,7 +282,7 @@ nexysTimes =
     , ("lock-none", 1.0e-5), ("unlock-none", 1.0e-5), ("lock-irq", 1.0e-5), ("unlock-irq", 1.0e-5)
     , ("lock-mutex", 2.0e-5), ("unlock-mutex", 2.0e-5), ("alloc-none", 1.0e-4), ("free-none", 1.0e-4)
     , ("alloc-irq", 1.2e-4), ("free-irq", 1.2e-4), ("alloc-mutex", 1.2e-4), ("free-mutex", 1.2e-4)
-    , ("syscall-clock_get_uptime", 5.0e-5) ]
+    , ("syscall-clock_get_uptime", 5.0e-5), ("event-reception", 1.0e-5) ]
 
 -- | Every time that the model of a platform takes from the file of its timing.
 everyTime :: [(String, Double)]
@@ -242,7 +290,7 @@ everyTime =
     [ ("tick", 3.2), ("isr-switch", 1.19), ("context-switch", 1.61), ("timer-to-task", 2.41), ("interrupt-to-task", 1.56)
     , ("lock-none", 0.37), ("unlock-none", 0.41), ("lock-irq", 0.46), ("unlock-irq", 0.4), ("lock-mutex", 1.87), ("unlock-mutex", 1.35)
     , ("alloc-none", 0.49), ("free-none", 0.56), ("alloc-irq", 0.54), ("free-irq", 0.6), ("alloc-mutex", 1.74), ("free-mutex", 1.77)
-    , ("syscall-clock_get_uptime", 0.3) ]
+    , ("syscall-clock_get_uptime", 0.3), ("event-reception", 0.66) ]
 
 spec :: Spec
 spec = do
@@ -259,14 +307,19 @@ spec = do
         Right models -> mapM_ (goldenModel "mast_two_tasks_pynqz2" . snd) models
     it "Gives the model of a timer with a handler and of an interrupt with a task on the Nexys A7" $
       case runMastModels RTEMS5LEON3SFNEXYSA7 (estimatedWith nexysTimes) [("demo/events", eventsModule), ("app", eventsApp "irq_2")]
-             (eventsTimes "rtems5-leon3sf-nexysa7") (eventsScenario "irq_2") of
+             (eventsTimes "rtems5-leon3sf-nexysa7" eventsDispatches) (eventsScenario "irq_2") of
         Left err -> expectationFailure (T.unpack err)
         Right models -> mapM_ (goldenModel "mast_events_nexysa7" . snd) models
     it "Gives the model of a timer with a handler and of an interrupt with a task on the PYNQ-Z2" $
       case runMastModels RTEMS6ZYNQ7000PYNQZ2 (timingWith everyTime) [("demo/events", eventsModule), ("app", eventsApp "uart_0_irq")]
-             (eventsTimes "rtems6-zynq7000-pynqz2") (eventsScenario "uart_0_irq") of
+             (eventsTimes "rtems6-zynq7000-pynqz2" eventsDispatches) (eventsScenario "uart_0_irq") of
         Left err -> expectationFailure (T.unpack err)
         Right models -> mapM_ (goldenModel "mast_events_pynqz2" . snd) models
+    it "Stops when the dispatch of an action that a port triggers has no time" $
+      either T.unpack (const "") (runMastModels RTEMS6ZYNQ7000PYNQZ2 (timingWith everyTime)
+          [("demo/events", eventsModule), ("app", eventsApp "uart_0_irq")]
+          (eventsTimes "rtems6-zynq7000-pynqz2" " \"CCounter\": { \"count\": { \"value\": 7.0e-7 } }") (eventsScenario "uart_0_irq"))
+        `shouldBe` "MSTE-004: no time of the dispatch found"
 
   describe "Times of a platform from the files of its timing" $ do
     it "Takes each time from the first file that holds it, and says where each comes from" $ do

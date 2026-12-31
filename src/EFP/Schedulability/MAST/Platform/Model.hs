@@ -53,6 +53,8 @@ data PlatformTimes = PlatformTimes {
     timeTimerToTask :: NormalizedExecutionTime,
     -- | The routine of an interrupt connected to a task
     timeInterruptToTask :: NormalizedExecutionTime,
+    -- | The reception of an event that a task finds in its queue, with no thread switch
+    timeEventReception :: NormalizedExecutionTime,
     -- | The system calls, by name
     timeSystemCalls :: [(Identifier, NormalizedExecutionTime)]
   } deriving Show

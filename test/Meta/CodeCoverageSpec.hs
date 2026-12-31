@@ -91,7 +91,7 @@ families =
     -- short and shows up as a hole in this list.
   , Family "MAST generator (MSTE)" "MSTE"
       "src/EFP/Schedulability/MAST/Errors.hs" [] []
-      ["MSTE-001", "MSTE-002", "MSTE-003"]
+      ["MSTE-001", "MSTE-002", "MSTE-003", "MSTE-004"]
   , Family "Transactional paths (TPE)" "TPE"
       "src/EFP/Schedulability/TransPath/Errors.hs" [] []
       ["TPE-001", "TPE-002"]

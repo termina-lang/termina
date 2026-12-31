@@ -74,6 +74,18 @@ getMASTOperationId (MASTEnclosingOperation opId _ _) = opId
 bodyMASTOperationId :: Identifier -> Identifier
 bodyMASTOperationId parentOpId = parentOpId <::> "body"
 
+-- | The operation of the action of a step, inside the operation of the step with its dispatch
+actionMASTOperationId :: Identifier -> Identifier
+actionMASTOperationId parentOpId = parentOpId <::> "action"
+
+-- | The operation of the dispatch of an action of a task class
+dispatchMASTOperationId :: Identifier -> Identifier -> Identifier
+dispatchMASTOperationId taskClassId actionId = "dispatch_op" <::> taskClassId <::> actionId
+
+-- | The operation of the reception of an event that a task finds in its queue
+eventReceptionMASTOperationId :: Identifier
+eventReceptionMASTOperationId = "event_reception__op"
+
 getTaskMASTOperationId :: Identifier 
     -> Identifier 
     -> Identifier

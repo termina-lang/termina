@@ -1,5 +1,5 @@
 Model(
-    Model_Name => sit0tr_beattr_irq__0,
+    Model_Name => sit0tr_beattr_chaintr_irq__0,
     Model_Date => 2025-01-01
 );
 
@@ -35,6 +35,17 @@ Scheduler(
     Host => cpu0
 );
 
+
+Scheduling_Server(
+    Type => Regular,
+    Name => chain,
+    Server_Sched_Parameters => (
+        Type => Fixed_Priority_Policy,
+        The_Priority => 241,
+        Preassigned => Yes
+    ),
+    Scheduler => RTEMS
+);
 
 Scheduling_Server(
     Type => Regular,
@@ -91,6 +102,46 @@ Operation(
 
 Operation(
     Type => Simple,
+    Name => dispatch_op__CChain__first,
+    Worst_Case_Execution_Time => 6.0e-7,
+    Avg_Case_Execution_Time => 6.0e-7,
+    Best_Case_Execution_Time => 6.0e-7
+);
+
+Operation(
+    Type => Simple,
+    Name => dispatch_op__CChain__third,
+    Worst_Case_Execution_Time => 6.5e-7,
+    Avg_Case_Execution_Time => 6.5e-7,
+    Best_Case_Execution_Time => 6.5e-7
+);
+
+Operation(
+    Type => Simple,
+    Name => dispatch_op__CCounter__count,
+    Worst_Case_Execution_Time => 7.0e-7,
+    Avg_Case_Execution_Time => 7.0e-7,
+    Best_Case_Execution_Time => 7.0e-7
+);
+
+Operation(
+    Type => Simple,
+    Name => dispatch_op__CReceiver__on_irq,
+    Worst_Case_Execution_Time => 8.0e-7,
+    Avg_Case_Execution_Time => 8.0e-7,
+    Best_Case_Execution_Time => 8.0e-7
+);
+
+Operation(
+    Type => Simple,
+    Name => event_reception__op,
+    Worst_Case_Execution_Time => 1.0e-5,
+    Avg_Case_Execution_Time => 1.0e-5,
+    Best_Case_Execution_Time => 1.0e-5
+);
+
+Operation(
+    Type => Simple,
     Name => free_box_op__irq_pool,
     Worst_Case_Execution_Time => 1.0e-4,
     Avg_Case_Execution_Time => 1.0e-4,
@@ -114,8 +165,17 @@ Operation(
 );
 
 Operation(
-    Type => Enclosing,
+    Type => Composite,
     Name => op__tr_beat__0__step1__counter__count__path0,
+    Composite_Operation_List => (
+        dispatch_op__CCounter__count,
+        op__tr_beat__0__step1__counter__count__path0__action
+    )
+);
+
+Operation(
+    Type => Enclosing,
+    Name => op__tr_beat__0__step1__counter__count__path0__action,
     Worst_Case_Execution_Time => 9.100000000000002e-5,
     Avg_Case_Execution_Time => 9.100000000000002e-5,
     Best_Case_Execution_Time => 9.100000000000002e-5,
@@ -134,6 +194,49 @@ Operation(
 );
 
 Operation(
+    Type => Composite,
+    Name => op__tr_chain__0__step5__chain__first__path0,
+    Composite_Operation_List => (
+        dispatch_op__CChain__first,
+        op__tr_chain__0__step5__chain__first__path0__action
+    )
+);
+
+Operation(
+    Type => Simple,
+    Name => op__tr_chain__0__step5__chain__first__path0__action,
+    Worst_Case_Execution_Time => 4.0e-6,
+    Avg_Case_Execution_Time => 4.0e-6,
+    Best_Case_Execution_Time => 4.0e-6
+);
+
+Operation(
+    Type => Simple,
+    Name => op__tr_chain__0__step6__chain__second__path0,
+    Worst_Case_Execution_Time => 5.0e-6,
+    Avg_Case_Execution_Time => 5.0e-6,
+    Best_Case_Execution_Time => 5.0e-6
+);
+
+Operation(
+    Type => Composite,
+    Name => op__tr_chain__0__step7__chain__third__path0,
+    Composite_Operation_List => (
+        event_reception__op,
+        dispatch_op__CChain__third,
+        op__tr_chain__0__step7__chain__third__path0__action
+    )
+);
+
+Operation(
+    Type => Simple,
+    Name => op__tr_chain__0__step7__chain__third__path0__action,
+    Worst_Case_Execution_Time => 6.0e-6,
+    Avg_Case_Execution_Time => 6.0e-6,
+    Best_Case_Execution_Time => 6.0e-6
+);
+
+Operation(
     Type => Simple,
     Name => op__tr_irq__0__step3__irq_journal__note__path0,
     Worst_Case_Execution_Time => 1.0e-6,
@@ -142,8 +245,17 @@ Operation(
 );
 
 Operation(
-    Type => Enclosing,
+    Type => Composite,
     Name => op__tr_irq__0__step3__receiver__on_irq__path0,
+    Composite_Operation_List => (
+        dispatch_op__CReceiver__on_irq,
+        op__tr_irq__0__step3__receiver__on_irq__path0__action
+    )
+);
+
+Operation(
+    Type => Enclosing,
+    Name => op__tr_irq__0__step3__receiver__on_irq__path0__action,
     Worst_Case_Execution_Time => 3.04e-4,
     Avg_Case_Execution_Time => 3.04e-4,
     Best_Case_Execution_Time => 3.04e-4,
@@ -160,6 +272,14 @@ Operation(
     Worst_Case_Execution_Time => 5.0e-5,
     Avg_Case_Execution_Time => 5.0e-5,
     Best_Case_Execution_Time => 5.0e-5
+);
+
+Operation(
+    Type => Simple,
+    Name => timer_top_half__op,
+    Worst_Case_Execution_Time => 1.0e-5,
+    Avg_Case_Execution_Time => 1.0e-5,
+    Best_Case_Execution_Time => 1.0e-5
 );
 
 Transaction(
@@ -200,6 +320,71 @@ Transaction(
             Input_Event => ext_evt__ev_beat,
             Output_Event => int_evt__step1,
             Activity_Operation => op__tr_beat__0__step0__ticker__on_timer__path0,
+            Activity_Server => timer_top_half__server
+        )
+    )
+);
+
+Transaction(
+    Type =>  Regular,
+    Name => tr_chain__0,
+    External_Events => (
+        (
+            Type => Periodic,
+            Name => ext_evt__ev_chain,
+            Period => 0.2
+        )
+    ),
+    Internal_Events => (
+        (
+            Type => Regular,
+            Name => int_evt__step8,
+            Timing_Requirements => (
+                Type => Hard_Global_Deadline,
+                Deadline => 0.2,
+                Referenced_Event => ext_evt__ev_chain
+            )
+        ),
+        (
+            Type => Regular,
+            Name => int_evt__step7
+        ),
+        (
+            Type => Regular,
+            Name => int_evt__step6
+        ),
+        (
+            Type => Regular,
+            Name => int_evt__step5
+        )
+    ),
+    Event_Handlers => (
+        (
+            Type => Activity,
+            Input_Event => int_evt__step7,
+            Output_Event => int_evt__step8,
+            Activity_Operation => op__tr_chain__0__step7__chain__third__path0,
+            Activity_Server => chain
+        ),
+        (
+            Type => Activity,
+            Input_Event => int_evt__step6,
+            Output_Event => int_evt__step7,
+            Activity_Operation => op__tr_chain__0__step6__chain__second__path0,
+            Activity_Server => chain
+        ),
+        (
+            Type => Activity,
+            Input_Event => int_evt__step5,
+            Output_Event => int_evt__step6,
+            Activity_Operation => op__tr_chain__0__step5__chain__first__path0,
+            Activity_Server => chain
+        ),
+        (
+            Type => System_Timed_Activity,
+            Input_Event => ext_evt__ev_chain,
+            Output_Event => int_evt__step5,
+            Activity_Operation => timer_top_half__op,
             Activity_Server => timer_top_half__server
         )
     )

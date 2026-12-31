@@ -22,12 +22,22 @@ Patch versions on either side are interchangeable.
   before the one of the tests of costs of the OSAL (`TERMINA_OSAL_DIR`, or
   `/opt/termina/osal`): the tick, the interrupt switch, the context switch,
   the lock, the unlock, the `alloc` and the `free` of each way of locking,
-  the routines of a timer and of an interrupt connected to a task, and the
-  system call `clock_get_uptime`. A time that no file holds stops the
+  the routines of a timer and of an interrupt connected to a task, the
+  reception of an event and the system call `clock_get_uptime`. A time that
+  no file holds stops the
   command with its name, a time measured with another version of the OSAL
   gives a warning, and so do the times written by hand, those whose `origin`
   is `manual`. The times of the Nexys A7, which were written in the
   transpiler, are in its file of the OSAL as estimates.
+- The MAST model charges the dispatch of each action of a task that a port
+  triggers, with the time of the section `dispatch` of
+  `efp/<module>.wcet.json`: the operation of the step is a composite
+  operation of the operation of the dispatch and the one of the action. A
+  step reached by a message that the task sends to itself has the reception
+  of the event before them, with the time `event-reception` of the platform.
+  An action that the previous one continues to has neither. A dispatch with
+  no time stops `termina sched` (MSTE-004), and one taken on other code of
+  its action gives a warning.
 - `platform-timing` takes `timer-to-task` and `interrupt-to-task`, the
   routine of a periodic timer and of an interrupt that wake a task, and
   `syscall` with the name of a system call, as `syscall-clock_get_uptime`.

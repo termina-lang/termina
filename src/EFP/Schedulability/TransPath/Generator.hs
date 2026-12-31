@@ -274,39 +274,66 @@ genTPaths componentName paths (block : remainingBlocks) = do
                 concatMap (\prevPath -> map (`mergeTPath` prevPath) newPaths) paths
         genTPaths componentName appendedPaths remainingBlocks
 
-genTPActivitiesFromAction :: RTTransStep RTSemAnn -> TRPGenMonad ()
-genTPActivitiesFromAction (RTTransStepAction stepName componentName actionName pathName nextStep ann) = do
+-- | Whether some blocks continue to an action, at any depth.
+continuesTo :: Identifier -> [WCEPathBlock a] -> Bool
+continuesTo action = any continues
+
+    where
+
+        continues block =
+            case block of
+                WCEPContinue target _ _ -> target == action
+                WCEPathCondIf blocks _ _ -> continuesTo action blocks
+                WCEPathCondElseIf blocks _ _ -> continuesTo action blocks
+                WCEPathCondElse blocks _ _ -> continuesTo action blocks
+                WCEPathForLoop _ _ blocks _ _ -> continuesTo action blocks
+                WCEPathMatchCase blocks _ _ -> continuesTo action blocks
+                _ -> False
+
+-- | The operations of a step of a transaction, reached in the way given, and of the steps that follow it.
+genTPActivitiesFromAction :: Arrival -> RTTransStep RTSemAnn -> TRPGenMonad ()
+genTPActivitiesFromAction arrival (RTTransStepAction stepName componentName actionName pathName nextStep ann) = do
+    transPathsMap <- gets transPaths
+    componentClass <- getComponentClass componentName
+    -- | Find the path of the step
+    innerBlocks <- case M.lookup (componentClass, actionName) transPathsMap of
+        Just pathsMap ->
+            case M.lookup pathName pathsMap of
+                Just (WCEPath _ _ _ blocks _) -> return blocks
+                Nothing -> throwError . annotateError (getLocation ann) $ ENoPathsFound componentClass pathName
+        Nothing -> throwError . annotateError (getLocation ann) $ ENoPathsFound componentClass actionName
+    -- | A step of the same component follows a continue of the path or a message that the component sends to itself
+    let arrivalOf step =
+            case step of
+                RTTransStepAction _ nextComponent nextAction _ _ _ ->
+                    if nextComponent == componentName
+                        then (if continuesTo nextAction innerBlocks then ByContinue else ByOwnMessage)
+                        else ByMessage
+                _ -> ByMessage
     nextStepNames <- case nextStep of
         RTTransStepEnd lastStepName _ -> return [lastStepName]
         (RTTransStepAction nextStepName _ _ _ _ _) ->
-            genTPActivitiesFromAction nextStep >> return [nextStepName]
+            genTPActivitiesFromAction (arrivalOf nextStep) nextStep >> return [nextStepName]
         (RTTransStepMuticast multicastSteps _) -> do
-            mapM_ genTPActivitiesFromAction multicastSteps
+            mapM_ (\step -> genTPActivitiesFromAction (arrivalOf step) step) multicastSteps
             getNextStepNames multicastSteps
         _ -> throwError . annotateError Internal $ EInvalidTransStepType
     -- | Get current platform
     platformId <- gets (T.unpack . platform . configParams)
-    transPathsMap <- gets transPaths
-    componentClass <- getComponentClass componentName
-    -- | Find the path and generate the operations
-    case M.lookup (componentClass, actionName) transPathsMap of
-        Just pathsMap ->
-            case M.lookup pathName pathsMap of
-                Just (WCEPath _ _ _ innerBlocks _) -> do
-                    operations <- do
-                        -- | Obtain the worst-case execution time for the path
-                        wcet <- getWCETForPath (getLocation ann) platformId componentClass actionName pathName
-                        paths <- genTPaths componentName [(wcet, [])] innerBlocks
-                        isTaskComponent <- isTask componentName
-                        let mk = if isTaskComponent then TRPTaskOperation else TRPHandlerOperation
-                        let createOperation (wcet', blocks) = (do
-                                lockSet <- foldlM getResourceLockSet S.empty blocks
-                                return $ mk stepName componentName actionName pathName (reverse blocks) nextStepNames wcet' (TRPOperationTy lockSet))
-                        mapM createOperation paths
-                    -- | Store generated operations in the map
-                    ST.modify (\st -> st { operationMap = M.insert stepName operations (operationMap st) })
-                Nothing -> throwError . annotateError (getLocation ann) $ ENoPathsFound componentClass pathName
-        Nothing -> throwError . annotateError (getLocation ann) $ ENoPathsFound componentClass actionName
+    operations <- do
+        -- | Obtain the worst-case execution time for the path
+        wcet <- getWCETForPath (getLocation ann) platformId componentClass actionName pathName
+        paths <- genTPaths componentName [(wcet, [])] innerBlocks
+        isTaskComponent <- isTask componentName
+        let mk step component action path blocks next time =
+                if isTaskComponent then TRPTaskOperation step component action path blocks next time arrival
+                    else TRPHandlerOperation step component action path blocks next time
+        let createOperation (wcet', blocks) = (do
+                lockSet <- foldlM getResourceLockSet S.empty blocks
+                return $ mk stepName componentName actionName pathName (reverse blocks) nextStepNames wcet' (TRPOperationTy lockSet))
+        mapM createOperation paths
+    -- | Store generated operations in the map
+    ST.modify (\st -> st { operationMap = M.insert stepName operations (operationMap st) })
 
     where
 
@@ -314,7 +341,7 @@ genTPActivitiesFromAction (RTTransStepAction stepName componentName actionName p
             (RTTransStepAction n _ _ _ _ _) -> return n
             _ -> throwError . annotateError Internal $ EInvalidTransStepType)
 
-genTPActivitiesFromAction _ = throwError . annotateError Internal $ EInvalidTransStepType
+genTPActivitiesFromAction _ _ = throwError . annotateError Internal $ EInvalidTransStepType
 
 runTransPathGenerator :: TerminaProgArch SemanticAnn
     -> TerminaConfig
@@ -325,7 +352,7 @@ runTransPathGenerator :: TerminaProgArch SemanticAnn
     -> Either TRPGenErrors (TransactionPath TRPSemAnn)
 runTransPathGenerator arch config times wcepMap wcetMap (RTTransaction _ initialStep@(RTTransStepAction stepName _ _ _ _ _) _) =
     let initialState = TRPGenState arch config times (genResourceLockings arch) wcepMap wcetMap M.empty in
-    case ST.runState (runExceptT (genTPActivitiesFromAction initialStep)) initialState of
+    case ST.runState (runExceptT (genTPActivitiesFromAction ByEmitter initialStep)) initialState of
         (Left err, _) -> Left err
         (_, st) -> Right $ SimpleTransactionPath stepName (operationMap st) TRPTransactionsPathTy
 runTransPathGenerator arch config times wcepMap wcetMap (RTTransaction _ (RTTransStepConditional branches _) _) =
@@ -340,7 +367,7 @@ runTransPathGenerator arch config times wcepMap wcetMap (RTTransaction _ (RTTran
         generateBranches ((condExpr, initialStep@(RTTransStepAction stepName _ _ _ _ _)) : xs) = do
             rest <- generateBranches xs
             let initialState = TRPGenState arch config times (genResourceLockings arch) wcepMap wcetMap M.empty
-            case ST.runState (runExceptT (genTPActivitiesFromAction initialStep)) initialState of
+            case ST.runState (runExceptT (genTPActivitiesFromAction ByEmitter initialStep)) initialState of
                 (Left err, _) -> Left err
                 (Right _, st) -> Right $ (condExpr, stepName, operationMap st) : rest
         generateBranches (_ : _) = Left $ annotateError Internal EInvalidRTElementForTransPath

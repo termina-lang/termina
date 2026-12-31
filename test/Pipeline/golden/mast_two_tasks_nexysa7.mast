@@ -77,6 +77,14 @@ Shared_Resource(
 
 Operation(
     Type => Simple,
+    Name => dispatch_op__CWorker__work,
+    Worst_Case_Execution_Time => 7.2e-7,
+    Avg_Case_Execution_Time => 7.2e-7,
+    Best_Case_Execution_Time => 7.2e-7
+);
+
+Operation(
+    Type => Simple,
     Name => mutex_lock_op__store,
     Worst_Case_Execution_Time => 2.0e-5,
     Avg_Case_Execution_Time => 2.0e-5,
@@ -116,8 +124,17 @@ Operation(
 );
 
 Operation(
-    Type => Enclosing,
+    Type => Composite,
     Name => op__tr_fast__0__step0__worker__work__path0,
+    Composite_Operation_List => (
+        dispatch_op__CWorker__work,
+        op__tr_fast__0__step0__worker__work__path0__action
+    )
+);
+
+Operation(
+    Type => Enclosing,
+    Name => op__tr_fast__0__step0__worker__work__path0__action,
     Worst_Case_Execution_Time => 9.200000000000001e-5,
     Avg_Case_Execution_Time => 9.200000000000001e-5,
     Best_Case_Execution_Time => 9.200000000000001e-5,
@@ -127,8 +144,17 @@ Operation(
 );
 
 Operation(
-    Type => Enclosing,
+    Type => Composite,
     Name => op__tr_slow__0__step2__monitor__work__path0,
+    Composite_Operation_List => (
+        dispatch_op__CWorker__work,
+        op__tr_slow__0__step2__monitor__work__path0__action
+    )
+);
+
+Operation(
+    Type => Enclosing,
+    Name => op__tr_slow__0__step2__monitor__work__path0__action,
     Worst_Case_Execution_Time => 9.200000000000001e-5,
     Avg_Case_Execution_Time => 9.200000000000001e-5,
     Best_Case_Execution_Time => 9.200000000000001e-5,

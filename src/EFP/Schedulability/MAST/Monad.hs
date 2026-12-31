@@ -25,6 +25,8 @@ data MASTGenEnv = MASTGenEnv
         , configParams :: TerminaConfig
         , envModel :: PlatformModel
         , envTimes :: PlatformTimes
+        -- | The time of the dispatch of each action that a port triggers, by task class and action
+        , envDispatches :: M.Map (Identifier, Identifier) NormalizedExecutionTime
         , resourceLockingMap :: ResourceLockingMap
         , stepMap :: TRPStepMap TRPSemAnn 
         , deadlinesMap :: RTDeadlineMap RTSemAnn

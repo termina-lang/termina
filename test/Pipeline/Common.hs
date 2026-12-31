@@ -37,7 +37,7 @@ module Pipeline.Common
 import Elaboration (ElaborationReport, elaborateProgram)
 import Elaboration.Report (checksReport)
 import EFP.Schedulability.WCEPath.Model (memberHashes, modulePaths, pathsMap)
-import EFP.Schedulability.WCET.Parsing (readWCETFile)
+import EFP.Schedulability.WCET.Parsing (DispatchTime(..), readDispatchTimes, readWCETFile)
 import EFP.Schedulability.WCET.TypeChecking (runWCETTypeChecking)
 import EFP.Schedulability.RT.Parsing (terminaRTParser)
 import EFP.Schedulability.RT.TypeChecking (runRTTypeChecking)
@@ -216,6 +216,10 @@ runMastModels plt timing sources times scenario = do
   assignments <- either (Left . pack) Right
     (mapM (\(mName, content) -> readWCETFile mName (mName ++ ".wcet.json") (pack content)) times)
   wcetMap <- titled (foldM (runWCETTypeChecking arch wcepMap) M.empty assignments)
+  dispatchTimes <- either (Left . pack) Right
+    (mapM (\(mName, content) -> readDispatchTimes (mName ++ ".wcet.json") (pack content)) times)
+  let dispatches = M.fromList [ ((dispatchClass d, dispatchAction d), dispatchValue d)
+                              | d <- concat dispatchTimes, dispatchPlatform d == show plt ]
   parsed <- either (Left . pack . show) Right (runParser terminaRTParser "scenario.rt" "scenario.rt" scenario)
   typed <- titled (runRTTypeChecking arch wcepMap parsed)
   (transactions, situations) <- titled (runFlattenModule arch wcepMap typed)
@@ -225,7 +229,7 @@ runMastModels plt timing sources times scenario = do
       picked <- either (Left . pack) Right (mapM (selectEvents NoReduction paths) (M.elems events))
       forM (zip [(0 :: Integer) ..] (mapM (\(_, _, selected) -> selected) picked)) $ \(index, selected) -> do
         let modelName = situationName ++ "__" ++ show index
-        model <- titled (runMASTModelGenerator cfg platformTimesOf arch modelName selected)
+        model <- titled (runMASTModelGenerator cfg platformTimesOf dispatches arch modelName selected)
         return (modelName, runMASTPrinter model)
     _ -> Left (pack "the scenario holds an element that is not a situation")
 

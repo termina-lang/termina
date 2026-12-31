@@ -53,22 +53,22 @@ getResourceLockSet currentLockSet _ = return currentLockSet
 
 getOpSet :: TRPOperation TRPSemAnn -> S.Set (Identifier, Identifier, Identifier)
 getOpSet = \case
-    TRPTaskOperation _ _ _ _ _ _ _ (TRPOperationTy lockSet) -> lockSet
+    TRPTaskOperation _ _ _ _ _ _ _ _ (TRPOperationTy lockSet) -> lockSet
     TRPHandlerOperation _ _ _ _ _ _ _ (TRPOperationTy lockSet) -> lockSet
     op -> error $ "getOpSet: unsupported operation type for extracting resource locking set: " ++ show op
 
 getOpWCET :: TRPOperation TRPSemAnn -> WCETime
-getOpWCET (TRPTaskOperation _ _ _ _ _ _ wcet _) = wcet
+getOpWCET (TRPTaskOperation _ _ _ _ _ _ wcet _ _) = wcet
 getOpWCET (TRPHandlerOperation _ _ _ _ _ _ wcet _) = wcet
 getOpWCET op = error $ "getOpWCET: unsupported operation type for extracting WCET: " ++ show op
 
 setOpWCET :: WCETime -> TRPOperation TRPSemAnn -> TRPOperation TRPSemAnn
-setOpWCET newWcet (TRPTaskOperation s t a p blks cont _ ann) = TRPTaskOperation s t a p blks cont newWcet ann
+setOpWCET newWcet (TRPTaskOperation s t a p blks cont _ arrival ann) = TRPTaskOperation s t a p blks cont newWcet arrival ann
 setOpWCET newWcet (TRPHandlerOperation s h a p blks cont _ ann) = TRPHandlerOperation s h a p blks cont newWcet ann
 setOpWCET _ op = error $ "setOpWCET: unsupported operation type for setting WCET: " ++ show op
 
 getOpStepName :: TRPOperation TRPSemAnn -> Identifier
-getOpStepName (TRPTaskOperation stepName _ _ _ _ _ _ _) = stepName
+getOpStepName (TRPTaskOperation stepName _ _ _ _ _ _ _ _) = stepName
 getOpStepName (TRPHandlerOperation stepName _ _ _ _ _ _ _) = stepName
 getOpStepName op = error $ "getOpStepName: unsupported operation type for extracting step name: " ++ show op
 
