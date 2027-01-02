@@ -13,6 +13,7 @@ module Runner.Trace (
     traceProbe,
     chosenTrace,
     writeTraceRun,
+    readTraceRun,
     tracePoints,
     DecodedTrace(..),
     decodeTrace,
@@ -51,7 +52,7 @@ import Runner.Gdb (Dumped, Probe(..))
 import Runner.TraceDecode
 import Runner.TraceMembers (MemberTimes, membersValue)
 import Runner.Xsdb (XsdbSession, attachToProcessor, readMemoryWords, withXsdbSession)
-import Utils.Compression (gzip)
+import Utils.Compression (gunzip, gzip)
 import Utils.Hash (sha256Hex)
 import Utils.InstrumentationMap (ModuleMap(..))
 
@@ -271,6 +272,35 @@ writeTraceRun outputRoot runName fields terminaVersion binary maps header cores 
   where
 
     noColon c = if c == ':' then '-' else c
+
+-- | The run.json of the folder of a run and its trace, with the items of each core as they were kept.
+readTraceRun :: FilePath -> IO (Either String (KM.KeyMap Value, Trace))
+readTraceRun folder = do
+    let file = folder </> "run.json"
+    exists <- doesFileExist file
+    if not exists then return (Left (file ++ " does not exist")) else do
+        decoded <- eitherDecode . BL.fromStrict <$> BS.readFile file
+        case decoded >>= parseEither described of
+            Left err -> return (Left (file ++ ": " ++ err))
+            Right (run, frequency, tick, capacity, cores) -> do
+                missing <- filter (not . snd) <$> mapM (\(name, _) -> (,) name <$> doesFileExist (folder </> name)) cores
+                case missing of
+                    (name, _) : _ -> return (Left ((folder </> name) ++ " does not exist"))
+                    [] -> do
+                        items <- mapM (\(name, lost) -> do
+                            bytes <- BL.toStrict . gunzip . BL.fromStrict <$> BS.readFile (folder </> name)
+                            return (bytes, lost)) cores
+                        return (Right (run, (TraceHeader (length cores) capacity frequency tick, items)))
+
+  where
+
+    described :: Value -> Parser (KM.KeyMap Value, Integer, Integer, Int, [(FilePath, Integer)])
+    described = withObject "run" $ \o -> do
+        frequency <- o .: "frequency"
+        tick <- o .: "tick"
+        capacity <- o .: "capacity"
+        cores <- o .: "cores" >>= mapM (withObject "core" (\c -> (,) <$> c .: "file" <*> c .: "lost"))
+        return (o, frequency, tick, capacity, cores)
 
 -- | The points of the maps of the modules of a traced build, by their identifier.
 tracePoints :: [ModuleMap Value] -> Either String (M.Map Word32 PointInfo)

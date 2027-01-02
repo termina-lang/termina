@@ -6,6 +6,7 @@ module Command.Trace (
 import Command.Build (BuildCmdArgs(..), Selection(..), announce, buildDeployment, runSelectionParser, selectedDeployments, selectedTest)
 import Command.Run (ApplicationRun(..), runApplication, timeoutParser)
 import Command.Test (TestOptions(..), TestRun(..), modeOf, runTests, testOptionsGiven, testOptionsParser)
+import Command.TraceRun (reportTraces)
 import Command.Utils
 import Configuration.Configuration
 import Configuration.Manifest (Deployment(..))
@@ -23,6 +24,7 @@ data TraceCmdArgs =
         TestOptions
         Bool -- ^ Offline: fail instead of fetching when the lock does not match the manifest
         Bool -- ^ Only build with the trace
+        Bool -- ^ Only decode again the runs kept
         (Maybe Integer) -- ^ Seconds after which the application stops
         ServerOptions
     deriving Show
@@ -36,12 +38,18 @@ traceCmdArgsParser = TraceCmdArgs
         <> O.help "Fail instead of fetching when termina.lock does not match termina.yaml")
     <*> O.switch (O.long "build-only"
         <> O.help "Build with the trace in output/trace, in the release profile, without running")
+    <*> O.switch (O.long "report-only"
+        <> O.help "Decode again the runs in output/trace/runs and merge their times, without building nor running")
     <*> timeoutParser
     <*> serverOptionsParser
 
--- | Builds the application or the tests with the trace, or builds them and runs them, keeping the trace of each run
+-- | Builds the application or the tests with the trace, builds them and runs them, keeping the trace of each run, or
+-- decodes again the runs kept
 traceCommand :: Output -> TraceCmdArgs -> IO ()
-traceCommand console (TraceCmdArgs selection options offline buildOnly seconds servers)
+traceCommand console (TraceCmdArgs selection options offline buildOnly reportOnly seconds servers)
+    | reportOnly = refuseOptions console "--report-only"
+        (given ++ [ "--build-only" | buildOnly ] ++ [ "--offline" | offline ] ++ [ "--test or --tests" | notApplication ])
+        >> reportTraces console
     | buildOnly = refuseOptions console "--build-only" (filter (/= "--platform") given) >> build
     | otherwise = case selection of
         SelectApp -> do
@@ -57,6 +65,10 @@ traceCommand console (TraceCmdArgs selection options offline buildOnly seconds s
 
     -- | The names of the options given, but --offline
     given = givenOptions (testOptionsGiven options ++ [ (isJust seconds, "--timeout") ] ++ serverOptionsGiven servers)
+
+    notApplication = case selection of
+        SelectApp -> False
+        _ -> True
 
     build = do
         let args = BuildCmdArgs False Nothing selection (optionPlatform options) (Just Release) offline Trace

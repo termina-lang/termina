@@ -29,6 +29,15 @@ Patch versions on either side are interchangeable.
   gives a warning, and so do the times written by hand, those whose `origin`
   is `manual`. The times of the Nexys A7, which were written in the
   transpiler, are in its file of the OSAL as estimates.
+- `termina trace --report-only` decodes again the runs in
+  `output/trace/runs`, in the order they were run, without building nor
+  running: it writes the `decoded.json` of each one again, prints the times
+  of its members and merges them into `efp/<module>.wcet.json`. The times of
+  the platform are left as they are. Each run keeps in its folder the maps of
+  its points, in `map/`, and the files of the paths of its modules, in
+  `paths/`, so it is decoded with them whatever the build holds afterwards; a
+  run kept before this, with neither, is decoded only while the maps of its
+  build are still those of the run.
 - The MAST model charges the dispatch of each action of a task that a port
   triggers, with the time of the section `dispatch` of
   `efp/<module>.wcet.json`: the operation of the step is a composite
